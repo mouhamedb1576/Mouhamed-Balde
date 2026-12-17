@@ -1,0 +1,217 @@
+{
+  "entities": {
+    "Room": {
+      "title": "Room",
+      "description": "Chambre ou maison disponible à la location à Kolda avec photo, localisation, prix et numéro de la personne qui loue.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 100,
+          "description": "Titre de la chambre ou maison"
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "chambre_simple",
+            "chambre_ventilee",
+            "chambre_climatisee",
+            "studio_meuble",
+            "suite_familiale",
+            "maison"
+          ],
+          "description": "Type de bien à louer"
+        },
+        "neighborhood": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Quartier à Kolda"
+        },
+        "locationDetails": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Repère ou indication précise d'accès"
+        },
+        "locationCoords": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Coordonnées GPS latitude,longitude optionnelles"
+        },
+        "priceMonthFcfa": {
+          "type": "integer",
+          "description": "Loyer mensuel en FCFA"
+        },
+        "priceNightFcfa": {
+          "type": "integer",
+          "description": "Tarif journalier en FCFA (0 si mensuel uniquement)"
+        },
+        "surfaceM2": {
+          "type": "integer",
+          "description": "Surface approximative en m2"
+        },
+        "capacity": {
+          "type": "integer",
+          "description": "Nombre de personnes max"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 800,
+          "description": "Description détaillée de la chambre ou maison"
+        },
+        "amenities": {
+          "type": "array",
+          "description": "Équipements inclus (max 10)"
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 250000,
+          "description": "Photo prise ou importée (data URL JPEG compressée ou chemin statique)"
+        },
+        "available": {
+          "type": "boolean",
+          "description": "Indique si le logement est disponible"
+        },
+        "contactName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Nom de la personne qui loue sa chambre ou maison"
+        },
+        "contactPhone": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 20,
+          "pattern": "^[0-9+\\-\\s]{8,20}$",
+          "description": "Numéro de téléphone / WhatsApp de la personne qui met en location"
+        },
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "UID du compte ayant publié l'annonce"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Date de création serveur"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Date de mise à jour serveur"
+        }
+      },
+      "required": [
+        "title",
+        "category",
+        "neighborhood",
+        "locationDetails",
+        "locationCoords",
+        "priceMonthFcfa",
+        "priceNightFcfa",
+        "surfaceM2",
+        "capacity",
+        "description",
+        "amenities",
+        "imageUrl",
+        "available",
+        "contactName",
+        "contactPhone",
+        "ownerUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RentalInquiry": {
+      "title": "RentalInquiry",
+      "description": "Demande de location soumise par un client intéressé avec son numéro de téléphone/WhatsApp.",
+      "type": "object",
+      "properties": {
+        "renterName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Nom du demandeur souhaitant louer"
+        },
+        "renterPhone": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 20,
+          "pattern": "^[0-9+\\-\\s]{8,20}$",
+          "description": "Numéro de téléphone / WhatsApp de la personne qui veut louer"
+        },
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Identifiant du logement souhaité ou 'general'"
+        },
+        "roomTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Libellé du logement souhaité"
+        },
+        "rentalDuration": {
+          "type": "string",
+          "enum": ["journalier", "mensuel", "longue_duree"],
+          "description": "Durée de location souhaitée"
+        },
+        "moveInNote": {
+          "type": "string",
+          "maxLength": 400,
+          "description": "Date d'entrée souhaitée ou précisions"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["nouveau", "contacte", "visite_prevue", "loue", "archive"],
+          "description": "Statut de suivi de la demande"
+        },
+        "authorUid": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "UID Firebase si connecté, sinon chaîne vide"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de création"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de mise à jour"
+        }
+      },
+      "required": [
+        "renterName",
+        "renterPhone",
+        "roomId",
+        "roomTitle",
+        "rentalDuration",
+        "moveInNote",
+        "status",
+        "authorUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/rooms/{roomId}": {
+      "schema": {
+        "$ref": "#/entities/Room"
+      },
+      "description": "Catalogue public des chambres et maisons à louer à Kolda avec photo, localisation et numéro de contact."
+    },
+    "/rentalInquiries/{inquiryId}": {
+      "schema": {
+        "$ref": "#/entities/RentalInquiry"
+      },
+      "description": "Répertoire privé des numéros et demandes des personnes souhaitant louer une chambre ou maison."
+    }
+  }
+}

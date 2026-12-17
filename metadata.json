@@ -1,0 +1,6 @@
+{
+  "name": "Le Labyrinthe Kolda",
+  "description": "Location de chambres et maisons à Kolda avec partage WhatsApp et mise en relation directe via les numéros des annonceurs et locataires.",
+  "requestFramePermissions": ["camera", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,181 @@
+import {
+  COORDINATOR_WHATSAPP_DISPLAY,
+  COORDINATOR_WHATSAPP_INTL,
+  RENTAL_DURATION_LABELS,
+  ROOM_CATEGORY_LABELS,
+  type RentalInquiry,
+  type Room,
+} from '../types';
+
+export function formatFcfa(amount: number): string {
+  return new Intl.NumberFormat('fr-FR').format(amount) + ' FCFA';
+}
+
+export function cleanPhoneDigits(raw: string): string {
+  return raw.replace(/[^\d+]/g, '');
+}
+
+export function isValidPhone(raw: string): boolean {
+  const digitsOnly = raw.replace(/\D/g, '');
+  return digitsOnly.length >= 8 && digitsOnly.length <= 15 && /^[0-9+\-\s]{8,20}$/.test(raw.trim());
+}
+
+/**
+ * Normalizes a phone number for wa.me links.
+ * 9-digit Senegalese numbers (70, 75, 76, 77, 78, 30, 33) get prefixed with 221.
+ */
+export function normalizePhoneForWhatsapp(raw: string): string {
+  const cleaned = cleanPhoneDigits(raw).replace(/^\+/, '');
+  if (cleaned.startsWith('00')) {
+    return cleaned.slice(2);
+  }
+  if (cleaned.length === 9 && /^(7[05678]|3[03])/.test(cleaned)) {
+    return `221${cleaned}`;
+  }
+  return cleaned;
+}
+
+export function formatPhoneDisplay(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  const local = digits.startsWith('221') && digits.length === 12 ? digits.slice(3) : digits;
+  if (local.length === 9) {
+    return `${local.slice(0, 2)} ${local.slice(2, 5)} ${local.slice(5, 7)} ${local.slice(7, 9)}`;
+  }
+  return raw.trim();
+}
+
+export function buildTelHref(raw: string): string {
+  const intl = normalizePhoneForWhatsapp(raw);
+  return `tel:+${intl}`;
+}
+
+export function buildMapsUrl(room: Pick<Room, 'neighborhood' | 'locationDetails' | 'locationCoords'>): string {
+  if (room.locationCoords && room.locationCoords.trim()) {
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(room.locationCoords.trim())}`;
+  }
+  const query = [room.locationDetails, room.neighborhood, 'Kolda, Sénégal']
+    .filter((s) => Boolean(s && s.trim()))
+    .join(', ');
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+}
+
+/**
+ * Public WhatsApp share text for a room/house: always routes contact to 77 938 52 43
+ * without exposing the landlord's personal phone or any commission details.
+ */
+export function buildRoomShareText(room: Room, appUrl: string): string {
+  const nightLine =
+    room.priceNightFcfa > 0 ? ` · ${formatFcfa(room.priceNightFcfa)} / nuit` : '';
+  const statusLine = room.available ? 'Disponible maintenant' : 'Actuellement occupée';
+  const locationLine = room.locationDetails
+    ? `Localisation : ${room.neighborhood} (${room.locationDetails})`
+    : `Localisation : ${room.neighborhood}`;
+  const mapsLine =
+    room.locationCoords || room.locationDetails
+      ? `Position Maps : ${buildMapsUrl(room)}`
+      : '';
+
+  return [
+    `*Le Labyrinthe Kolda — ${room.title}*`,
+    `Catégorie : ${ROOM_CATEGORY_LABELS[room.category]}`,
+    locationLine,
+    mapsLine,
+    `Tarif : ${formatFcfa(room.priceMonthFcfa)} / mois${nightLine}`,
+    `Surface : ${room.surfaceM2} m² · Capacité : ${room.capacity} pers. · ${statusLine}`,
+    room.amenities.length > 0 ? `Équipements : ${room.amenities.join(', ')}` : '',
+    `Contacter pour visiter / louer : +221 ${COORDINATOR_WHATSAPP_DISPLAY}`,
+    `Voir l'annonce : ${appUrl}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+export function buildRoomShareUrl(room: Room, appUrl: string): string {
+  return `https://wa.me/?text=${encodeURIComponent(buildRoomShareText(room, appUrl))}`;
+}
+
+/**
+ * Routes any renter who clicks "Contacter" on a room directly to 77 938 52 43 first.
+ */
+export function buildCoordinatorContactUrl(room?: Room): string {
+  const text = room
+    ? `Bonjour, je suis intéressé(e) par "${room.title}" (${room.neighborhood}, ${formatFcfa(room.priceMonthFcfa)}/mois) sur Le Labyrinthe Kolda. Je souhaite visiter et louer.`
+    : `Bonjour Le Labyrinthe Kolda, je recherche une chambre ou une maison à louer à Kolda.`;
+  return `https://wa.me/${COORDINATOR_WHATSAPP_INTL}?text=${encodeURIComponent(text)}`;
+}
+
+/**
+ * For landlords/owners during publication/registration to contact the coordinator on WhatsApp.
+ */
+export function buildLandlordToCoordinatorUrl(roomTitle?: string, contactPhone?: string): string {
+  const text = [
+    `Bonjour Le Labyrinthe Kolda (${COORDINATOR_WHATSAPP_DISPLAY}), je souhaite proposer une chambre/maison à louer sur l'application.`,
+    roomTitle ? `• Bien : ${roomTitle}` : '',
+    contactPhone ? `• Mon numéro : ${formatPhoneDisplay(contactPhone)}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+  return `https://wa.me/${COORDINATOR_WHATSAPP_INTL}?text=${encodeURIComponent(text)}`;
+}
+
+/**
+ * Admin-only: direct WhatsApp link to the room owner (used inside admin view).
+ */
+export function buildAdminToLandlordWhatsappUrl(room: Room): string {
+  const intl = normalizePhoneForWhatsapp(room.contactPhone);
+  const text = `Bonjour ${room.contactName || ''}, ici Le Labyrinthe Kolda (${COORDINATOR_WHATSAPP_DISPLAY}). Un client souhaite visiter votre logement "${room.title}" (${room.neighborhood}).`;
+  return `https://wa.me/${intl}?text=${encodeURIComponent(text)}`;
+}
+
+/**
+ * Renter sends their own inquiry + phone number directly to 77 938 52 43.
+ */
+export function buildInquiryToCoordinatorUrl(inquiry: {
+  renterName: string;
+  renterPhone: string;
+  roomTitle: string;
+  rentalDuration: RentalInquiry['rentalDuration'];
+  moveInNote: string;
+}): string {
+  const text = [
+    `Bonjour Le Labyrinthe Kolda, je souhaite louer un logement :`,
+    `• Nom : ${inquiry.renterName}`,
+    `• Mon numéro : ${formatPhoneDisplay(inquiry.renterPhone)}`,
+    `• Logement : ${inquiry.roomTitle}`,
+    `• Durée : ${RENTAL_DURATION_LABELS[inquiry.rentalDuration]}`,
+    inquiry.moveInNote.trim() ? `• Précisions : ${inquiry.moveInNote.trim()}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+  return `https://wa.me/${COORDINATOR_WHATSAPP_INTL}?text=${encodeURIComponent(text)}`;
+}
+
+export function buildShareInquiryUrl(inquiry: RentalInquiry): string {
+  const text = [
+    `*Demande de location — Le Labyrinthe Kolda*`,
+    `Personne intéressée : ${inquiry.renterName}`,
+    `Numéro WhatsApp / Tél : ${formatPhoneDisplay(inquiry.renterPhone)}`,
+    `Logement souhaité : ${inquiry.roomTitle}`,
+    `Formule : ${RENTAL_DURATION_LABELS[inquiry.rentalDuration]}`,
+    inquiry.moveInNote ? `Note : ${inquiry.moveInNote}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+  return `https://wa.me/?text=${encodeURIComponent(text)}`;
+}
+
+export function buildReplyToRenterUrl(inquiry: RentalInquiry): string {
+  const targetIntl = normalizePhoneForWhatsapp(inquiry.renterPhone);
+  const text = `Bonjour ${inquiry.renterName}, ici Le Labyrinthe Kolda (${COORDINATOR_WHATSAPP_DISPLAY}). Nous avons bien reçu votre demande pour "${inquiry.roomTitle}". Quand êtes-vous disponible pour une visite ?`;
+  return `https://wa.me/${targetIntl}?text=${encodeURIComponent(text)}`;
+}
+
+export function buildCatalogShareUrl(appUrl: string, availableRoomsCount: number): string {
+  const text = [
+    `*Le Labyrinthe Kolda — Chambres & Maisons à louer*`,
+    `${availableRoomsCount} logement${availableRoomsCount > 1 ? 's' : ''} disponible${availableRoomsCount > 1 ? 's' : ''} à Kolda (chambres, studios meublés et maisons).`,
+    `Contact WhatsApp direct : +221 ${COORDINATOR_WHATSAPP_DISPLAY}`,
+    `Voir les annonces : ${appUrl}`,
+  ].join('\n');
+  return `https://wa.me/?text=${encodeURIComponent(text)}`;
+}

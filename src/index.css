@@ -1,0 +1,142 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    overscroll-behavior-y: contain;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  h1,
+  h2,
+  .font-display {
+    font-variation-settings: "SOFT" 40, "WONK" 1;
+  }
+
+  a,
+  button,
+  select,
+  input,
+  textarea {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes brandSheen {
+  0% {
+    transform: translateX(-140%) skewX(-20deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.85;
+  }
+  48% {
+    transform: translateX(320%) skewX(-20deg);
+    opacity: 0.85;
+  }
+  55%,
+  100% {
+    transform: translateX(320%) skewX(-20deg);
+    opacity: 0;
+  }
+}
+
+@keyframes emblemFloat {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-3px) scale(1.035);
+  }
+}
+
+@keyframes labyrinthGlow {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.97);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.05);
+  }
+}
+
+.animate-brand-sheen {
+  animation: brandSheen 5.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.animate-emblem-float {
+  animation: emblemFloat 4.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-labyrinth-glow {
+  animation: labyrinthGlow 4.8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes brandBriefMotion {
+  0%,
+  72%,
+  100% {
+    transform: translateY(0) scale(1);
+    filter: brightness(1);
+  }
+  78% {
+    transform: translateY(-3px) scale(1.022);
+    filter: brightness(1.16);
+  }
+  84% {
+    transform: translateY(0.5px) scale(1.005);
+    filter: brightness(1.05);
+  }
+  88% {
+    transform: translateY(0) scale(1);
+    filter: brightness(1);
+  }
+}
+
+.animate-brand-brief {
+  animation: brandBriefMotion 4.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  transform-origin: left center;
+  will-change: transform, filter;
+}
+
+.brand-luminous-text {
+  text-shadow:
+    0 2px 18px rgba(246, 211, 101, 0.32),
+    0 0 32px rgba(52, 211, 153, 0.22);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-brand-sheen,
+  .animate-emblem-float,
+  .animate-labyrinth-glow,
+  .animate-brand-brief {
+    animation: none !important;
+  }
+}
