@@ -24,30 +24,109 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isPhoneAuthUser() {
+      return isSignedIn() &&
+        'email' in request.auth.token &&
+        request.auth.token.email is string &&
+        request.auth.token.email.matches('^phone\\.[0-9]{8,15}@labyrinthe-kolda\\.app$');
+    }
+
     function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+      return isSignedIn() && (
+        request.auth.token.email_verified == true ||
+        isPhoneAuthUser()
+      );
     }
 
     function isAdmin() {
-      return isVerifiedUser() && (
+      return isSignedIn() &&
+        request.auth.token.email_verified == true && (
         request.auth.token.email == 'medzaa98@gmail.com' ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
 
-    // --- Validation Blueprint: Room / House Listing ---
+    function isValidImageUri(uri, maxLen) {
+      return uri is string &&
+        uri.size() >= 1 &&
+        uri.size() <= maxLen &&
+        uri.matches('^(/src/assets/|data:image/(jpeg|png|webp);base64,).*');
+    }
+
+    function isValidProfilePhoto(uri) {
+      return uri is string && (
+        uri == '' ||
+        (
+          uri.size() <= 200000 &&
+          uri.matches('^(/src/assets/|https://|data:image/(jpeg|png|webp);base64,).*')
+        )
+      );
+    }
+
+    // --- Validation Blueprint: Unique Member Profile ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+        'uid', 'firstName', 'lastName', 'region', 'neighborhood',
+        'birthDate', 'birthPlace', 'phone', 'email', 'authMethod',
+        'phoneVerified', 'photoUrl', 'role', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'firstName', 'lastName', 'region', 'neighborhood',
+        'birthDate', 'birthPlace', 'phone', 'email', 'authMethod',
+        'phoneVerified', 'photoUrl', 'role', 'createdAt', 'updatedAt'
+      ]) &&
+      data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+      data.firstName is string && data.firstName.size() >= 1 && data.firstName.size() <= 60 &&
+      data.lastName is string && data.lastName.size() >= 1 && data.lastName.size() <= 60 &&
+      data.region is string && data.region.size() >= 2 && data.region.size() <= 60 &&
+      data.neighborhood is string && data.neighborhood.size() >= 2 && data.neighborhood.size() <= 80 &&
+      data.birthDate is string && data.birthDate.size() >= 4 && data.birthDate.size() <= 20 &&
+      data.birthPlace is string && data.birthPlace.size() >= 2 && data.birthPlace.size() <= 80 &&
+      data.phone is string && data.phone.size() <= 20 &&
+      (data.phone == '' || data.phone.matches('^[0-9+\\-\\s]{8,20}$')) &&
+      data.email is string && data.email.size() <= 120 &&
+      data.authMethod in ['whatsapp', 'email', 'google'] &&
+      data.phoneVerified is bool &&
+      isValidProfilePhoto(data.photoUrl) &&
+      data.role in ['locataire', 'bailleur'] &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // --- Validation Blueprint: Anonymized Personal Space Notification ---
+    function isValidUserNotification(data) {
+      return data.keys().hasAll([
+        'targetUid', 'roomId', 'roomTitle', 'renterFirstName',
+        'rentalDuration', 'message', 'type', 'read', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'targetUid', 'roomId', 'roomTitle', 'renterFirstName',
+        'rentalDuration', 'message', 'type', 'read', 'createdAt', 'updatedAt'
+      ]) &&
+      data.targetUid is string && data.targetUid.size() >= 1 && data.targetUid.size() <= 128 &&
+      isValidId(data.roomId) &&
+      data.roomTitle is string && data.roomTitle.size() >= 2 && data.roomTitle.size() <= 120 &&
+      data.renterFirstName is string && data.renterFirstName.size() >= 1 && data.renterFirstName.size() <= 60 &&
+      data.rentalDuration in ['journalier', 'mensuel', 'longue_duree', 'info'] &&
+      data.message is string && data.message.size() >= 5 && data.message.size() <= 400 &&
+      data.type in ['inquiry_interest', 'account_notice'] &&
+      data.read is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // --- Validation Blueprint: Public Room / House Listing ---
     function isValidRoom(data) {
       return data.keys().hasAll([
         'title', 'category', 'neighborhood', 'locationDetails', 'locationCoords',
         'priceMonthFcfa', 'priceNightFcfa', 'surfaceM2', 'capacity', 'description',
-        'amenities', 'imageUrl', 'available', 'contactName', 'contactPhone',
-        'ownerUid', 'createdAt', 'updatedAt'
+        'amenities', 'imageUrl', 'available', 'ownerUid', 'createdAt', 'updatedAt'
       ]) &&
       data.keys().hasOnly([
         'title', 'category', 'neighborhood', 'locationDetails', 'locationCoords',
         'priceMonthFcfa', 'priceNightFcfa', 'surfaceM2', 'capacity', 'description',
-        'amenities', 'imageUrl', 'available', 'contactName', 'contactPhone',
-        'ownerUid', 'createdAt', 'updatedAt'
+        'amenities', 'imageUrl', 'galleryUrls', 'available', 'verifiedOnSite',
+        'contactName', 'contactPhone', 'ownerUid', 'createdAt', 'updatedAt'
       ]) &&
       data.title is string && data.title.size() >= 3 && data.title.size() <= 100 &&
       data.category in ['chambre_simple', 'chambre_ventilee', 'chambre_climatisee', 'studio_meuble', 'suite_familiale', 'maison'] &&
@@ -61,13 +140,34 @@ service cloud.firestore {
       data.description is string && data.description.size() >= 10 && data.description.size() <= 800 &&
       data.amenities is list && data.amenities.size() <= 10 &&
       (data.amenities.size() == 0 || (data.amenities[0] is string && data.amenities[0].size() <= 40)) &&
-      data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 250000 &&
-      data.imageUrl.matches('^(/src/assets/|data:image/(jpeg|png|webp);base64,).*') &&
+      isValidImageUri(data.imageUrl, 230000) &&
+      (!('galleryUrls' in data) || (
+        data.galleryUrls is list &&
+        data.galleryUrls.size() <= 3 &&
+        (data.galleryUrls.size() == 0 || isValidImageUri(data.galleryUrls[0], 200000))
+      )) &&
       data.available is bool &&
+      (!('verifiedOnSite' in data) || data.verifiedOnSite is bool) &&
+      (!('contactName' in data) || (data.contactName is string && data.contactName.size() <= 80)) &&
+      (!('contactPhone' in data) || (data.contactPhone is string && data.contactPhone.size() <= 20)) &&
+      data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // --- Validation Blueprint: Isolated Landlord Private Contact (PII) ---
+    function isValidRoomPrivateContact(data) {
+      return data.keys().hasAll([
+        'roomId', 'ownerUid', 'contactName', 'contactPhone', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'roomId', 'ownerUid', 'contactName', 'contactPhone', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.roomId) &&
+      data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
       data.contactName is string && data.contactName.size() >= 2 && data.contactName.size() <= 80 &&
       data.contactPhone is string && data.contactPhone.size() >= 8 && data.contactPhone.size() <= 20 &&
       data.contactPhone.matches('^[0-9+\\-\\s]{8,20}$') &&
-      data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
     }
@@ -105,7 +205,72 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
-    // --- Collection: rooms ---
+    // --- Collection: users (Strictly isolated unique personal profile) ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        (request.auth.uid == userId || isAdmin()) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'firstName', 'lastName', 'region', 'neighborhood',
+          'birthDate', 'birthPlace', 'phone', 'email',
+          'phoneVerified', 'photoUrl', 'role', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // --- Collection: userNotifications (Personal inbox, zero tenant phone PII) ---
+    match /userNotifications/{notifId} {
+      allow get: if isValidId(notifId) && isSignedIn() && (existing().targetUid == request.auth.uid || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.targetUid == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+        isValidId(notifId) &&
+        isValidUserNotification(incoming()) &&
+        incoming().read == false &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            incoming().type == 'account_notice' &&
+            incoming().targetUid == request.auth.uid
+          ) ||
+          (
+            incoming().type == 'inquiry_interest' &&
+            exists(/databases/$(database)/documents/rooms/$(incoming().roomId)) &&
+            get(/databases/$(database)/documents/rooms/$(incoming().roomId)).data.ownerUid == incoming().targetUid
+          )
+        );
+
+      allow update: if isSignedIn() &&
+        isValidId(notifId) &&
+        (existing().targetUid == request.auth.uid || isAdmin()) &&
+        isValidUserNotification(incoming()) &&
+        incoming().targetUid == existing().targetUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(notifId) && (existing().targetUid == request.auth.uid || isAdmin());
+    }
+
+    // --- Collection: rooms (Public catalog, zero PII on new docs) ---
     match /rooms/{roomId} {
       allow get: if isValidId(roomId);
       allow list: if true;
@@ -113,6 +278,11 @@ service cloud.firestore {
       allow create: if isVerifiedUser() &&
         isValidId(roomId) &&
         isValidRoom(incoming()) &&
+        'galleryUrls' in incoming() &&
+        'verifiedOnSite' in incoming() &&
+        !('contactName' in incoming()) &&
+        !('contactPhone' in incoming()) &&
+        (incoming().verifiedOnSite == false || isAdmin()) &&
         incoming().ownerUid == request.auth.uid &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
@@ -120,18 +290,62 @@ service cloud.firestore {
       allow update: if isVerifiedUser() &&
         isValidId(roomId) &&
         isValidRoom(incoming()) &&
-        (isAdmin() || existing().ownerUid == request.auth.uid) &&
         incoming().ownerUid == existing().ownerUid &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         (
-          incoming().diff(existing()).affectedKeys().hasOnly(['available', 'updatedAt']) ||
-          incoming().diff(existing()).affectedKeys().hasOnly([
-            'title', 'category', 'neighborhood', 'locationDetails', 'locationCoords',
-            'priceMonthFcfa', 'priceNightFcfa', 'surfaceM2', 'capacity', 'description',
-            'amenities', 'imageUrl', 'available', 'contactName', 'contactPhone', 'updatedAt'
-          ])
+          (
+            isAdmin() &&
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly(['available', 'updatedAt']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['verifiedOnSite', 'updatedAt']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'title', 'category', 'neighborhood', 'locationDetails', 'locationCoords',
+                'priceMonthFcfa', 'priceNightFcfa', 'surfaceM2', 'capacity', 'description',
+                'amenities', 'imageUrl', 'galleryUrls', 'available', 'verifiedOnSite', 'updatedAt'
+              ])
+            )
+          ) ||
+          (
+            existing().ownerUid == request.auth.uid &&
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly(['available', 'updatedAt']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'title', 'category', 'neighborhood', 'locationDetails', 'locationCoords',
+                'priceMonthFcfa', 'priceNightFcfa', 'surfaceM2', 'capacity', 'description',
+                'amenities', 'imageUrl', 'galleryUrls', 'available', 'updatedAt'
+              ])
+            )
+          )
         );
+
+      allow delete: if isVerifiedUser() && isValidId(roomId) && (isAdmin() || existing().ownerUid == request.auth.uid);
+    }
+
+    // --- Collection: roomPrivateContacts (Strictly isolated landlord PII) ---
+    match /roomPrivateContacts/{roomId} {
+      allow get: if isValidId(roomId) && isVerifiedUser() && (isAdmin() || existing().ownerUid == request.auth.uid);
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.ownerUid == request.auth.uid);
+
+      allow create: if isVerifiedUser() &&
+        isValidId(roomId) &&
+        isValidRoomPrivateContact(incoming()) &&
+        incoming().roomId == roomId &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/rooms/$(roomId)) &&
+        getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.ownerUid == request.auth.uid;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(roomId) &&
+        isValidRoomPrivateContact(incoming()) &&
+        (isAdmin() || existing().ownerUid == request.auth.uid) &&
+        incoming().roomId == existing().roomId &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['contactName', 'contactPhone', 'updatedAt']);
 
       allow delete: if isVerifiedUser() && isValidId(roomId) && (isAdmin() || existing().ownerUid == request.auth.uid);
     }

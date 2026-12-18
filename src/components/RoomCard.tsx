@@ -1,5 +1,15 @@
 import { useState } from 'react';
-import { BedDouble, Check, Copy, MapPin, MessageCircle, Phone, Share2, Trash2 } from 'lucide-react';
+import {
+  BedDouble,
+  Check,
+  Copy,
+  MapPin,
+  MessageCircle,
+  Phone,
+  Share2,
+  ShieldCheck,
+  Trash2,
+} from 'lucide-react';
 import {
   COORDINATOR_WHATSAPP_DISPLAY,
   COORDINATOR_WHATSAPP_LOCAL,
@@ -25,6 +35,7 @@ interface RoomCardProps {
   onInspect: (room: Room) => void;
   onRentRequest: (room: Room) => void;
   onToggleAvailability?: (room: Room) => void;
+  onToggleVerified?: (room: Room) => void;
   onDelete?: (room: Room) => void;
 }
 
@@ -36,6 +47,7 @@ export function RoomCard({
   onInspect,
   onRentRequest,
   onToggleAvailability,
+  onToggleVerified,
   onDelete,
 }: RoomCardProps) {
   const [imgFailed, setImgFailed] = useState(false);
@@ -45,6 +57,7 @@ export function RoomCard({
   const contactUrl = buildCoordinatorContactUrl(room);
   const mapsUrl = buildMapsUrl(room);
   const hasLandlordPhone = Boolean(room.contactPhone && room.contactPhone.trim().length >= 8);
+  const totalPhotos = 1 + (room.galleryUrls ? room.galleryUrls.length : 0);
 
   const handleCopyShareText = async () => {
     try {
@@ -66,13 +79,21 @@ export function RoomCard({
         aria-label={`Voir les détails de ${room.title}`}
       >
         {!imgFailed && room.imageUrl ? (
-          <img
-            src={room.imageUrl}
-            alt={`${room.title} à ${room.neighborhood}`}
-            referrerPolicy="no-referrer"
-            onError={() => setImgFailed(true)}
-            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-          />
+          <>
+            <img
+              src={room.imageUrl}
+              alt={`${room.title} à ${room.neighborhood}`}
+              loading="lazy"
+              referrerPolicy="no-referrer"
+              onError={() => setImgFailed(true)}
+              className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+            />
+            {totalPhotos > 1 && (
+              <span className="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded bg-black/70 text-white text-[11px] font-mono tabular-nums">
+                {totalPhotos} photos
+              </span>
+            )}
+          </>
         ) : (
           <div className="w-full h-full flex flex-col items-center justify-center p-6 bg-gradient-to-br from-[#F1F3F2] to-[#E4E7E5] text-[#525C58]">
             <BedDouble className="w-8 h-8 mb-2 text-[#0F4C3A]" />
@@ -92,6 +113,15 @@ export function RoomCard({
           <span className={room.available ? 'text-[#0F4C3A] font-medium' : 'text-[#8C3B2B] font-medium'}>
             {room.available ? 'Disponible' : 'Occupée'}
           </span>
+          {room.verifiedOnSite && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1 text-[#0F4C3A] font-medium">
+                <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Vérifié sur place</span>
+              </span>
+            </>
+          )}
         </div>
 
         <button
@@ -141,7 +171,7 @@ export function RoomCard({
           )}
         </div>
 
-        {/* Admin-only Landlord Private Number (hidden from public renters) */}
+        {/* Admin-only Landlord Private Number (isolated in roomPrivateContacts, hidden from public) */}
         {isAdmin && hasLandlordPhone && (
           <div className="mt-3 p-2.5 bg-[#F7F8F7] border border-[#E4E7E5] rounded-lg flex items-center justify-between gap-2 text-xs">
             <div className="min-w-0">
@@ -199,7 +229,7 @@ export function RoomCard({
             </button>
           </div>
 
-          <div className="flex items-center justify-between gap-2 pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <div className="flex items-center gap-3">
               <a
                 href={buildTelHref(COORDINATOR_WHATSAPP_LOCAL)}
@@ -220,6 +250,15 @@ export function RoomCard({
             </div>
 
             <div className="flex items-center gap-2.5">
+              {isAdmin && room.inFirestore && onToggleVerified && (
+                <button
+                  type="button"
+                  onClick={() => onToggleVerified(room)}
+                  className="text-xs font-medium text-[#0F4C3A] hover:underline underline-offset-2 cursor-pointer whitespace-nowrap"
+                >
+                  {room.verifiedOnSite ? 'Retirer vérif.' : 'Vérifier'}
+                </button>
+              )}
               {canManage && onToggleAvailability && (
                 <button
                   type="button"

@@ -1,20 +1,28 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import type { User } from 'firebase/auth';
 import {
+  CheckCircle2,
   Camera,
   Download,
   ImagePlus,
   Lock,
+  Mail,
   MapPin,
   MessageCircle,
   Navigation,
+  RefreshCw,
+  ShieldCheck,
+  Star,
+  Trash2,
   X,
 } from 'lucide-react';
+import { isUserVerified } from '../firebase';
 import {
   COORDINATOR_WHATSAPP_DISPLAY,
   ROOM_CATEGORY_LABELS,
   type Room,
   type RoomCategory,
+  type UserProfile,
 } from '../types';
 import {
   captureVideoFrame,
@@ -23,6 +31,7 @@ import {
 } from '../utils/media';
 import {
   buildLandlordToCoordinatorUrl,
+  formatFcfa,
   formatPhoneDisplay,
   isValidPhone,
 } from '../utils/whatsapp';
@@ -30,9 +39,16 @@ import {
 interface AdminRoomModalProps {
   open: boolean;
   user: User | null;
+  userProfile?: UserProfile | null;
+  myRooms: Room[];
   onClose: () => void;
   onSignIn: () => Promise<void>;
+  onOpenAuthPage?: () => void;
+  onReloadUser?: () => Promise<void>;
+  onResendVerification?: () => Promise<void>;
   onCreateRoom: (room: Omit<Room, 'id' | 'inFirestore'>) => Promise<void>;
+  onToggleAvailability: (room: Room) => Promise<void>;
+  onDeleteRoom: (room: Room) => Promise<void>;
 }
 
 const IMAGE_PRESETS = [
@@ -65,13 +81,26 @@ const KOLDA_QUARTIERS = [
   'Hilèle, Kolda',
 ];
 
+const MAX_PHOTOS = 4;
+
 export function AdminRoomModal({
   open,
   user,
+  userProfile,
+  myRooms,
   onClose,
   onSignIn,
+  onOpenAuthPage,
+  onReloadUser,
+  onResendVerification,
   onCreateRoom,
+  onToggleAvailability,
+  onDeleteRoom,
 }: AdminRoomModalProps) {
+  const [activeTab, setActiveTab] = useState<'publish' | 'manage'>('publish');
+  const [verifyMsg, setVerifyMsg] = useState<string | null>(null);
+  const [checkingVerify, setCheckingVerify] = useState(false);
+
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<RoomCategory>('chambre_climatisee');
   const [neighborhood, setNeighborhood] = useState('Sikilo, Kolda');
@@ -87,8 +116,9 @@ export function AdminRoomModal({
   const [capacity, setCapacity] = useState('2');
   const [description, setDescription] = useState('');
   const [amenitiesText, setAmenitiesText] = useState('Climatisation, Salle d’eau privée, Wi-Fi');
-  const [imageUrl, setImageUrl] = useState(IMAGE_PRESETS[0].url);
-  const [isCustomPhoto, setIsCustomPhoto] = useState(false);
+
+  const [photos, setPhotos] = useState<string[]>([IMAGE_PRESETS[0].url]);
+  const [hasCustomPhoto, setHasCustomPhoto] = useState(false);
   const [processingPhoto, setProcessingPhoto] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
 
@@ -110,18 +140,45 @@ export function AdminRoomModal({
   };
 
   useEffect(() => {
+    if (open && user) {
+      const profileFullName = userProfile
+        ? `${userProfile.firstName} ${userProfile.lastName}`.trim()
+        : '';
+      if (!contactName && (profileFullName || user.displayName)) {
+        setContactName(profileFullName || user.displayName || '');
+      }
+      if (!contactPhone && (userProfile?.phone || user.phoneNumber)) {
+        setContactPhone(userProfile?.phone || user.phoneNumber || '');
+      }
+      if (userProfile?.neighborhood && KOLDA_QUARTIERS.includes(userProfile.neighborhood)) {
+        setNeighborhood(userProfile.neighborhood);
+      }
+    }
     if (!open) {
       stopCameraStream();
+      setActiveTab('publish');
     }
     return () => {
       stopCameraStream();
     };
-  }, [open]);
+  }, [open, user, userProfile]);
 
   if (!open) return null;
 
+  const appendPhoto = (newUrl: string) => {
+    setPhotos((prev) => {
+      const base = !hasCustomPhoto ? [] : prev;
+      return [...base, newUrl].slice(0, MAX_PHOTOS);
+    });
+    setHasCustomPhoto(true);
+  };
+
   const handleOpenCamera = async () => {
     setErrorMsg(null);
+    if (photos.length >= MAX_PHOTOS && hasCustomPhoto) {
+      setErrorMsg(`Vous avez déjà ${MAX_PHOTOS} photos. Supprimez-en une pour en reprendre une autre.`);
+      return;
+    }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       cameraFileInputRef.current?.click();
       return;
@@ -147,8 +204,7 @@ export function AdminRoomModal({
     if (!videoRef.current) return;
     try {
       const dataUrl = captureVideoFrame(videoRef.current);
-      setImageUrl(dataUrl);
-      setIsCustomPhoto(true);
+      appendPhoto(dataUrl);
       stopCameraStream();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Erreur lors de la capture photo.');
@@ -156,20 +212,55 @@ export function AdminRoomModal({
   };
 
   const handleFileSelected = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList);
     e.target.value = '';
-    if (!file) return;
+
     setErrorMsg(null);
     setProcessingPhoto(true);
     try {
-      const compressed = await compressImageFile(file);
-      setImageUrl(compressed);
-      setIsCustomPhoto(true);
+      const remainingSlots = !hasCustomPhoto ? MAX_PHOTOS : Math.max(0, MAX_PHOTOS - photos.length);
+      if (remainingSlots === 0) {
+        setErrorMsg(`Maximum ${MAX_PHOTOS} photos par logement atteint.`);
+        return;
+      }
+      const selected = files.slice(0, remainingSlots);
+      const compressedList: string[] = [];
+      for (const file of selected) {
+        const compressed = await compressImageFile(file);
+        compressedList.push(compressed);
+      }
+      setPhotos((prev) => {
+        const base = !hasCustomPhoto ? [] : prev;
+        return [...base, ...compressedList].slice(0, MAX_PHOTOS);
+      });
+      setHasCustomPhoto(true);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Impossible de charger l'image.");
     } finally {
       setProcessingPhoto(false);
     }
+  };
+
+  const handleRemovePhoto = (index: number) => {
+    setPhotos((prev) => {
+      const next = prev.filter((_, i) => i !== index);
+      if (next.length === 0) {
+        setHasCustomPhoto(false);
+        return [IMAGE_PRESETS[0].url];
+      }
+      return next;
+    });
+  };
+
+  const handleSetPrimaryPhoto = (index: number) => {
+    if (index === 0) return;
+    setPhotos((prev) => {
+      const target = prev[index];
+      if (!target) return prev;
+      return [target, ...prev.filter((_, i) => i !== index)];
+    });
   };
 
   const handleDetectGps = () => {
@@ -233,6 +324,9 @@ export function AdminRoomModal({
       .filter(Boolean)
       .slice(0, 10);
 
+    const primaryImage = photos[0] || IMAGE_PRESETS[0].url;
+    const galleryUrls = photos.slice(1, MAX_PHOTOS);
+
     setSaving(true);
     try {
       await onCreateRoom({
@@ -247,8 +341,10 @@ export function AdminRoomModal({
         capacity: cap,
         description: description.trim().slice(0, 800),
         amenities,
-        imageUrl,
+        imageUrl: primaryImage,
+        galleryUrls,
         available: true,
+        verifiedOnSite: false,
         contactName: contactName.trim().slice(0, 80),
         contactPhone: formatPhoneDisplay(contactPhone),
       });
@@ -258,8 +354,8 @@ export function AdminRoomModal({
       setContactName('');
       setContactPhone('');
       setDescription('');
-      setImageUrl(IMAGE_PRESETS[0].url);
-      setIsCustomPhoto(false);
+      setPhotos([IMAGE_PRESETS[0].url]);
+      setHasCustomPhoto(false);
       setAcceptedTerms(false);
       onClose();
     } catch (err) {
@@ -284,10 +380,10 @@ export function AdminRoomModal({
         <div className="flex items-center justify-between pb-4 border-b border-[#E4E7E5]">
           <div>
             <h2 id="admin-room-modal-title" className="font-display text-xl font-semibold text-[#14171A]">
-              Publier une chambre ou une maison (Espace Bailleur)
+              Espace Bailleur — Le Labyrinthe Kolda
             </h2>
             <p className="text-xs text-[#525C58] mt-0.5">
-              Photographiez votre bien et confiez la mise en relation à Le Labyrinthe Kolda ({COORDINATOR_WHATSAPP_DISPLAY}).
+              Publiez jusqu’à 4 photos HD et gérez vos chambres en toute confidentialité ({COORDINATOR_WHATSAPP_DISPLAY}).
             </p>
           </div>
           <button
@@ -307,7 +403,7 @@ export function AdminRoomModal({
                 Inscription & Mise en relation des bailleurs
               </div>
               <p>
-                Lorsque vous publiez une chambre ou une maison sur Le Labyrinthe Kolda, votre numéro personnel reste confidentiel : les locataires intéressés contactent d’abord notre responsable au <strong className="font-mono text-[#14171A]">{COORDINATOR_WHATSAPP_DISPLAY}</strong> qui organise la visite et vous met en rapport avec les clients retenus.
+                Lorsque vous publiez une chambre ou une maison sur Le Labyrinthe Kolda, votre numéro personnel est stocké de façon isolée et n’apparaît jamais au public : les locataires intéressés contactent d’abord notre responsable au <strong className="font-mono text-[#14171A]">{COORDINATOR_WHATSAPP_DISPLAY}</strong> qui organise la visite et le règlement en liquide après accord.
               </p>
               <p>
                 Une commission d’intermédiation (bénéfice de mise en relation convenu ensemble) s’applique uniquement lorsqu’une location est conclue grâce à la plateforme.
@@ -325,8 +421,20 @@ export function AdminRoomModal({
                   onClick={onSignIn}
                   className="px-5 py-2.5 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C] transition-colors cursor-pointer"
                 >
-                  S’inscrire / Continuer avec Google
+                  Continuer avec Google
                 </button>
+                {onOpenAuthPage && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenAuthPage();
+                    }}
+                    className="px-4 py-2.5 bg-[#F7F8F7] border border-[#E4E7E5] text-[#14171A] text-xs font-medium rounded-lg hover:bg-[#F1F3F2] transition-colors cursor-pointer"
+                  >
+                    WhatsApp ou E-mail
+                  </button>
+                )}
                 <a
                   href={buildLandlordToCoordinatorUrl()}
                   target="_blank"
@@ -334,392 +442,609 @@ export function AdminRoomModal({
                   className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#15803D] text-white text-xs font-medium rounded-lg hover:bg-[#116430] transition-colors"
                 >
                   <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>WhatsApp Gestionnaire ({COORDINATOR_WHATSAPP_DISPLAY})</span>
+                  <span>WhatsApp ({COORDINATOR_WHATSAPP_DISPLAY})</span>
                 </a>
               </div>
             </div>
           </div>
+        ) : !isUserVerified(user) ? (
+          <div className="py-6 space-y-4">
+            <div className="p-4 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl space-y-2 text-xs text-[#525C58] leading-relaxed">
+              <div className="flex items-center gap-2 font-semibold text-[#14171A] text-sm">
+                <Mail className="w-4 h-4 text-[#0F4C3A]" aria-hidden="true" />
+                <span>Validation de votre e-mail requise avant publication</span>
+              </div>
+              <p>
+                Un lien de confirmation a été envoyé à <strong className="text-[#14171A]">{user.email}</strong>. Cliquez sur ce lien dans votre boîte Gmail/e-mail puis actualisez ici pour publier votre chambre.
+              </p>
+              {verifyMsg && (
+                <p className="text-[#0F4C3A] font-medium">{verifyMsg}</p>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              {onReloadUser && (
+                <button
+                  type="button"
+                  disabled={checkingVerify}
+                  onClick={async () => {
+                    setCheckingVerify(true);
+                    setVerifyMsg(null);
+                    try {
+                      await onReloadUser();
+                      setVerifyMsg('Statut vérifié.');
+                    } finally {
+                      setCheckingVerify(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C] disabled:opacity-60 cursor-pointer"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>J’ai validé mon e-mail</span>
+                </button>
+              )}
+              {onResendVerification && (
+                <button
+                  type="button"
+                  disabled={checkingVerify}
+                  onClick={async () => {
+                    setCheckingVerify(true);
+                    setVerifyMsg(null);
+                    try {
+                      await onResendVerification();
+                      setVerifyMsg('Lien renvoyé ! Consultez votre boîte mail.');
+                    } finally {
+                      setCheckingVerify(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-[#E4E7E5] text-[#14171A] text-xs font-medium rounded-lg hover:bg-[#F7F8F7] disabled:opacity-60 cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Renvoyer l’e-mail</span>
+                </button>
+              )}
+            </div>
+          </div>
         ) : (
-          <form onSubmit={handleSubmit} className="mt-5 space-y-5">
-            {/* 1. Photo Capture & Upload Section */}
-            <div className="p-4 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#14171A]">
-                  1. Photo de la chambre ou de la maison
-                </span>
-                {isCustomPhoto && (
-                  <button
-                    type="button"
-                    onClick={() => triggerPhotoDownload(imageUrl, `${title.trim() || 'logement-kolda'}.jpg`)}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-[#0F4C3A] hover:underline cursor-pointer"
-                  >
-                    <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Télécharger la photo</span>
-                  </button>
+          <div className="mt-4">
+            {/* Tabs: Publier | Mes annonces */}
+            <div className="inline-flex items-center gap-1 p-1 bg-[#F1F3F2] rounded-lg mb-5">
+              <button
+                type="button"
+                onClick={() => setActiveTab('publish')}
+                className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                  activeTab === 'publish'
+                    ? 'bg-white text-[#14171A] shadow-sm'
+                    : 'text-[#525C58] hover:text-[#14171A]'
+                }`}
+              >
+                Publier une chambre
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('manage')}
+                className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer tabular-nums ${
+                  activeTab === 'manage'
+                    ? 'bg-white text-[#14171A] shadow-sm'
+                    : 'text-[#525C58] hover:text-[#14171A]'
+                }`}
+              >
+                Mes annonces ({myRooms.length})
+              </button>
+            </div>
+
+            {activeTab === 'manage' ? (
+              <div className="space-y-3">
+                {myRooms.length === 0 ? (
+                  <div className="p-8 text-center border border-[#E4E7E5] rounded-xl bg-[#F7F8F7] space-y-3">
+                    <p className="text-sm font-medium text-[#14171A]">
+                      Vous n’avez pas encore publié de chambre avec ce compte
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('publish')}
+                      className="px-4 py-2 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C] cursor-pointer"
+                    >
+                      Publier ma première chambre
+                    </button>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-[#E4E7E5] border border-[#E4E7E5] rounded-xl overflow-hidden">
+                    {myRooms.map((room) => (
+                      <div
+                        key={room.id}
+                        className="p-4 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <img
+                            src={room.imageUrl}
+                            alt={room.title}
+                            className="w-16 h-12 rounded-lg object-cover shrink-0 bg-[#F1F3F2]"
+                          />
+                          <div className="min-w-0">
+                            <div className="font-semibold text-sm text-[#14171A] truncate">
+                              {room.title}
+                            </div>
+                            <div className="text-xs text-[#525C58] flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
+                              <span>{room.neighborhood}</span>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-mono font-medium text-[#14171A]">
+                                {formatFcfa(room.priceMonthFcfa)}/mois
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span className={room.available ? 'text-[#0F4C3A]' : 'text-[#8C3B2B]'}>
+                                {room.available ? 'Disponible' : 'Occupée'}
+                              </span>
+                              {room.verifiedOnSite && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="inline-flex items-center gap-1 text-[#0F4C3A]">
+                                    <ShieldCheck className="w-3 h-3" />
+                                    <span>Vérifié</span>
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => onToggleAvailability(room)}
+                            className="px-3 py-1.5 bg-[#F1F3F2] text-[#14171A] text-xs font-medium rounded-lg hover:bg-[#E4E7E5] cursor-pointer"
+                          >
+                            {room.available ? 'Marquer occupée' : 'Marquer libre'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDeleteRoom(room)}
+                            className="p-2 text-[#525C58] hover:text-[#8C3B2B] rounded-lg hover:bg-[#F7F8F7] cursor-pointer"
+                            aria-label={`Supprimer ${room.title}`}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 )}
               </div>
+            ) : (
+              <form onSubmit={handleSubmit} className="space-y-5">
+                {/* 1. Multi-Photo Capture & Upload Section (up to 4 photos) */}
+                <div className="p-4 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[#14171A]">
+                      1. Photos de la chambre ou maison ({hasCustomPhoto ? photos.length : 0} / {MAX_PHOTOS})
+                    </span>
+                    {hasCustomPhoto && photos[0] && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          triggerPhotoDownload(photos[0], `${title.trim() || 'logement-kolda'}.jpg`)
+                        }
+                        className="inline-flex items-center gap-1 text-xs font-medium text-[#0F4C3A] hover:underline cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Télécharger</span>
+                      </button>
+                    )}
+                  </div>
 
-              <input
-                ref={cameraFileInputRef}
-                type="file"
-                accept="image/*"
-                capture="environment"
-                onChange={handleFileSelected}
-                className="hidden"
-              />
-              <input
-                ref={galleryFileInputRef}
-                type="file"
-                accept="image/*"
-                onChange={handleFileSelected}
-                className="hidden"
-              />
+                  <input
+                    ref={cameraFileInputRef}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={handleFileSelected}
+                    className="hidden"
+                  />
+                  <input
+                    ref={galleryFileInputRef}
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={handleFileSelected}
+                    className="hidden"
+                  />
 
-              {cameraOpen ? (
-                <div className="space-y-3">
-                  <div className="relative aspect-[4/3] w-full bg-[#14171A] rounded-lg overflow-hidden">
-                    <video
-                      ref={videoRef}
-                      autoPlay
-                      playsInline
-                      muted
-                      className="w-full h-full object-cover"
+                  {cameraOpen ? (
+                    <div className="space-y-3">
+                      <div className="relative aspect-[4/3] w-full bg-[#14171A] rounded-lg overflow-hidden">
+                        <video
+                          ref={videoRef}
+                          autoPlay
+                          playsInline
+                          muted
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                      <div className="flex items-center justify-between gap-3">
+                        <button
+                          type="button"
+                          onClick={stopCameraStream}
+                          className="px-4 py-2 bg-white border border-[#E4E7E5] text-xs font-medium rounded-lg hover:bg-[#F1F3F2] cursor-pointer"
+                        >
+                          Fermer la caméra
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleSnapFromVideo}
+                          className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C] cursor-pointer"
+                        >
+                          <Camera className="w-4 h-4" aria-hidden="true" />
+                          <span>Capturer ({photos.length + (hasCustomPhoto ? 1 : 0)}/{MAX_PHOTOS})</span>
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
+                        <div className="sm:col-span-5 aspect-[4/3] bg-[#E4E7E5] rounded-lg overflow-hidden border border-[#E4E7E5]">
+                          <img
+                            src={photos[0]}
+                            alt="Photo principale du logement"
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                        <div className="sm:col-span-7 flex flex-col gap-2.5">
+                          <button
+                            type="button"
+                            disabled={processingPhoto}
+                            onClick={handleOpenCamera}
+                            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C] transition-colors cursor-pointer"
+                          >
+                            <Camera className="w-4 h-4" aria-hidden="true" />
+                            <span>
+                              {processingPhoto
+                                ? 'Compression HD...'
+                                : hasCustomPhoto
+                                  ? 'Prendre une autre photo'
+                                  : 'Photographier la chambre'}
+                            </span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={processingPhoto}
+                            onClick={() => galleryFileInputRef.current?.click()}
+                            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white border border-[#E4E7E5] text-[#14171A] text-xs font-medium rounded-lg hover:bg-[#F1F3F2] transition-colors cursor-pointer"
+                          >
+                            <ImagePlus className="w-4 h-4 text-[#0F4C3A]" aria-hidden="true" />
+                            <span>Importer jusqu’à 4 photos du téléphone</span>
+                          </button>
+
+                          <select
+                            aria-label="Ou choisir une photo type"
+                            value={hasCustomPhoto ? '' : photos[0]}
+                            onChange={(e) => {
+                              if (e.target.value) {
+                                setPhotos([e.target.value]);
+                                setHasCustomPhoto(false);
+                              }
+                            }}
+                            className="px-3 py-2 bg-white border border-[#E4E7E5] rounded-lg text-xs text-[#525C58]"
+                          >
+                            <option value="">
+                              {hasCustomPhoto
+                                ? `${photos.length} photo(s) personnelle(s) chargée(s)`
+                                : 'Ou choisir un aperçu modèle'}
+                            </option>
+                            {IMAGE_PRESETS.map((p) => (
+                              <option key={p.url} value={p.url}>
+                                Modèle : {p.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      {hasCustomPhoto && photos.length > 0 && (
+                        <div className="grid grid-cols-4 gap-2 pt-1">
+                          {photos.map((photo, idx) => (
+                            <div
+                              key={`upload-thumb-${idx}`}
+                              className="relative aspect-[4/3] rounded-lg overflow-hidden border border-[#E4E7E5] bg-white"
+                            >
+                              <img
+                                src={photo}
+                                alt={`Photo ${idx + 1}`}
+                                className="w-full h-full object-cover"
+                              />
+                              <div className="absolute inset-x-1 bottom-1 flex items-center justify-between gap-1">
+                                {idx === 0 ? (
+                                  <span className="px-1.5 py-0.5 rounded bg-[#0F4C3A] text-white text-[10px] font-medium">
+                                    Principale
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSetPrimaryPhoto(idx)}
+                                    className="p-1 rounded bg-black/65 text-white hover:bg-[#0F4C3A] cursor-pointer"
+                                    title="Définir comme photo principale"
+                                    aria-label="Définir comme photo principale"
+                                  >
+                                    <Star className="w-3 h-3" />
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemovePhoto(idx)}
+                                  className="p-1 rounded bg-black/65 text-white hover:bg-[#8C3B2B] cursor-pointer"
+                                  aria-label={`Supprimer photo ${idx + 1}`}
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* 2. Landlord Confidential Contact (saved in isolated roomPrivateContacts) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-medium text-[#14171A] mb-1">
+                      Votre nom (confidentiel, jamais publié)
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={80}
+                      value={contactName}
+                      onChange={(e) => setContactName(e.target.value)}
+                      placeholder="Ex: Amadou Baldé"
+                      className="w-full px-3 py-2 border border-[#E4E7E5] rounded-lg text-sm"
                     />
                   </div>
-                  <div className="flex items-center justify-between gap-3">
-                    <button
-                      type="button"
-                      onClick={stopCameraStream}
-                      className="px-4 py-2 bg-white border border-[#E4E7E5] text-xs font-medium rounded-lg hover:bg-[#F1F3F2] cursor-pointer"
-                    >
-                      Fermer la caméra
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleSnapFromVideo}
-                      className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C] cursor-pointer"
-                    >
-                      <Camera className="w-4 h-4" aria-hidden="true" />
-                      <span>Capturer la photo</span>
-                    </button>
+                  <div>
+                    <label className="block text-xs font-medium text-[#14171A] mb-1">
+                      Votre numéro WhatsApp / Tél (isolé et privé)
+                    </label>
+                    <input
+                      type="tel"
+                      required
+                      maxLength={20}
+                      value={contactPhone}
+                      onChange={(e) => setContactPhone(e.target.value)}
+                      placeholder="Ex: 77 123 45 67"
+                      className="w-full px-3 py-2 border border-[#E4E7E5] rounded-lg font-mono text-sm tabular-nums"
+                    />
                   </div>
                 </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
-                  <div className="sm:col-span-5 aspect-[4/3] bg-[#E4E7E5] rounded-lg overflow-hidden border border-[#E4E7E5]">
-                    <img
-                      src={imageUrl}
-                      alt="Aperçu du logement"
-                      className="w-full h-full object-cover"
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-medium text-[#14171A] mb-1">
+                      Titre de la chambre ou maison
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      placeholder="Ex: Maison 3 pièces ou Chambre climatisée"
+                      className="w-full px-3 py-2 border border-[#E4E7E5] rounded-lg text-sm"
                     />
                   </div>
-                  <div className="sm:col-span-7 flex flex-col gap-2.5">
-                    <button
-                      type="button"
-                      disabled={processingPhoto}
-                      onClick={handleOpenCamera}
-                      className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C] transition-colors cursor-pointer"
-                    >
-                      <Camera className="w-4 h-4" aria-hidden="true" />
-                      <span>
-                        {processingPhoto ? 'Traitement...' : 'Photographier la chambre'}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={processingPhoto}
-                      onClick={() => galleryFileInputRef.current?.click()}
-                      className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white border border-[#E4E7E5] text-[#14171A] text-xs font-medium rounded-lg hover:bg-[#F1F3F2] transition-colors cursor-pointer"
-                    >
-                      <ImagePlus className="w-4 h-4 text-[#0F4C3A]" aria-hidden="true" />
-                      <span>Importer depuis mon téléphone</span>
-                    </button>
-
+                  <div>
+                    <label className="block text-xs font-medium text-[#14171A] mb-1">Type de bien</label>
                     <select
-                      aria-label="Ou choisir une photo type"
-                      value={isCustomPhoto ? '' : imageUrl}
-                      onChange={(e) => {
-                        if (e.target.value) {
-                          setImageUrl(e.target.value);
-                          setIsCustomPhoto(false);
-                        }
-                      }}
-                      className="px-3 py-2 bg-white border border-[#E4E7E5] rounded-lg text-xs text-[#525C58]"
+                      value={category}
+                      onChange={(e) => setCategory(e.target.value as RoomCategory)}
+                      className="w-full px-3 py-2 border border-[#E4E7E5] rounded-lg text-sm"
                     >
-                      <option value="">
-                        {isCustomPhoto ? 'Photo personnelle chargée' : 'Ou choisir un aperçu modèle'}
-                      </option>
-                      {IMAGE_PRESETS.map((p) => (
-                        <option key={p.url} value={p.url}>
-                          Modèle : {p.label}
+                      {Object.entries(ROOM_CATEGORY_LABELS).map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v}
                         </option>
                       ))}
                     </select>
                   </div>
                 </div>
-              )}
-            </div>
 
-            {/* 2. Landlord Confidential Contact */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-medium text-[#14171A] mb-1">
-                  Votre nom (confidentiel, pour le gestionnaire)
-                </label>
-                <input
-                  type="text"
-                  required
-                  maxLength={80}
-                  value={contactName}
-                  onChange={(e) => setContactName(e.target.value)}
-                  placeholder="Ex: Amadou Baldé"
-                  className="w-full px-3 py-2 border border-[#E4E7E5] rounded-lg text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[#14171A] mb-1">
-                  Votre numéro WhatsApp / Tél (confidentiel)
-                </label>
-                <input
-                  type="tel"
-                  required
-                  maxLength={20}
-                  value={contactPhone}
-                  onChange={(e) => setContactPhone(e.target.value)}
-                  placeholder="Ex: 77 123 45 67"
-                  className="w-full px-3 py-2 border border-[#E4E7E5] rounded-lg font-mono text-sm tabular-nums"
-                />
-              </div>
-            </div>
+                {/* 3. Location Section */}
+                <div className="p-4 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#14171A]">
+                      <MapPin className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
+                      <span>Localisation de la chambre ou maison</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleDetectGps}
+                      disabled={locatingGps}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-[#E4E7E5] text-xs font-medium text-[#0F4C3A] rounded-lg hover:bg-[#F1F3F2] cursor-pointer"
+                    >
+                      <Navigation className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{locatingGps ? 'Localisation...' : 'Ma position GPS'}</span>
+                    </button>
+                  </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-medium text-[#14171A] mb-1">
-                  Titre de la chambre ou maison
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Ex: Maison 3 pièces ou Chambre climatisée"
-                  className="w-full px-3 py-2 border border-[#E4E7E5] rounded-lg text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[#14171A] mb-1">Type de bien</label>
-                <select
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value as RoomCategory)}
-                  className="w-full px-3 py-2 border border-[#E4E7E5] rounded-lg text-sm"
-                >
-                  {Object.entries(ROOM_CATEGORY_LABELS).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-[#14171A] mb-1">
+                        Quartier à Kolda
+                      </label>
+                      <input
+                        type="text"
+                        list="kolda-quartiers"
+                        required
+                        value={neighborhood}
+                        onChange={(e) => setNeighborhood(e.target.value)}
+                        placeholder="Ex: Sikilo, Kolda"
+                        className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-lg text-sm"
+                      />
+                      <datalist id="kolda-quartiers">
+                        {KOLDA_QUARTIERS.map((q) => (
+                          <option key={q} value={q} />
+                        ))}
+                      </datalist>
+                    </div>
 
-            {/* 3. Location Section */}
-            <div className="p-4 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#14171A]">
-                  <MapPin className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
-                  <span>Localisation de la chambre ou maison</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={handleDetectGps}
-                  disabled={locatingGps}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-[#E4E7E5] text-xs font-medium text-[#0F4C3A] rounded-lg hover:bg-[#F1F3F2] cursor-pointer"
-                >
-                  <Navigation className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{locatingGps ? 'Localisation...' : 'Ma position GPS'}</span>
-                </button>
-              </div>
+                    <div>
+                      <label className="block text-xs font-medium text-[#14171A] mb-1">
+                        Repère précis / Adresse
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={200}
+                        value={locationDetails}
+                        onChange={(e) => setLocationDetails(e.target.value)}
+                        placeholder="Ex: Derrière la station, 2e rue à gauche"
+                        className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-lg text-sm"
+                      />
+                    </div>
+                  </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {locationCoords && (
+                    <div className="text-xs text-[#0F4C3A] font-mono tabular-nums flex items-center justify-between gap-2">
+                      <span>Position GPS enregistrée : {locationCoords}</span>
+                      <button
+                        type="button"
+                        onClick={() => setLocationCoords('')}
+                        className="font-sans text-[#525C58] hover:text-[#14171A] underline cursor-pointer"
+                      >
+                        Effacer
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* 4. Price & Specs */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-[#14171A] mb-1">Prix / mois (FCFA)</label>
+                    <input
+                      type="number"
+                      min={5000}
+                      required
+                      value={priceMonthFcfa}
+                      onChange={(e) => setPriceMonthFcfa(e.target.value)}
+                      className="w-full px-3 py-2 border border-[#E4E7E5] rounded-lg font-mono text-sm tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#14171A] mb-1">Prix / nuit (FCFA)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={priceNightFcfa}
+                      onChange={(e) => setPriceNightFcfa(e.target.value)}
+                      className="w-full px-3 py-2 border border-[#E4E7E5] rounded-lg font-mono text-sm tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#14171A] mb-1">Surface (m²)</label>
+                    <input
+                      type="number"
+                      min={6}
+                      max={1000}
+                      value={surfaceM2}
+                      onChange={(e) => setSurfaceM2(e.target.value)}
+                      className="w-full px-3 py-2 border border-[#E4E7E5] rounded-lg font-mono text-sm tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#14171A] mb-1">Personnes</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={20}
+                      value={capacity}
+                      onChange={(e) => setCapacity(e.target.value)}
+                      className="w-full px-3 py-2 border border-[#E4E7E5] rounded-lg font-mono text-sm tabular-nums"
+                    />
+                  </div>
+                </div>
+
                 <div>
                   <label className="block text-xs font-medium text-[#14171A] mb-1">
-                    Quartier à Kolda
+                    Équipements (séparés par des virgules)
                   </label>
                   <input
                     type="text"
-                    list="kolda-quartiers"
+                    value={amenitiesText}
+                    onChange={(e) => setAmenitiesText(e.target.value)}
+                    className="w-full px-3 py-2 border border-[#E4E7E5] rounded-lg text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#14171A] mb-1">
+                    Description complète de la chambre ou maison
+                  </label>
+                  <textarea
+                    rows={3}
                     required
-                    value={neighborhood}
-                    onChange={(e) => setNeighborhood(e.target.value)}
-                    placeholder="Ex: Sikilo, Kolda"
-                    className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-lg text-sm"
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="Décrivez l'état du logement, eau/électricité, cour, accès et conditions de location..."
+                    className="w-full px-3 py-2 border border-[#E4E7E5] rounded-lg text-sm resize-none"
                   />
-                  <datalist id="kolda-quartiers">
-                    {KOLDA_QUARTIERS.map((q) => (
-                      <option key={q} value={q} />
-                    ))}
-                  </datalist>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-medium text-[#14171A] mb-1">
-                    Repère précis / Adresse
+                {/* 5. Landlord Brokerage Terms & Direct WhatsApp */}
+                <div className="p-4 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl space-y-3">
+                  <div className="text-xs font-semibold text-[#14171A]">
+                    Conditions de mise en relation (réservé aux propriétaires)
+                  </div>
+                  <p className="text-xs text-[#525C58] leading-relaxed">
+                    Les locataires contactent d’abord le gestionnaire au{' '}
+                    <strong className="font-mono text-[#14171A]">{COORDINATOR_WHATSAPP_DISPLAY}</strong> pour organiser la visite ; le règlement s’effectue en liquide après accord entre vous et le locataire. Une commission d’intermédiation (bénéfice de mise en relation convenu) s’applique lorsque la location est conclue.
+                  </p>
+                  <label className="flex items-start gap-2.5 text-xs text-[#14171A] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={acceptedTerms}
+                      onChange={(e) => setAcceptedTerms(e.target.checked)}
+                      className="mt-0.5 w-4 h-4 accent-[#0F4C3A] rounded"
+                    />
+                    <span>
+                      J’accepte la mise en relation via Le Labyrinthe Kolda ({COORDINATOR_WHATSAPP_DISPLAY}) et les conditions de commission sur location réussie.
+                    </span>
                   </label>
-                  <input
-                    type="text"
-                    maxLength={200}
-                    value={locationDetails}
-                    onChange={(e) => setLocationDetails(e.target.value)}
-                    placeholder="Ex: Derrière la station, 2e rue à gauche"
-                    className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-lg text-sm"
-                  />
+                  <div>
+                    <a
+                      href={buildLandlordToCoordinatorUrl(title.trim(), contactPhone.trim())}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[#15803D] hover:underline"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Discuter d’abord avec le gestionnaire sur WhatsApp ({COORDINATOR_WHATSAPP_DISPLAY})</span>
+                    </a>
+                  </div>
                 </div>
-              </div>
 
-              {locationCoords && (
-                <div className="text-xs text-[#0F4C3A] font-mono tabular-nums flex items-center justify-between gap-2">
-                  <span>Position GPS enregistrée : {locationCoords}</span>
+                {errorMsg && (
+                  <p className="text-xs font-medium text-[#8C3B2B]" role="alert">
+                    {errorMsg}
+                  </p>
+                )}
+
+                <div className="flex justify-end gap-3 pt-2">
                   <button
                     type="button"
-                    onClick={() => setLocationCoords('')}
-                    className="font-sans text-[#525C58] hover:text-[#14171A] underline cursor-pointer"
+                    onClick={onClose}
+                    className="px-4 py-2.5 bg-[#F1F3F2] text-[#14171A] text-xs font-medium rounded-lg hover:bg-[#E4E7E5] cursor-pointer"
                   >
-                    Effacer
+                    Annuler
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={saving || processingPhoto}
+                    className="px-5 py-2.5 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C] disabled:opacity-60 cursor-pointer"
+                  >
+                    {saving ? 'Publication...' : 'Publier sur l’application'}
                   </button>
                 </div>
-              )}
-            </div>
-
-            {/* 4. Price & Specs */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div>
-                <label className="block text-xs font-medium text-[#14171A] mb-1">Prix / mois (FCFA)</label>
-                <input
-                  type="number"
-                  min={5000}
-                  required
-                  value={priceMonthFcfa}
-                  onChange={(e) => setPriceMonthFcfa(e.target.value)}
-                  className="w-full px-3 py-2 border border-[#E4E7E5] rounded-lg font-mono text-sm tabular-nums"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[#14171A] mb-1">Prix / nuit (FCFA)</label>
-                <input
-                  type="number"
-                  min={0}
-                  value={priceNightFcfa}
-                  onChange={(e) => setPriceNightFcfa(e.target.value)}
-                  className="w-full px-3 py-2 border border-[#E4E7E5] rounded-lg font-mono text-sm tabular-nums"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[#14171A] mb-1">Surface (m²)</label>
-                <input
-                  type="number"
-                  min={6}
-                  max={1000}
-                  value={surfaceM2}
-                  onChange={(e) => setSurfaceM2(e.target.value)}
-                  className="w-full px-3 py-2 border border-[#E4E7E5] rounded-lg font-mono text-sm tabular-nums"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[#14171A] mb-1">Personnes</label>
-                <input
-                  type="number"
-                  min={1}
-                  max={20}
-                  value={capacity}
-                  onChange={(e) => setCapacity(e.target.value)}
-                  className="w-full px-3 py-2 border border-[#E4E7E5] rounded-lg font-mono text-sm tabular-nums"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-[#14171A] mb-1">
-                Équipements (séparés par des virgules)
-              </label>
-              <input
-                type="text"
-                value={amenitiesText}
-                onChange={(e) => setAmenitiesText(e.target.value)}
-                className="w-full px-3 py-2 border border-[#E4E7E5] rounded-lg text-sm"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-[#14171A] mb-1">
-                Description complète de la chambre ou maison
-              </label>
-              <textarea
-                rows={3}
-                required
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Décrivez l'état du logement, eau/électricité, cour, accès et conditions de location..."
-                className="w-full px-3 py-2 border border-[#E4E7E5] rounded-lg text-sm resize-none"
-              />
-            </div>
-
-            {/* 5. Landlord Brokerage Terms & Direct WhatsApp */}
-            <div className="p-4 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl space-y-3">
-              <div className="text-xs font-semibold text-[#14171A]">
-                Conditions de mise en relation (réservé aux propriétaires)
-              </div>
-              <p className="text-xs text-[#525C58] leading-relaxed">
-                Les locataires contactent d’abord le gestionnaire au{' '}
-                <strong className="font-mono text-[#14171A]">{COORDINATOR_WHATSAPP_DISPLAY}</strong> pour vérifier le besoin et planifier la visite. Une commission d’intermédiation (bénéfice de mise en relation convenu) s’applique lorsque la location est conclue.
-              </p>
-              <label className="flex items-start gap-2.5 text-xs text-[#14171A] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={acceptedTerms}
-                  onChange={(e) => setAcceptedTerms(e.target.checked)}
-                  className="mt-0.5 w-4 h-4 accent-[#0F4C3A] rounded"
-                />
-                <span>
-                  J’accepte la mise en relation via Le Labyrinthe Kolda ({COORDINATOR_WHATSAPP_DISPLAY}) et les conditions de commission sur location réussie.
-                </span>
-              </label>
-              <div>
-                <a
-                  href={buildLandlordToCoordinatorUrl(title.trim(), contactPhone.trim())}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#15803D] hover:underline"
-                >
-                  <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Discuter d’abord avec le gestionnaire sur WhatsApp ({COORDINATOR_WHATSAPP_DISPLAY})</span>
-                </a>
-              </div>
-            </div>
-
-            {errorMsg && (
-              <p className="text-xs font-medium text-[#8C3B2B]" role="alert">
-                {errorMsg}
-              </p>
+              </form>
             )}
-
-            <div className="flex justify-end gap-3 pt-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-4 py-2.5 bg-[#F1F3F2] text-[#14171A] text-xs font-medium rounded-lg hover:bg-[#E4E7E5] cursor-pointer"
-              >
-                Annuler
-              </button>
-              <button
-                type="submit"
-                disabled={saving || processingPhoto}
-                className="px-5 py-2.5 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C] disabled:opacity-60 cursor-pointer"
-              >
-                {saving ? 'Publication...' : 'Publier sur l’application'}
-              </button>
-            </div>
-          </form>
+          </div>
         )}
       </div>
     </div>

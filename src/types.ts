@@ -21,6 +21,40 @@ export type InquiryStatus =
   | 'loue'
   | 'archive';
 
+export type UserAuthMethod = 'whatsapp' | 'email' | 'google';
+export type UserRole = 'locataire' | 'bailleur';
+
+export interface UserProfile {
+  uid: string;
+  firstName: string;
+  lastName: string;
+  region: string;
+  neighborhood: string;
+  birthDate: string;
+  birthPlace: string;
+  phone: string;
+  email: string;
+  authMethod: UserAuthMethod;
+  phoneVerified: boolean;
+  photoUrl: string;
+  role: UserRole;
+  createdAtMs?: number;
+  updatedAtMs?: number;
+}
+
+export interface UserNotification {
+  id: string;
+  targetUid: string;
+  roomId: string;
+  roomTitle: string;
+  renterFirstName: string;
+  rentalDuration: RentalDuration | 'info';
+  message: string;
+  type: 'inquiry_interest' | 'account_notice';
+  read: boolean;
+  createdAtMs: number;
+}
+
 export interface Room {
   id: string;
   title: string;
@@ -35,11 +69,20 @@ export interface Room {
   description: string;
   amenities: string[];
   imageUrl: string;
+  galleryUrls: string[];
   available: boolean;
+  verifiedOnSite: boolean;
   contactName: string;
   contactPhone: string;
   ownerUid?: string;
   inFirestore?: boolean;
+}
+
+export interface RoomPrivateContact {
+  roomId: string;
+  ownerUid: string;
+  contactName: string;
+  contactPhone: string;
 }
 
 export interface RentalInquiry {
@@ -54,6 +97,35 @@ export interface RentalInquiry {
   authorUid: string;
   createdAtMs: number;
 }
+
+export const SENEGAL_REGIONS = [
+  'Kolda',
+  'Sédhiou',
+  'Ziguinchor',
+  'Tambacounda',
+  'Kédougou',
+  'Dakar',
+  'Thiès',
+  'Diourbel',
+  'Kaolack',
+  'Fatick',
+  'Kaffrine',
+  'Louga',
+  'Saint-Louis',
+  'Matam',
+];
+
+export const KOLDA_QUARTIERS = [
+  'Sikilo, Kolda',
+  'Doumassou, Kolda',
+  'Gadapara, Kolda',
+  'Saré Kémo, Kolda',
+  'Bouna Kane, Kolda',
+  'Bantancountou, Kolda',
+  'Médina Chérif, Kolda',
+  'Hilèle, Kolda',
+  'Autre quartier',
+];
 
 export const ROOM_CATEGORY_LABELS: Record<RoomCategory, string> = {
   chambre_simple: 'Chambre Simple',

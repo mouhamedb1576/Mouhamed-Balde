@@ -1,8 +1,187 @@
 {
   "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil personnel unique d'un membre (locataire ou bailleur) avec identité, lieu de naissance, photo de profil et coordonnées.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Identifiant Firebase unique du membre"
+        },
+        "firstName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Prénom"
+        },
+        "lastName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Nom"
+        },
+        "region": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60,
+          "description": "Région de résidence"
+        },
+        "neighborhood": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Quartier"
+        },
+        "birthDate": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 20,
+          "description": "Date de naissance (YYYY-MM-DD)"
+        },
+        "birthPlace": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Lieu de naissance"
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 20,
+          "description": "Numéro WhatsApp / téléphone personnel"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Adresse Gmail ou e-mail personnelle"
+        },
+        "authMethod": {
+          "type": "string",
+          "enum": ["whatsapp", "email", "google"],
+          "description": "Mode d'inscription / vérification utilisé"
+        },
+        "phoneVerified": {
+          "type": "boolean",
+          "description": "Numéro vérifié par code WhatsApp"
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 200000,
+          "description": "Photo de profil compressée ou avatar"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["locataire", "bailleur"],
+          "description": "Profil principal sur la plateforme"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Date de création du profil"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Date de dernière mise à jour"
+        }
+      },
+      "required": [
+        "uid",
+        "firstName",
+        "lastName",
+        "region",
+        "neighborhood",
+        "birthDate",
+        "birthPlace",
+        "phone",
+        "email",
+        "authMethod",
+        "phoneVerified",
+        "photoUrl",
+        "role",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserNotification": {
+      "title": "UserNotification",
+      "description": "Messages, alertes et notifications reçus dans l'espace personnel d'un membre (sans exposer le numéro direct du locataire au bailleur).",
+      "type": "object",
+      "properties": {
+        "targetUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "UID du membre destinataire de la notification"
+        },
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Identifiant de la chambre concernée ou 'system'"
+        },
+        "roomTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Titre de l'annonce concernée"
+        },
+        "renterFirstName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Prénom du demandeur (jamais son numéro)"
+        },
+        "rentalDuration": {
+          "type": "string",
+          "enum": ["journalier", "mensuel", "longue_duree", "info"],
+          "description": "Durée souhaitée ou info"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 400,
+          "description": "Contenu du message reçu"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["inquiry_interest", "account_notice"],
+          "description": "Type de notification"
+        },
+        "read": {
+          "type": "boolean",
+          "description": "Message lu ou non lu"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Date d'envoi serveur"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Date de mise à jour serveur"
+        }
+      },
+      "required": [
+        "targetUid",
+        "roomId",
+        "roomTitle",
+        "renterFirstName",
+        "rentalDuration",
+        "message",
+        "type",
+        "read",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "Room": {
       "title": "Room",
-      "description": "Chambre ou maison disponible à la location à Kolda avec photo, localisation, prix et numéro de la personne qui loue.",
+      "description": "Chambre ou maison publique disponible à la location à Kolda avec galerie multi-photos, localisation, prix et statut de vérification sur place (sans numéro privé).",
       "type": "object",
       "properties": {
         "title": {
@@ -67,25 +246,20 @@
         },
         "imageUrl": {
           "type": "string",
-          "maxLength": 250000,
-          "description": "Photo prise ou importée (data URL JPEG compressée ou chemin statique)"
+          "maxLength": 230000,
+          "description": "Photo principale (data URL JPEG compressée ou chemin statique)"
+        },
+        "galleryUrls": {
+          "type": "array",
+          "description": "Photos supplémentaires HD compressées (max 3 en plus de la photo principale)"
         },
         "available": {
           "type": "boolean",
           "description": "Indique si le logement est disponible"
         },
-        "contactName": {
-          "type": "string",
-          "minLength": 2,
-          "maxLength": 80,
-          "description": "Nom de la personne qui loue sa chambre ou maison"
-        },
-        "contactPhone": {
-          "type": "string",
-          "minLength": 8,
-          "maxLength": 20,
-          "pattern": "^[0-9+\\-\\s]{8,20}$",
-          "description": "Numéro de téléphone / WhatsApp de la personne qui met en location"
+        "verifiedOnSite": {
+          "type": "boolean",
+          "description": "Indique si le logement a été vérifié sur place par l'équipe Le Labyrinthe Kolda"
         },
         "ownerUid": {
           "type": "string",
@@ -116,10 +290,61 @@
         "description",
         "amenities",
         "imageUrl",
+        "galleryUrls",
         "available",
+        "verifiedOnSite",
+        "ownerUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RoomPrivateContact": {
+      "title": "RoomPrivateContact",
+      "description": "Coordonnées privées du propriétaire (nom et téléphone) strictement isolées du catalogue public et réservées au propriétaire et au gestionnaire.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Identifiant du document Room parent"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "UID du propriétaire ayant publié le logement"
+        },
+        "contactName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Nom du propriétaire (confidentiel)"
+        },
+        "contactPhone": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 20,
+          "pattern": "^[0-9+\\-\\s]{8,20}$",
+          "description": "Numéro WhatsApp / téléphone privé du propriétaire"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de création"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de mise à jour"
+        }
+      },
+      "required": [
+        "roomId",
+        "ownerUid",
         "contactName",
         "contactPhone",
-        "ownerUid",
         "createdAt",
         "updatedAt"
       ]
@@ -201,11 +426,29 @@
     }
   },
   "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Profil unique et privé de chaque membre (identité, naissance, photo, numéro WhatsApp, e-mail) lisible uniquement par lui-même et l'administrateur."
+    },
+    "/userNotifications/{notifId}": {
+      "schema": {
+        "$ref": "#/entities/UserNotification"
+      },
+      "description": "Boîte de messages et d'alertes reçus dans l'espace personnel (sans numéro direct de locataire)."
+    },
     "/rooms/{roomId}": {
       "schema": {
         "$ref": "#/entities/Room"
       },
-      "description": "Catalogue public des chambres et maisons à louer à Kolda avec photo, localisation et numéro de contact."
+      "description": "Catalogue public des chambres et maisons à louer à Kolda (sans PII ni numéro privé)."
+    },
+    "/roomPrivateContacts/{roomId}": {
+      "schema": {
+        "$ref": "#/entities/RoomPrivateContact"
+      },
+      "description": "Collection privée isolée contenant les noms et numéros des propriétaires, lisible uniquement par le propriétaire et l'administrateur."
     },
     "/rentalInquiries/{inquiryId}": {
       "schema": {

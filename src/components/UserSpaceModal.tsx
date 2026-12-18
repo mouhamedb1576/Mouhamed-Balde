@@ -1,0 +1,981 @@
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import type { User } from 'firebase/auth';
+import {
+  Bell,
+  Building2,
+  Camera,
+  Check,
+  CheckCircle2,
+  ExternalLink,
+  ImagePlus,
+  LogOut,
+  MessageCircle,
+  Plus,
+  Trash2,
+  User as UserIcon,
+  X,
+} from 'lucide-react';
+import { getPublicDisplayEmail, isUserVerified } from '../firebase';
+import {
+  COORDINATOR_WHATSAPP_DISPLAY,
+  KOLDA_QUARTIERS,
+  RENTAL_DURATION_LABELS,
+  SENEGAL_REGIONS,
+  type Room,
+  type UserNotification,
+  type UserProfile,
+  type UserRole,
+} from '../types';
+import { captureVideoFrame, compressImageFile } from '../utils/media';
+import {
+  buildCoordinatorInterestResponseUrl,
+  buildOwnWhatsappAlertCopyUrl,
+  buildOwnWhatsappVerificationUrl,
+  formatFcfa,
+  formatPhoneDisplay,
+  isValidPhone,
+} from '../utils/whatsapp';
+
+interface UserSpaceModalProps {
+  open: boolean;
+  initialTab?: 'profile' | 'messages' | 'listings';
+  user: User;
+  profile: UserProfile | null;
+  notifications: UserNotification[];
+  myRooms: Room[];
+  isAdmin: boolean;
+  onClose: () => void;
+  onUpdateProfile: (updates: {
+    firstName: string;
+    lastName: string;
+    region: string;
+    neighborhood: string;
+    birthDate: string;
+    birthPlace: string;
+    phone: string;
+    email: string;
+    phoneVerified: boolean;
+    photoUrl: string;
+    role: UserRole;
+  }) => Promise<void>;
+  onMarkNotificationRead: (notifId: string) => Promise<void>;
+  onDeleteNotification: (notifId: string) => Promise<void>;
+  onToggleRoomAvailability: (room: Room) => Promise<void>;
+  onDeleteRoom: (room: Room) => Promise<void>;
+  onOpenPublishRoom: () => void;
+  onInspectRoom: (room: Room) => void;
+  onSignOut: () => Promise<void>;
+}
+
+export function UserSpaceModal({
+  open,
+  initialTab = 'profile',
+  user,
+  profile,
+  notifications,
+  myRooms,
+  isAdmin,
+  onClose,
+  onUpdateProfile,
+  onMarkNotificationRead,
+  onDeleteNotification,
+  onToggleRoomAvailability,
+  onDeleteRoom,
+  onOpenPublishRoom,
+  onInspectRoom,
+  onSignOut,
+}: UserSpaceModalProps) {
+  const [activeTab, setActiveTab] = useState<'profile' | 'messages' | 'listings'>(
+    initialTab
+  );
+
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
+  const [region, setRegion] = useState('Kolda');
+  const [neighborhoodSelect, setNeighborhoodSelect] = useState('Sikilo, Kolda');
+  const [customNeighborhood, setCustomNeighborhood] = useState('');
+  const [birthDate, setBirthDate] = useState('');
+  const [birthPlace, setBirthPlace] = useState('');
+  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
+  const [role, setRole] = useState<UserRole>('locataire');
+  const [photoUrl, setPhotoUrl] = useState('');
+  const [phoneVerified, setPhoneVerified] = useState(false);
+
+  // Own-WhatsApp verification for updating phone inside profile
+  const [waCodeGenerated, setWaCodeGenerated] = useState<string | null>(null);
+  const [waCodeInput, setWaCodeInput] = useState('');
+
+  // Camera state for profile photo
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [processingPhoto, setProcessingPhoto] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileMsg, setProfileMsg] = useState<string | null>(null);
+  const [profileErr, setProfileErr] = useState<string | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setActiveTab(initialTab);
+    }
+  }, [open, initialTab]);
+
+  useEffect(() => {
+    if (!profile) return;
+    setFirstName(profile.firstName || '');
+    setLastName(profile.lastName || '');
+    setRegion(profile.region || 'Kolda');
+
+    const knownQuartier = KOLDA_QUARTIERS.includes(profile.neighborhood);
+    if (profile.region === 'Kolda' && knownQuartier && profile.neighborhood !== 'Autre quartier') {
+      setNeighborhoodSelect(profile.neighborhood);
+      setCustomNeighborhood('');
+    } else {
+      setNeighborhoodSelect('Autre quartier');
+      setCustomNeighborhood(profile.neighborhood || '');
+    }
+
+    setBirthDate(profile.birthDate || '');
+    setBirthPlace(profile.birthPlace || '');
+    setPhone(profile.phone || '');
+    setEmail(profile.email || getPublicDisplayEmail(user));
+    setRole(profile.role || 'locataire');
+    setPhotoUrl(profile.photoUrl || '');
+    setPhoneVerified(Boolean(profile.phoneVerified));
+    setWaCodeGenerated(null);
+    setWaCodeInput('');
+    setProfileMsg(null);
+    setProfileErr(null);
+  }, [profile, user, open]);
+
+  const stopCamera = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    setCameraOpen(false);
+  };
+
+  useEffect(() => {
+    if (!open) {
+      stopCamera();
+    }
+    return () => {
+      stopCamera();
+    };
+  }, [open]);
+
+  if (!open) return null;
+
+  const unreadCount = notifications.filter((n) => !n.read).length;
+
+  const displayName =
+    [firstName, lastName].filter(Boolean).join(' ').trim() ||
+    user.displayName ||
+    'Membre Kolda';
+
+  const initials =
+    displayName
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part.charAt(0).toUpperCase())
+      .join('') || 'LK';
+
+  const resolvedNeighborhood =
+    region === 'Kolda' && neighborhoodSelect !== 'Autre quartier'
+      ? neighborhoodSelect
+      : customNeighborhood.trim();
+
+  const handleOpenCamera = async () => {
+    setProfileErr(null);
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setProfileErr('La caméra directe n’est pas disponible. Choisissez une photo dans votre galerie.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user' },
+        audio: false,
+      });
+      streamRef.current = stream;
+      setCameraOpen(true);
+      requestAnimationFrame(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          videoRef.current.play().catch(() => undefined);
+        }
+      });
+    } catch {
+      setProfileErr('Accès caméra refusé ou indisponible. Utilisez la galerie photo.');
+    }
+  };
+
+  const handleCapturePhoto = () => {
+    if (!videoRef.current) return;
+    setProcessingPhoto(true);
+    try {
+      const dataUrl = captureVideoFrame(videoRef.current, 450, 140000);
+      setPhotoUrl(dataUrl);
+      stopCamera();
+    } catch (err) {
+      setProfileErr(err instanceof Error ? err.message : 'Erreur capture photo.');
+    } finally {
+      setProcessingPhoto(false);
+    }
+  };
+
+  const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setProfileErr(null);
+    setProcessingPhoto(true);
+    try {
+      const compressed = await compressImageFile(file, 450, 140000);
+      setPhotoUrl(compressed);
+    } catch (err) {
+      setProfileErr(err instanceof Error ? err.message : 'Erreur lecture image.');
+    } finally {
+      setProcessingPhoto(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleStartPhoneCheck = () => {
+    setProfileErr(null);
+    setProfileMsg(null);
+    if (!isValidPhone(phone)) {
+      setProfileErr('Numéro invalide. Exemple : 77 123 45 67.');
+      return;
+    }
+    const generated = String(Math.floor(100000 + Math.random() * 900000));
+    setWaCodeGenerated(generated);
+    setWaCodeInput('');
+    setPhoneVerified(false);
+  };
+
+  const handleConfirmPhoneCode = () => {
+    setProfileErr(null);
+    if (!waCodeGenerated) return;
+    if (waCodeInput.trim() !== waCodeGenerated) {
+      setProfileErr('Code à 6 chiffres incorrect. Vérifiez le message sur votre WhatsApp.');
+      return;
+    }
+    setPhoneVerified(true);
+    setWaCodeGenerated(null);
+    setWaCodeInput('');
+    setProfileMsg('Numéro WhatsApp vérifié. Cliquez sur « Enregistrer mon profil » pour sauvegarder.');
+  };
+
+  const handleSaveProfile = async (e: FormEvent) => {
+    e.preventDefault();
+    setProfileErr(null);
+    setProfileMsg(null);
+
+    if (firstName.trim().length < 1 || lastName.trim().length < 1) {
+      setProfileErr('Votre prénom et votre nom sont requis.');
+      return;
+    }
+    if (resolvedNeighborhood.length < 2) {
+      setProfileErr('Précisez votre quartier.');
+      return;
+    }
+    if (!birthDate || birthDate.trim().length < 4) {
+      setProfileErr('Précisez votre date de naissance.');
+      return;
+    }
+    if (birthPlace.trim().length < 2) {
+      setProfileErr('Précisez votre lieu de naissance.');
+      return;
+    }
+    if (phone.trim() && !isValidPhone(phone)) {
+      setProfileErr('Le numéro saisi est invalide.');
+      return;
+    }
+
+    setSavingProfile(true);
+    try {
+      await onUpdateProfile({
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        region: region.trim(),
+        neighborhood: resolvedNeighborhood,
+        birthDate: birthDate.trim(),
+        birthPlace: birthPlace.trim(),
+        phone: phone.trim() ? formatPhoneDisplay(phone) : '',
+        email: email.trim(),
+        phoneVerified,
+        photoUrl,
+        role,
+      });
+      setProfileMsg('Votre profil unique a été enregistré.');
+    } catch (err) {
+      setProfileErr(err instanceof Error ? err.message : 'Erreur lors de la sauvegarde.');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Mon Espace Personnel Le Labyrinthe Kolda"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 sm:p-5 overflow-y-auto"
+    >
+      <div className="bg-white border border-[#E4E7E5] rounded-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden shadow-[0_24px_60px_rgba(20,23,26,0.2)]">
+        {/* Header with Unique Identity Summary */}
+        <div className="px-5 py-4 sm:px-6 border-b border-[#E4E7E5] bg-[#F7F8F7] flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-12 h-12 rounded-full overflow-hidden border border-[#0F4C3A]/30 bg-[#0F4C3A] text-white flex items-center justify-center shrink-0">
+              {photoUrl ? (
+                <img
+                  src={photoUrl}
+                  alt={displayName}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <span className="font-display text-base font-semibold">{initials}</span>
+              )}
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <h2 className="font-display text-lg font-semibold text-[#14171A] truncate">
+                  {displayName}
+                </h2>
+                <span className="text-xs text-[#0F4C3A] font-medium">
+                  · {isAdmin ? 'Gestionnaire' : role === 'bailleur' ? 'Propriétaire' : 'Locataire'}
+                </span>
+              </div>
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-[#525C58] font-mono tabular-nums">
+                <span>ID #{user.uid.slice(0, 8).toUpperCase()}</span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {phone ? formatPhoneDisplay(phone) : getPublicDisplayEmail(user) || 'Compte vérifié'}
+                </span>
+                {(phoneVerified || isUserVerified(user)) && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="text-[#15803D] font-sans font-medium">Compte vérifié</span>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fermer mon espace"
+            className="p-2 text-[#525C58] hover:text-[#14171A] rounded-lg hover:bg-white cursor-pointer shrink-0"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Navigation Tabs */}
+        <div className="px-5 sm:px-6 pt-3 pb-2 border-b border-[#E4E7E5] bg-white flex items-center justify-between gap-2 overflow-x-auto">
+          <div className="flex items-center gap-1 p-1 bg-[#F1F3F2] rounded-xl">
+            <button
+              type="button"
+              onClick={() => setActiveTab('profile')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                activeTab === 'profile'
+                  ? 'bg-white text-[#14171A] shadow-sm'
+                  : 'text-[#525C58] hover:text-[#14171A]'
+              }`}
+            >
+              <UserIcon className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
+              <span>Mon Profil</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('messages')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                activeTab === 'messages'
+                  ? 'bg-white text-[#14171A] shadow-sm'
+                  : 'text-[#525C58] hover:text-[#14171A]'
+              }`}
+            >
+              <Bell className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
+              <span>
+                Messages & Alertes ({notifications.length}
+                {unreadCount > 0 ? ` · ${unreadCount} non lu${unreadCount > 1 ? 's' : ''}` : ''})
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('listings')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                activeTab === 'listings'
+                  ? 'bg-white text-[#14171A] shadow-sm'
+                  : 'text-[#525C58] hover:text-[#14171A]'
+              }`}
+            >
+              <Building2 className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
+              <span>Mes Publications ({myRooms.length})</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={onSignOut}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs text-[#525C58] hover:text-[#8C3B2B] rounded-lg hover:bg-[#F7F8F7] whitespace-nowrap cursor-pointer"
+          >
+            <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Déconnexion</span>
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto p-5 sm:p-6">
+          {activeTab === 'profile' ? (
+            <form onSubmit={handleSaveProfile} className="space-y-5">
+              {/* Photo Editor */}
+              <div className="p-4 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl flex flex-col sm:flex-row sm:items-center gap-4">
+                <div className="w-20 h-20 rounded-full overflow-hidden border-2 border-white shadow-sm bg-[#0F4C3A] text-white flex items-center justify-center shrink-0">
+                  {photoUrl ? (
+                    <img
+                      src={photoUrl}
+                      alt={displayName}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <span className="font-display text-2xl font-semibold">{initials}</span>
+                  )}
+                </div>
+
+                <div className="flex-1 space-y-2">
+                  <div>
+                    <h3 className="text-sm font-semibold text-[#14171A]">
+                      Photo de profil personnelle
+                    </h3>
+                    <p className="text-xs text-[#525C58]">
+                      Ajoutez ou modifiez votre portrait depuis la caméra ou votre galerie.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handleFileChange}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      disabled={processingPhoto}
+                      onClick={() => fileInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-[#E4E7E5] text-[#14171A] text-xs font-medium rounded-lg hover:bg-[#F1F3F2] cursor-pointer"
+                    >
+                      <ImagePlus className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
+                      <span>{processingPhoto ? 'Traitement...' : 'Choisir dans la galerie'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={cameraOpen ? stopCamera : handleOpenCamera}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-[#E4E7E5] text-[#14171A] text-xs font-medium rounded-lg hover:bg-[#F1F3F2] cursor-pointer"
+                    >
+                      <Camera className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
+                      <span>{cameraOpen ? 'Fermer caméra' : 'Prendre un selfie'}</span>
+                    </button>
+
+                    {photoUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setPhotoUrl('')}
+                        className="px-2.5 py-1.5 text-xs text-[#8C3B2B] hover:underline cursor-pointer"
+                      >
+                        Retirer
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {cameraOpen && (
+                <div className="p-4 bg-[#14171A] rounded-xl space-y-3">
+                  <video
+                    ref={videoRef}
+                    playsInline
+                    muted
+                    className="w-full max-h-60 object-cover rounded-lg bg-black"
+                  />
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={stopCamera}
+                      className="px-3 py-1.5 text-xs text-white/80 hover:text-white cursor-pointer"
+                    >
+                      Annuler
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleCapturePhoto}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#15803D] text-white text-xs font-medium rounded-lg hover:bg-[#116430] cursor-pointer"
+                    >
+                      <Camera className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Capturer ma photo</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label htmlFor="sp-first" className="block text-xs font-medium text-[#14171A] mb-1">
+                    Prénom
+                  </label>
+                  <input
+                    id="sp-first"
+                    type="text"
+                    required
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                    className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="sp-last" className="block text-xs font-medium text-[#14171A] mb-1">
+                    Nom
+                  </label>
+                  <input
+                    id="sp-last"
+                    type="text"
+                    required
+                    value={lastName}
+                    onChange={(e) => setLastName(e.target.value)}
+                    className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A]"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="sp-region" className="block text-xs font-medium text-[#14171A] mb-1">
+                    Région
+                  </label>
+                  <select
+                    id="sp-region"
+                    value={region}
+                    onChange={(e) => setRegion(e.target.value)}
+                    className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A]"
+                  >
+                    {SENEGAL_REGIONS.map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="sp-quartier" className="block text-xs font-medium text-[#14171A] mb-1">
+                    Quartier
+                  </label>
+                  {region === 'Kolda' ? (
+                    <select
+                      id="sp-quartier"
+                      value={neighborhoodSelect}
+                      onChange={(e) => setNeighborhoodSelect(e.target.value)}
+                      className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A]"
+                    >
+                      {KOLDA_QUARTIERS.map((q) => (
+                        <option key={q} value={q}>
+                          {q}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      id="sp-quartier"
+                      type="text"
+                      required
+                      value={customNeighborhood}
+                      onChange={(e) => setCustomNeighborhood(e.target.value)}
+                      className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A]"
+                    />
+                  )}
+                </div>
+
+                {region === 'Kolda' && neighborhoodSelect === 'Autre quartier' && (
+                  <div className="sm:col-span-2">
+                    <label htmlFor="sp-custom-quartier" className="block text-xs font-medium text-[#14171A] mb-1">
+                      Précisez votre quartier
+                    </label>
+                    <input
+                      id="sp-custom-quartier"
+                      type="text"
+                      required
+                      value={customNeighborhood}
+                      onChange={(e) => setCustomNeighborhood(e.target.value)}
+                      className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A]"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label htmlFor="sp-birthdate" className="block text-xs font-medium text-[#14171A] mb-1">
+                    Date de naissance
+                  </label>
+                  <input
+                    id="sp-birthdate"
+                    type="date"
+                    required
+                    value={birthDate}
+                    onChange={(e) => setBirthDate(e.target.value)}
+                    className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm font-mono tabular-nums text-[#14171A]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="sp-birthplace" className="block text-xs font-medium text-[#14171A] mb-1">
+                    Lieu de naissance
+                  </label>
+                  <input
+                    id="sp-birthplace"
+                    type="text"
+                    required
+                    value={birthPlace}
+                    onChange={(e) => setBirthPlace(e.target.value)}
+                    className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A]"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="sp-role" className="block text-xs font-medium text-[#14171A] mb-1">
+                    Profil sur la plateforme
+                  </label>
+                  <select
+                    id="sp-role"
+                    value={role}
+                    onChange={(e) => setRole(e.target.value as UserRole)}
+                    className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A]"
+                  >
+                    <option value="locataire">Locataire (recherche de chambre)</option>
+                    <option value="bailleur">Propriétaire bailleur (mise en location)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="sp-email" className="block text-xs font-medium text-[#14171A] mb-1">
+                    Adresse Gmail / e-mail de contact
+                  </label>
+                  <input
+                    id="sp-email"
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="exemple@gmail.com"
+                    className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A]"
+                  />
+                </div>
+              </div>
+
+              {/* Own WhatsApp Number + Instant Verification */}
+              <div className="p-4 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-end gap-3">
+                  <div className="flex-1">
+                    <label htmlFor="sp-phone" className="block text-xs font-medium text-[#14171A] mb-1">
+                      Votre numéro WhatsApp personnel {phoneVerified ? '(Vérifié)' : ''}
+                    </label>
+                    <input
+                      id="sp-phone"
+                      type="tel"
+                      value={phone}
+                      onChange={(e) => {
+                        setPhone(e.target.value);
+                        setPhoneVerified(false);
+                        setWaCodeGenerated(null);
+                      }}
+                      placeholder="Ex : 77 123 45 67"
+                      className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm font-mono tabular-nums text-[#14171A]"
+                    />
+                  </div>
+                  {!phoneVerified && phone.trim().length >= 8 && (
+                    <button
+                      type="button"
+                      onClick={handleStartPhoneCheck}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#15803D] text-white text-xs font-medium rounded-xl hover:bg-[#116430] whitespace-nowrap cursor-pointer"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Vérifier sur mon WhatsApp</span>
+                    </button>
+                  )}
+                </div>
+
+                {waCodeGenerated && (
+                  <div className="pt-2 space-y-2.5 border-t border-[#E4E7E5]">
+                    <p className="text-xs text-[#525C58]">
+                      Ouvrez <strong>votre propre WhatsApp</strong> ({formatPhoneDisplay(phone)}) pour obtenir votre code à 6 chiffres :
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <a
+                        href={buildOwnWhatsappVerificationUrl(phone, waCodeGenerated, displayName)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#15803D] text-white text-xs font-medium rounded-lg hover:bg-[#116430]"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Ouvrir mon WhatsApp ({formatPhoneDisplay(phone)})</span>
+                      </a>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        value={waCodeInput}
+                        onChange={(e) => setWaCodeInput(e.target.value.replace(/\D/g, ''))}
+                        placeholder="Code 6 chiffres"
+                        className="w-32 px-3 py-2 bg-white border border-[#E4E7E5] rounded-lg text-center font-mono text-sm tracking-widest"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleConfirmPhoneCode}
+                        className="px-3 py-2 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg cursor-pointer"
+                      >
+                        Confirmer
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {profileErr && (
+                <p role="alert" className="p-3 rounded-lg bg-[#8C3B2B]/8 border border-[#8C3B2B]/20 text-xs text-[#8C3B2B]">
+                  {profileErr}
+                </p>
+              )}
+              {profileMsg && (
+                <p role="status" className="p-3 rounded-lg bg-[#0F4C3A]/8 border border-[#0F4C3A]/20 text-xs text-[#0F4C3A]">
+                  {profileMsg}
+                </p>
+              )}
+
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={savingProfile}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0F4C3A] text-white text-sm font-medium rounded-xl hover:bg-[#0B3A2C] disabled:opacity-60 transition-colors cursor-pointer"
+                >
+                  <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                  <span>{savingProfile ? 'Sauvegarde...' : 'Enregistrer mon profil'}</span>
+                </button>
+              </div>
+            </form>
+          ) : activeTab === 'messages' ? (
+            <div className="space-y-4">
+              <div className="p-3.5 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl text-xs text-[#525C58] leading-relaxed">
+                <strong className="text-[#14171A]">Mise en relation sécurisée :</strong> lorsqu’un locataire s’intéresse à l’une de vos chambres, vous recevez ici son prénom et son besoin sans divulgation de numéros personnels. Répondez uniquement via la liaison{' '}
+                <span className="font-mono font-semibold text-[#14171A]">{COORDINATOR_WHATSAPP_DISPLAY}</span>.
+              </div>
+
+              {notifications.length === 0 ? (
+                <div className="p-8 text-center border border-[#E4E7E5] rounded-xl bg-white">
+                  <Bell className="w-6 h-6 text-[#8A9490] mx-auto mb-2" aria-hidden="true" />
+                  <p className="text-sm font-medium text-[#14171A]">
+                    Aucun message reçu pour l’instant
+                  </p>
+                  <p className="mt-1 text-xs text-[#525C58]">
+                    Vos alertes d’intérêt locatif et confirmations de compte apparaîtront ici en temps réel.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {notifications.map((notif) => (
+                    <article
+                      key={notif.id}
+                      className={`p-4 border rounded-xl transition-colors ${
+                        notif.read
+                          ? 'bg-white border-[#E4E7E5]'
+                          : 'bg-[#0F4C3A]/[0.03] border-[#0F4C3A]/35'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                            <span className="font-semibold text-[#14171A]">
+                              {notif.roomTitle}
+                            </span>
+                            {!notif.read && (
+                              <span className="font-medium text-[#0F4C3A]">· Nouveau</span>
+                            )}
+                            {notif.rentalDuration !== 'info' && (
+                              <span className="text-[#525C58]">
+                                · {RENTAL_DURATION_LABELS[notif.rentalDuration]}
+                              </span>
+                            )}
+                            {notif.createdAtMs > 0 && (
+                              <span className="text-[#8A9490] tabular-nums">
+                                ·{' '}
+                                {new Date(notif.createdAtMs).toLocaleDateString('fr-FR', {
+                                  day: '2-digit',
+                                  month: 'short',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-sm text-[#14171A] leading-relaxed">
+                            {notif.message}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          {!notif.read && (
+                            <button
+                              type="button"
+                              onClick={() => onMarkNotificationRead(notif.id)}
+                              title="Marquer comme lu"
+                              className="p-1.5 text-[#0F4C3A] hover:bg-[#0F4C3A]/10 rounded-lg cursor-pointer"
+                            >
+                              <Check className="w-4 h-4" />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => onDeleteNotification(notif.id)}
+                            title="Supprimer ce message"
+                            className="p-1.5 text-[#8A9490] hover:text-[#8C3B2B] rounded-lg cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {notif.type === 'inquiry_interest' && (
+                        <div className="mt-3 pt-3 border-t border-[#E4E7E5] flex flex-wrap items-center gap-2">
+                          <a
+                            href={buildCoordinatorInterestResponseUrl(notif)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={() => {
+                              if (!notif.read) {
+                                onMarkNotificationRead(notif.id).catch(() => undefined);
+                              }
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C] transition-colors"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Confirmer via la liaison ({COORDINATOR_WHATSAPP_DISPLAY})</span>
+                          </a>
+
+                          {phone.trim() && isValidPhone(phone) && (
+                            <a
+                              href={buildOwnWhatsappAlertCopyUrl(phone, notif)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#F1F3F2] text-[#14171A] text-xs font-medium rounded-lg hover:bg-[#E4E7E5] transition-colors"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5 text-[#15803D]" aria-hidden="true" />
+                              <span>Garder l’alerte sur mon WhatsApp</span>
+                            </a>
+                          )}
+                        </div>
+                      )}
+                    </article>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-xs sm:text-sm text-[#525C58]">
+                  Vos dernières chambres et maisons publiées sur Le Labyrinthe Kolda.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenPublishRoom();
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C] whitespace-nowrap cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Publier un logement</span>
+                </button>
+              </div>
+
+              {myRooms.length === 0 ? (
+                <div className="p-8 text-center border border-[#E4E7E5] rounded-xl bg-[#F7F8F7]">
+                  <p className="text-sm font-medium text-[#14171A]">
+                    Vous n’avez pas encore publié de chambre ou maison
+                  </p>
+                  <p className="mt-1 text-xs text-[#525C58]">
+                    Ajoutez votre bien gratuitement : les demandes arrivent ici et via la liaison {COORDINATOR_WHATSAPP_DISPLAY}.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {myRooms.map((room) => (
+                    <div
+                      key={room.id}
+                      className="p-3.5 border border-[#E4E7E5] rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <img
+                          src={room.imageUrl}
+                          alt={room.title}
+                          referrerPolicy="no-referrer"
+                          className="w-16 h-16 rounded-lg object-cover bg-[#F1F3F2] shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onClose();
+                              onInspectRoom(room);
+                            }}
+                            className="text-sm font-semibold text-[#14171A] hover:text-[#0F4C3A] hover:underline truncate block text-left cursor-pointer"
+                          >
+                            {room.title}
+                          </button>
+                          <div className="mt-0.5 text-xs text-[#525C58]">
+                            {room.neighborhood} ·{' '}
+                            <span className="font-mono font-medium text-[#14171A] tabular-nums">
+                              {formatFcfa(room.priceMonthFcfa)}/mois
+                            </span>
+                          </div>
+                          <div className="mt-0.5 text-[11px] text-[#525C58]">
+                            <span className={room.available ? 'text-[#15803D] font-medium' : 'text-[#8C3B2B]'}>
+                              {room.available ? 'Disponible' : 'Occupée'}
+                            </span>
+                            {room.verifiedOnSite && (
+                              <span className="text-[#0F4C3A]"> · Vérifié sur place</span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => onToggleRoomAvailability(room)}
+                          className="px-3 py-1.5 bg-[#F1F3F2] text-[#14171A] text-xs font-medium rounded-lg hover:bg-[#E4E7E5] cursor-pointer"
+                        >
+                          {room.available ? 'Marquer occupée' : 'Remettre libre'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onDeleteRoom(room)}
+                          aria-label={`Supprimer ${room.title}`}
+                          className="p-2 text-[#525C58] hover:text-[#8C3B2B] rounded-lg hover:bg-[#F7F8F7] cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

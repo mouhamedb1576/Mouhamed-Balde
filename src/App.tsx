@@ -10,22 +10,47 @@ import {
   orderBy,
   query,
   serverTimestamp,
+  setDoc,
   updateDoc,
+  where,
+  writeBatch,
   type Timestamp,
 } from 'firebase/firestore';
-import { Building2, Check, Copy, MessageCircle, Plus, Search, Share2, WifiOff } from 'lucide-react';
+import {
+  Building2,
+  Check,
+  Copy,
+  MessageCircle,
+  Plus,
+  Search,
+  Share2,
+  ShieldCheck,
+  User as UserIcon,
+  WifiOff,
+} from 'lucide-react';
 import { AdminRoomModal } from './components/AdminRoomModal';
 import { InquiryFormSection } from './components/InquiryFormSection';
+import { PrivacyPolicyModal } from './components/PrivacyPolicyModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { RentersDirectorySection } from './components/RentersDirectorySection';
 import { RoomCard } from './components/RoomCard';
 import { RoomDetailModal } from './components/RoomDetailModal';
+import { UserSpaceModal } from './components/UserSpaceModal';
+import {
+  WelcomeGate,
+  type ProfileRegistrationPayload,
+} from './components/WelcomeGate';
 import { DEFAULT_ROOMS } from './data/defaultRooms';
 import {
   auth,
   db,
+  formatFirebaseAuthError,
+  getPublicDisplayEmail,
   handleFirestoreError,
+  isUserVerified,
   OperationType,
+  reloadCurrentUser,
+  resendCurrentUserVerificationEmail,
   signInWithGooglePopup,
   signOutUser,
 } from './firebase';
@@ -41,6 +66,11 @@ import {
   type RentalInquiry,
   type Room,
   type RoomCategory,
+  type RoomPrivateContact,
+  type UserAuthMethod,
+  type UserNotification,
+  type UserProfile,
+  type UserRole,
 } from './types';
 import {
   buildCatalogShareUrl,
@@ -76,6 +106,7 @@ export default function App() {
   const [authReady, setAuthReady] = useState(false);
 
   const [firestoreRooms, setFirestoreRooms] = useState<Room[]>([]);
+  const [privateContacts, setPrivateContacts] = useState<Record<string, RoomPrivateContact>>({});
   const [inquiries, setInquiries] = useState<RentalInquiry[]>([]);
   const [inquiriesLoading, setInquiriesLoading] = useState(false);
   const [localInquiries, setLocalInquiries] = useState<RentalInquiry[]>(() =>
@@ -87,9 +118,20 @@ export default function App() {
   const [priceSort, setPriceSort] = useState<'recent' | 'price_asc' | 'price_desc'>('recent');
   const [onlyAvailable, setOnlyAvailable] = useState(false);
 
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  const [profileLoaded, setProfileLoaded] = useState(false);
+  const [notifications, setNotifications] = useState<UserNotification[]>([]);
+  const [showUserSpace, setShowUserSpace] = useState(false);
+  const [userSpaceTab, setUserSpaceTab] = useState<'profile' | 'messages' | 'listings'>(
+    'profile'
+  );
+
   const [inspectedRoom, setInspectedRoom] = useState<Room | null>(null);
   const [selectedRoomForForm, setSelectedRoomForForm] = useState<Room | null>(null);
   const [showAddRoomModal, setShowAddRoomModal] = useState(false);
+  const [showPrivacyModal, setShowPrivacyModal] = useState(() =>
+    typeof window !== 'undefined' && window.location.hash === '#confidentialite'
+  );
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -98,7 +140,7 @@ export default function App() {
     if (typeof window !== 'undefined') {
       return window.location.origin;
     }
-    return 'https://le-labyrenthe-kolda.ai.studio';
+    return 'https://le-labyrinthe-kolda.vercel.app';
   }, []);
 
   const isAdmin = Boolean(
@@ -109,8 +151,108 @@ export default function App() {
     const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
       setUser(nextUser);
       setAuthReady(true);
+      if (!nextUser) {
+        setUserProfile(null);
+        setProfileLoaded(true);
+        setNotifications([]);
+      } else {
+        setProfileLoaded(false);
+      }
     });
     return unsubscribe;
+  }, []);
+
+  // Unique personal profile listener (/users/{uid})
+  useEffect(() => {
+    if (!authReady || !user) return;
+    const profileRef = doc(db, 'users', user.uid);
+    const unsubscribe = onSnapshot(
+      profileRef,
+      (snap) => {
+        if (!snap.exists()) {
+          setUserProfile(null);
+        } else {
+          const data = snap.data();
+          const createdTs = data.createdAt as Timestamp | undefined;
+          const updatedTs = data.updatedAt as Timestamp | undefined;
+          setUserProfile({
+            uid: String(data.uid ?? user.uid),
+            firstName: String(data.firstName ?? ''),
+            lastName: String(data.lastName ?? ''),
+            region: String(data.region ?? 'Kolda'),
+            neighborhood: String(data.neighborhood ?? ''),
+            birthDate: String(data.birthDate ?? ''),
+            birthPlace: String(data.birthPlace ?? ''),
+            phone: String(data.phone ?? ''),
+            email: String(data.email ?? ''),
+            authMethod: (data.authMethod as UserAuthMethod) || 'whatsapp',
+            phoneVerified: Boolean(data.phoneVerified),
+            photoUrl: String(data.photoUrl ?? ''),
+            role: (data.role as UserRole) || 'locataire',
+            createdAtMs: createdTs ? createdTs.toMillis() : undefined,
+            updatedAtMs: updatedTs ? updatedTs.toMillis() : undefined,
+          });
+        }
+        setProfileLoaded(true);
+      },
+      (error) => {
+        console.error('Erreur chargement profil personnel:', error);
+        setProfileLoaded(true);
+      }
+    );
+    return unsubscribe;
+  }, [authReady, user]);
+
+  // Personal Space notifications listener (/userNotifications)
+  useEffect(() => {
+    if (!authReady || !user) {
+      setNotifications([]);
+      return;
+    }
+    const q = query(
+      collection(db, 'userNotifications'),
+      where('targetUid', '==', user.uid),
+      limit(50)
+    );
+    const unsubscribe = onSnapshot(
+      q,
+      (snap) => {
+        const list: UserNotification[] = snap.docs
+          .map((d) => {
+            const data = d.data();
+            const createdTs = data.createdAt as Timestamp | undefined;
+            return {
+              id: d.id,
+              targetUid: String(data.targetUid ?? ''),
+              roomId: String(data.roomId ?? ''),
+              roomTitle: String(data.roomTitle ?? ''),
+              renterFirstName: String(data.renterFirstName ?? ''),
+              rentalDuration:
+                (data.rentalDuration as UserNotification['rentalDuration']) || 'info',
+              message: String(data.message ?? ''),
+              type: (data.type as UserNotification['type']) || 'account_notice',
+              read: Boolean(data.read),
+              createdAtMs: createdTs ? createdTs.toMillis() : Date.now(),
+            };
+          })
+          .sort((a, b) => b.createdAtMs - a.createdAtMs);
+        setNotifications(list);
+      },
+      (error) => {
+        console.error('Erreur chargement notifications personnelles:', error);
+      }
+    );
+    return unsubscribe;
+  }, [authReady, user]);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      if (window.location.hash === '#confidentialite') {
+        setShowPrivacyModal(true);
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
   // Real-time dynamic listener for public rooms & houses catalog
@@ -141,7 +283,9 @@ export default function App() {
             description: String(data.description ?? ''),
             amenities: Array.isArray(data.amenities) ? data.amenities.map(String) : [],
             imageUrl: String(data.imageUrl ?? ''),
+            galleryUrls: Array.isArray(data.galleryUrls) ? data.galleryUrls.map(String) : [],
             available: Boolean(data.available),
+            verifiedOnSite: Boolean(data.verifiedOnSite),
             contactName: String(data.contactName ?? ''),
             contactPhone: String(data.contactPhone ?? ''),
             ownerUid: String(data.ownerUid ?? ''),
@@ -157,6 +301,41 @@ export default function App() {
 
     return unsubscribe;
   }, []);
+
+  // Isolated PII listener: landlord names & phone numbers ONLY visible to verified admin or listing owner
+  useEffect(() => {
+    if (!authReady || !user || !isUserVerified(user)) {
+      setPrivateContacts({});
+      return;
+    }
+
+    const path = 'roomPrivateContacts';
+    const q = isAdmin
+      ? query(collection(db, path), limit(100))
+      : query(collection(db, path), where('ownerUid', '==', user.uid), limit(50));
+
+    const unsubscribe = onSnapshot(
+      q,
+      (snap) => {
+        const next: Record<string, RoomPrivateContact> = {};
+        snap.docs.forEach((d) => {
+          const data = d.data();
+          next[d.id] = {
+            roomId: String(data.roomId ?? d.id),
+            ownerUid: String(data.ownerUid ?? ''),
+            contactName: String(data.contactName ?? ''),
+            contactPhone: String(data.contactPhone ?? ''),
+          };
+        });
+        setPrivateContacts(next);
+      },
+      (error) => {
+        console.error('Erreur synchronisation contacts bailleurs:', error);
+      }
+    );
+
+    return unsubscribe;
+  }, [authReady, user, isAdmin]);
 
   // Live listener for renter inquiries ONLY when authenticated as verified Admin
   useEffect(() => {
@@ -205,7 +384,30 @@ export default function App() {
     return unsubscribe;
   }, [authReady, isAdmin]);
 
-  const rooms: Room[] = firestoreRooms.length > 0 ? firestoreRooms : DEFAULT_ROOMS;
+  const firestoreRoomsWithContacts: Room[] = useMemo(() => {
+    return firestoreRooms.map((room) => {
+      const priv = privateContacts[room.id];
+      if (!priv) return room;
+      return {
+        ...room,
+        contactName: priv.contactName || room.contactName,
+        contactPhone: priv.contactPhone || room.contactPhone,
+      };
+    });
+  }, [firestoreRooms, privateContacts]);
+
+  const rooms: Room[] =
+    firestoreRoomsWithContacts.length > 0 ? firestoreRoomsWithContacts : DEFAULT_ROOMS;
+
+  const myRooms: Room[] = useMemo(() => {
+    if (!user) return [];
+    return firestoreRoomsWithContacts.filter((r) => r.ownerUid === user.uid);
+  }, [firestoreRoomsWithContacts, user]);
+
+  const activeInspectedRoom = useMemo(() => {
+    if (!inspectedRoom) return null;
+    return rooms.find((r) => r.id === inspectedRoom.id) ?? inspectedRoom;
+  }, [inspectedRoom, rooms]);
 
   const filteredRooms = useMemo(() => {
     const q = searchRoomQuery.trim().toLowerCase();
@@ -240,18 +442,135 @@ export default function App() {
     return Math.min(...rooms.map((r) => r.priceMonthFcfa));
   }, [rooms]);
 
-  const handleSignIn = async () => {
+  const unreadNotificationsCount = useMemo(
+    () => notifications.filter((n) => !n.read).length,
+    [notifications]
+  );
+
+  const handleOpenEntryPage = () => {
+    setShowUserSpace(true);
+    setUserSpaceTab('profile');
+  };
+
+  const handleSignIn = async (intent?: UserRole) => {
     setAuthError(null);
     try {
       await signInWithGooglePopup();
+      if (intent === 'bailleur') {
+        setShowAddRoomModal(true);
+      }
     } catch (err) {
-      setAuthError(
-        err instanceof Error ? err.message : 'Connexion Google interrompue.'
-      );
+      setAuthError(formatFirebaseAuthError(err));
+    }
+  };
+
+  const handleCompleteRegistration = async (
+    signedUser: User,
+    profilePayload: ProfileRegistrationPayload
+  ) => {
+    const userRef = doc(db, 'users', signedUser.uid);
+    await setDoc(userRef, {
+      uid: signedUser.uid,
+      firstName: profilePayload.firstName,
+      lastName: profilePayload.lastName,
+      region: profilePayload.region,
+      neighborhood: profilePayload.neighborhood,
+      birthDate: profilePayload.birthDate,
+      birthPlace: profilePayload.birthPlace,
+      phone: profilePayload.phone,
+      email: profilePayload.email,
+      authMethod: profilePayload.authMethod,
+      phoneVerified: profilePayload.phoneVerified,
+      photoUrl: profilePayload.photoUrl,
+      role: profilePayload.role,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    try {
+      await addDoc(collection(db, 'userNotifications'), {
+        targetUid: signedUser.uid,
+        roomId: 'system',
+        roomTitle: 'Bienvenue sur Le Labyrinthe Kolda',
+        renterFirstName: profilePayload.firstName,
+        rentalDuration: 'info',
+        message: `Votre profil unique est actif. Toutes vos alertes de visite arrivent ici sans divulguer de numéros directs, en passant par la liaison ${COORDINATOR_WHATSAPP_DISPLAY}.`,
+        type: 'account_notice',
+        read: false,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } catch {
+      // Non-critical welcome notice
+    }
+  };
+
+  const handleUpdateProfile = async (updates: {
+    firstName: string;
+    lastName: string;
+    region: string;
+    neighborhood: string;
+    birthDate: string;
+    birthPlace: string;
+    phone: string;
+    email: string;
+    phoneVerified: boolean;
+    photoUrl: string;
+    role: UserRole;
+  }) => {
+    if (!user) return;
+    const userRef = doc(db, 'users', user.uid);
+    if (!userProfile) {
+      await setDoc(userRef, {
+        uid: user.uid,
+        ...updates,
+        authMethod: getPublicDisplayEmail(user) ? 'google' : 'whatsapp',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(userRef, {
+        ...updates,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  };
+
+  const handleMarkNotificationRead = async (notifId: string) => {
+    if (!user) return;
+    try {
+      await updateDoc(doc(db, 'userNotifications', notifId), {
+        read: true,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `userNotifications/${notifId}`);
+    }
+  };
+
+  const handleDeleteNotification = async (notifId: string) => {
+    if (!user) return;
+    try {
+      await deleteDoc(doc(db, 'userNotifications', notifId));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `userNotifications/${notifId}`);
+    }
+  };
+
+  const handleAuthSuccess = (signedUser: User) => {
+    setAuthError(null);
+    setUser(signedUser);
+  };
+
+  const handleReloadUser = async () => {
+    const updated = await reloadCurrentUser();
+    if (updated) {
+      setUser({ ...updated } as User);
     }
   };
 
   const handleSignOut = async () => {
+    setShowUserSpace(false);
     await signOutUser();
   };
 
@@ -259,7 +578,11 @@ export default function App() {
     if (!user) return;
     const path = 'rooms';
     try {
-      await addDoc(collection(db, path), {
+      const batch = writeBatch(db);
+      const roomRef = doc(collection(db, path));
+      const privRef = doc(db, 'roomPrivateContacts', roomRef.id);
+
+      batch.set(roomRef, {
         title: roomInput.title,
         category: roomInput.category,
         neighborhood: roomInput.neighborhood,
@@ -272,13 +595,24 @@ export default function App() {
         description: roomInput.description,
         amenities: roomInput.amenities,
         imageUrl: roomInput.imageUrl,
+        galleryUrls: roomInput.galleryUrls.slice(0, 3),
         available: roomInput.available,
-        contactName: roomInput.contactName,
-        contactPhone: roomInput.contactPhone,
+        verifiedOnSite: isAdmin ? Boolean(roomInput.verifiedOnSite) : false,
         ownerUid: user.uid,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
+
+      batch.set(privRef, {
+        roomId: roomRef.id,
+        ownerUid: user.uid,
+        contactName: roomInput.contactName,
+        contactPhone: roomInput.contactPhone,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      await batch.commit();
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, path);
     }
@@ -299,6 +633,19 @@ export default function App() {
     }
   };
 
+  const handleToggleRoomVerified = async (room: Room) => {
+    if (!isAdmin || !room.inFirestore) return;
+    const path = `rooms/${room.id}`;
+    try {
+      await updateDoc(doc(db, 'rooms', room.id), {
+        verifiedOnSite: !room.verifiedOnSite,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
+    }
+  };
+
   const handleDeleteRoom = async (room: Room) => {
     if (!user || !room.inFirestore) return;
     const canEdit = isAdmin || room.ownerUid === user.uid;
@@ -306,6 +653,9 @@ export default function App() {
     const path = `rooms/${room.id}`;
     try {
       await deleteDoc(doc(db, 'rooms', room.id));
+      if (privateContacts[room.id]) {
+        await deleteDoc(doc(db, 'roomPrivateContacts', room.id));
+      }
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, path);
     }
@@ -351,6 +701,32 @@ export default function App() {
       const nextLocal = [created, ...localInquiries];
       setLocalInquiries(nextLocal);
       saveLocalInquiries(nextLocal);
+
+      // Notify the room provider inside their Personal Space WITHOUT exposing renter phone PII
+      if (user && payload.roomId !== 'general') {
+        const matchedRoom = rooms.find((r) => r.id === payload.roomId);
+        if (matchedRoom?.inFirestore && matchedRoom.ownerUid) {
+          const renterFirstName =
+            payload.renterName.trim().split(/\s+/)[0] || 'Client';
+          try {
+            await addDoc(collection(db, 'userNotifications'), {
+              targetUid: matchedRoom.ownerUid,
+              roomId: matchedRoom.id,
+              roomTitle: matchedRoom.title.slice(0, 120),
+              renterFirstName: renterFirstName.slice(0, 60),
+              rentalDuration: payload.rentalDuration,
+              message: `${renterFirstName} est intéressé(e) par « ${matchedRoom.title} ». Répondez via la liaison Le Labyrinthe Kolda (${COORDINATOR_WHATSAPP_DISPLAY}) — aucun contact direct n’est partagé.`,
+              type: 'inquiry_interest',
+              read: false,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          } catch {
+            // Do not block inquiry confirmation if notification fails
+          }
+        }
+      }
+
       return created;
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, path);
@@ -402,6 +778,54 @@ export default function App() {
   };
 
   const catalogShareUrl = buildCatalogShareUrl(appUrl, availableCount);
+
+  const needsProfileCompletion = Boolean(
+    user && isUserVerified(user) && profileLoaded && !userProfile && !isAdmin
+  );
+
+  if (!authReady) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#F7F8F7] text-[#14171A] p-6">
+        <div className="text-center space-y-2">
+          <div className="font-display text-2xl font-bold text-[#0F4C3A]">
+            Le Labyrinthe Kolda
+          </div>
+          <p className="text-xs text-[#525C58]">Chargement de votre espace...</p>
+        </div>
+      </div>
+    );
+  }
+
+  const showWelcomeGate =
+    !user || !isUserVerified(user) || needsProfileCompletion;
+
+  if (showWelcomeGate) {
+    return (
+      <>
+        <WelcomeGate
+          user={user}
+          needsProfileCompletion={needsProfileCompletion}
+          availableCount={availableCount}
+          minPriceFcfa={minPriceFcfa}
+          authError={authError}
+          onSignInGoogle={handleSignIn}
+          onCompleteRegistration={handleCompleteRegistration}
+          onAuthSuccess={handleAuthSuccess}
+          onSignOut={handleSignOut}
+          onOpenPrivacy={() => setShowPrivacyModal(true)}
+        />
+        <PrivacyPolicyModal
+          open={showPrivacyModal}
+          onClose={() => {
+            setShowPrivacyModal(false);
+            if (typeof window !== 'undefined' && window.location.hash === '#confidentialite') {
+              window.history.replaceState(null, '', window.location.pathname + window.location.search);
+            }
+          }}
+        />
+      </>
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col bg-white text-[#14171A]">
@@ -574,6 +998,28 @@ export default function App() {
                 >
                   <Plus className="w-4 h-4 text-[#0F4C3A]" aria-hidden="true" />
                   <span>Publier une chambre</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUserSpaceTab(unreadNotificationsCount > 0 ? 'messages' : 'profile');
+                    setShowUserSpace(true);
+                  }}
+                  className="inline-flex items-center gap-2 px-4 py-3 bg-white border border-[#E4E7E5] text-[#14171A] text-sm font-medium rounded-lg hover:bg-[#F7F8F7] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  {userProfile?.photoUrl ? (
+                    <img
+                      src={userProfile.photoUrl}
+                      alt=""
+                      referrerPolicy="no-referrer"
+                      className="w-5 h-5 rounded-full object-cover"
+                    />
+                  ) : (
+                    <UserIcon className="w-4 h-4 text-[#0F4C3A]" aria-hidden="true" />
+                  )}
+                  <span>
+                    Mon Espace{unreadNotificationsCount > 0 ? ` (${unreadNotificationsCount})` : ''}
+                  </span>
                 </button>
                 <PWAInstallButton variant="secondary" showFallbackTrigger />
               </div>
@@ -815,6 +1261,7 @@ export default function App() {
                       onInspect={setInspectedRoom}
                       onRentRequest={scrollToInquiryForm}
                       onToggleAvailability={handleToggleRoomAvailability}
+                      onToggleVerified={isAdmin ? handleToggleRoomVerified : undefined}
                       onDelete={handleDeleteRoom}
                     />
                   );
@@ -899,7 +1346,7 @@ export default function App() {
           <div>
             Le Labyrinthe Kolda — Chambres et maisons à louer à Kolda, Sénégal
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-4">
             <a
               href={buildCoordinatorContactUrl()}
               target="_blank"
@@ -914,6 +1361,31 @@ export default function App() {
             >
               Tél : {COORDINATOR_WHATSAPP_DISPLAY}
             </a>
+            <button
+              type="button"
+              onClick={() => setShowPrivacyModal(true)}
+              className="inline-flex items-center gap-1 hover:text-[#14171A] underline underline-offset-4 cursor-pointer"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
+              <span>Confidentialité & Conditions</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setUserSpaceTab('profile');
+                setShowUserSpace(true);
+              }}
+              className="hover:text-[#14171A] underline underline-offset-4 cursor-pointer"
+            >
+              Mon Espace{unreadNotificationsCount > 0 ? ` (${unreadNotificationsCount})` : ''}
+            </button>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="hover:text-[#14171A] underline underline-offset-4 cursor-pointer"
+            >
+              Se déconnecter
+            </button>
           </div>
         </div>
       </footer>
@@ -931,7 +1403,7 @@ export default function App() {
 
       {/* Modals */}
       <RoomDetailModal
-        room={inspectedRoom}
+        room={activeInspectedRoom}
         appUrl={appUrl}
         isAdmin={isAdmin}
         onClose={() => setInspectedRoom(null)}
@@ -941,9 +1413,47 @@ export default function App() {
       <AdminRoomModal
         open={showAddRoomModal}
         user={user}
+        userProfile={userProfile}
+        myRooms={myRooms}
         onClose={() => setShowAddRoomModal(false)}
         onSignIn={handleSignIn}
+        onOpenAuthPage={handleOpenEntryPage}
+        onReloadUser={handleReloadUser}
+        onResendVerification={resendCurrentUserVerificationEmail}
         onCreateRoom={handleCreateRoom}
+        onToggleAvailability={handleToggleRoomAvailability}
+        onDeleteRoom={handleDeleteRoom}
+      />
+
+      {user && (
+        <UserSpaceModal
+          open={showUserSpace}
+          initialTab={userSpaceTab}
+          user={user}
+          profile={userProfile}
+          notifications={notifications}
+          myRooms={myRooms}
+          isAdmin={isAdmin}
+          onClose={() => setShowUserSpace(false)}
+          onUpdateProfile={handleUpdateProfile}
+          onMarkNotificationRead={handleMarkNotificationRead}
+          onDeleteNotification={handleDeleteNotification}
+          onToggleRoomAvailability={handleToggleRoomAvailability}
+          onDeleteRoom={handleDeleteRoom}
+          onOpenPublishRoom={() => setShowAddRoomModal(true)}
+          onInspectRoom={setInspectedRoom}
+          onSignOut={handleSignOut}
+        />
+      )}
+
+      <PrivacyPolicyModal
+        open={showPrivacyModal}
+        onClose={() => {
+          setShowPrivacyModal(false);
+          if (typeof window !== 'undefined' && window.location.hash === '#confidentialite') {
+            window.history.replaceState(null, '', window.location.pathname + window.location.search);
+          }
+        }}
       />
     </div>
   );

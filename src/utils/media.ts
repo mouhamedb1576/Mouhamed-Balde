@@ -1,12 +1,13 @@
-const MAX_DATA_URL_LENGTH = 230000;
+const DEFAULT_MAX_DATA_URL_LENGTH = 185000;
 
 function encodeCanvasUnderLimit(
   canvas: HTMLCanvasElement,
+  maxBytes = DEFAULT_MAX_DATA_URL_LENGTH,
   initialQuality = 0.74
 ): string {
-  const qualities = [initialQuality, 0.62, 0.5, 0.38];
+  const qualities = [initialQuality, 0.62, 0.5, 0.38, 0.28];
   let result = canvas.toDataURL('image/jpeg', qualities[0]);
-  for (let i = 1; i < qualities.length && result.length > MAX_DATA_URL_LENGTH; i++) {
+  for (let i = 1; i < qualities.length && result.length > maxBytes; i++) {
     result = canvas.toDataURL('image/jpeg', qualities[i]);
   }
   return result;
@@ -14,7 +15,8 @@ function encodeCanvasUnderLimit(
 
 export async function compressImageFile(
   file: File,
-  maxDimension = 900
+  maxDimension = 900,
+  maxBytes = DEFAULT_MAX_DATA_URL_LENGTH
 ): Promise<string> {
   const objectUrl = URL.createObjectURL(file);
   try {
@@ -37,7 +39,7 @@ export async function compressImageFile(
       throw new Error('Traitement image indisponible sur ce navigateur.');
     }
     ctx.drawImage(img, 0, 0, width, height);
-    return encodeCanvasUnderLimit(canvas);
+    return encodeCanvasUnderLimit(canvas, maxBytes);
   } finally {
     URL.revokeObjectURL(objectUrl);
   }
@@ -45,7 +47,8 @@ export async function compressImageFile(
 
 export function captureVideoFrame(
   video: HTMLVideoElement,
-  maxDimension = 900
+  maxDimension = 900,
+  maxBytes = DEFAULT_MAX_DATA_URL_LENGTH
 ): string {
   const vw = video.videoWidth || 800;
   const vh = video.videoHeight || 600;
@@ -61,7 +64,7 @@ export function captureVideoFrame(
     throw new Error('Capture photo impossible sur ce navigateur.');
   }
   ctx.drawImage(video, 0, 0, width, height);
-  return encodeCanvasUnderLimit(canvas);
+  return encodeCanvasUnderLimit(canvas, maxBytes);
 }
 
 export function triggerPhotoDownload(dataUrl: string, filename = 'photo-logement-kolda.jpg'): void {

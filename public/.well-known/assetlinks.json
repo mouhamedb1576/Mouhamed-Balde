@@ -3,9 +3,9 @@
     "relation": ["delegate_permission/common.handle_all_urls"],
     "target": {
       "namespace": "android_app",
-      "package_name": "studio.ai.le_labyrinthe_kolda.twa",
+      "package_name": "app.vercel.le_labyrinthe_kolda.twa",
       "sha256_cert_fingerprints": [
-        "97:59:B5:53:E6:E7:50:8C:31:24:E0:F6:5A:0F:BD:D9:6F:49:2E:EB:A7:40:D0:45:E4:B2:D7:DC:B6:57:48:83"
+        "77:1C:F4:72:8A:C5:A5:0B:75:C1:59:AB:D5:D7:75:D2:61:8E:94:42:C5:29:EE:F7:67:C0:D4:35:B0:43:21:7B"
       ]
     }
   }

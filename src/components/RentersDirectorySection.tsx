@@ -19,7 +19,9 @@ import {
   type RentalInquiry,
   type Room,
 } from '../types';
+import { getPublicDisplayEmail } from '../firebase';
 import {
+  buildAdminToLandlordWhatsappUrl,
   buildReplyToRenterUrl,
   buildShareInquiryUrl,
   buildTelHref,
@@ -331,7 +333,12 @@ export function RentersDirectorySection({
             </div>
           ) : (
             <div className="divide-y divide-[#E4E7E5] border border-[#E4E7E5] rounded-xl overflow-hidden bg-white">
-              {filteredList.map((item) => (
+              {filteredList.map((item) => {
+                const matchedRoom =
+                  item.roomId !== 'general'
+                    ? rooms.find((r) => r.id === item.roomId)
+                    : undefined;
+                return (
                 <div
                   key={item.id}
                   className="p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-[#FAFBF9] transition-colors"
@@ -410,6 +417,18 @@ export function RentersDirectorySection({
 
                     {isAdmin && (
                       <>
+                        {matchedRoom && matchedRoom.contactPhone && (
+                          <a
+                            href={buildAdminToLandlordWhatsappUrl(matchedRoom)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C] transition-colors whitespace-nowrap"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Aviser bailleur</span>
+                          </a>
+                        )}
+
                         <select
                           aria-label={`Statut pour ${item.renterName}`}
                           value={item.status}
@@ -437,7 +456,8 @@ export function RentersDirectorySection({
                     )}
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

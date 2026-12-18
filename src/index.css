@@ -132,11 +132,27 @@
     0 0 32px rgba(52, 211, 153, 0.22);
 }
 
+@keyframes gentleOrbit {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(6px, -8px, 0) rotate(2deg);
+  }
+}
+
+.animate-gentle-orbit {
+  animation: gentleOrbit 8s ease-in-out infinite;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-brand-sheen,
   .animate-emblem-float,
   .animate-labyrinth-glow,
-  .animate-brand-brief {
+  .animate-brand-brief,
+  .animate-gentle-orbit {
     animation: none !important;
   }
 }

@@ -1,0 +1,1631 @@
+import { useState, type FormEvent } from 'react';
+import type { User } from 'firebase/auth';
+import {
+  ArrowLeft,
+  Building2,
+  CheckCircle2,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Mail,
+  MessageCircle,
+  RefreshCw,
+  ShieldCheck,
+  Smartphone,
+  UserCheck,
+  UserPlus,
+} from 'lucide-react';
+import {
+  formatFirebaseAuthError,
+  getPublicDisplayEmail,
+  isUserVerified,
+  normalizeE164Phone,
+  reloadCurrentUser,
+  resendCurrentUserVerificationEmail,
+  sendPasswordResetToEmail,
+  signInWithEmailPassword,
+  signInWithPhonePassword,
+  signUpWithEmailPassword,
+  signUpWithPhoneWhatsapp,
+} from '../firebase';
+import {
+  COORDINATOR_WHATSAPP_DISPLAY,
+  HERO_IMAGE_PATH,
+  KOLDA_QUARTIERS,
+  SENEGAL_REGIONS,
+  type UserAuthMethod,
+  type UserRole,
+} from '../types';
+import {
+  buildCoordinatorContactUrl,
+  buildOwnWhatsappVerificationUrl,
+  formatFcfa,
+  formatPhoneDisplay,
+  isValidPhone,
+} from '../utils/whatsapp';
+
+export interface ProfileRegistrationPayload {
+  uid: string;
+  firstName: string;
+  lastName: string;
+  region: string;
+  neighborhood: string;
+  birthDate: string;
+  birthPlace: string;
+  phone: string;
+  email: string;
+  authMethod: UserAuthMethod;
+  phoneVerified: boolean;
+  photoUrl: string;
+  role: UserRole;
+}
+
+interface WelcomeGateProps {
+  user: User | null;
+  needsProfileCompletion: boolean;
+  availableCount: number;
+  minPriceFcfa: number;
+  authError: string | null;
+  onSignInGoogle: (intent?: UserRole) => Promise<void>;
+  onCompleteRegistration: (
+    signedUser: User,
+    profilePayload: ProfileRegistrationPayload
+  ) => Promise<void>;
+  onAuthSuccess: (user: User) => void;
+  onSignOut: () => Promise<void>;
+  onOpenPrivacy: () => void;
+}
+
+function splitDisplayName(displayName: string | null | undefined): {
+  firstName: string;
+  lastName: string;
+} {
+  const cleaned = (displayName || '').trim();
+  if (!cleaned) return { firstName: '', lastName: '' };
+  const parts = cleaned.split(/\s+/);
+  if (parts.length === 1) return { firstName: parts[0], lastName: '' };
+  return {
+    firstName: parts[0],
+    lastName: parts.slice(1).join(' '),
+  };
+}
+
+export function WelcomeGate({
+  user,
+  needsProfileCompletion,
+  availableCount,
+  minPriceFcfa,
+  authError,
+  onSignInGoogle,
+  onCompleteRegistration,
+  onAuthSuccess,
+  onSignOut,
+  onOpenPrivacy,
+}: WelcomeGateProps) {
+  const [mode, setMode] = useState<'login' | 'signup' | 'forgot'>('login');
+  const [method, setMethod] = useState<'whatsapp' | 'email'>('whatsapp');
+  const [recoveryMethod, setRecoveryMethod] = useState<'email' | 'whatsapp'>('email');
+  const [roleIntent, setRoleIntent] = useState<UserRole>('locataire');
+
+  // Sign-up / Unique Profile fields
+  const initialNames = splitDisplayName(user?.displayName);
+  const [firstName, setFirstName] = useState(initialNames.firstName);
+  const [lastName, setLastName] = useState(initialNames.lastName);
+  const [region, setRegion] = useState('Kolda');
+  const [neighborhoodSelect, setNeighborhoodSelect] = useState('Sikilo, Kolda');
+  const [customNeighborhood, setCustomNeighborhood] = useState('');
+  const [birthDate, setBirthDate] = useState('');
+  const [birthPlace, setBirthPlace] = useState('');
+
+  // Credentials
+  const [phoneInput, setPhoneInput] = useState('');
+  const [emailInput, setEmailInput] = useState('');
+  const [passwordInput, setPasswordInput] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+
+  // Own-WhatsApp 6-digit verification state (NEVER routed to 779385243)
+  const [waCodeGenerated, setWaCodeGenerated] = useState<string | null>(null);
+  const [waPhoneTarget, setWaPhoneTarget] = useState('');
+  const [waCodeInput, setWaCodeInput] = useState('');
+  const [waVerifiedForProfile, setWaVerifiedForProfile] = useState(false);
+
+  const [submitting, setSubmitting] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
+  const [localSuccess, setLocalSuccess] = useState<string | null>(null);
+  const [imgFailed, setImgFailed] = useState(false);
+
+  const resetFeedback = () => {
+    setLocalError(null);
+    setLocalSuccess(null);
+  };
+
+  const resetWhatsappVerification = () => {
+    setWaCodeGenerated(null);
+    setWaPhoneTarget('');
+    setWaCodeInput('');
+    setWaVerifiedForProfile(false);
+  };
+
+  const resolvedNeighborhood = (): string => {
+    if (region !== 'Kolda' || neighborhoodSelect === 'Autre quartier') {
+      return customNeighborhood.trim();
+    }
+    return neighborhoodSelect;
+  };
+
+  const validateProfileFields = (): string | null => {
+    if (firstName.trim().length < 2) {
+      return 'Veuillez saisir votre prénom (au moins 2 caractères).';
+    }
+    if (lastName.trim().length < 2) {
+      return 'Veuillez saisir votre nom de famille.';
+    }
+    if (!region.trim()) {
+      return 'Veuillez sélectionner votre région.';
+    }
+    if (resolvedNeighborhood().length < 2) {
+      return 'Veuillez préciser votre quartier de résidence.';
+    }
+    if (!birthDate || birthDate.trim().length < 4) {
+      return 'Veuillez indiquer votre date de naissance.';
+    }
+    if (birthPlace.trim().length < 2) {
+      return 'Veuillez indiquer votre lieu de naissance.';
+    }
+    return null;
+  };
+
+  const handleGenerateOwnWhatsappCode = (targetPhone: string, context: 'signup' | 'profile' | 'recovery') => {
+    resetFeedback();
+    if (context === 'signup') {
+      const profileErr = validateProfileFields();
+      if (profileErr) {
+        setLocalError(profileErr);
+        return;
+      }
+      if (passwordInput.length < 6) {
+        setLocalError('Choisissez un mot de passe d’au moins 6 caractères avant de vérifier votre WhatsApp.');
+        return;
+      }
+    }
+
+    if (!isValidPhone(targetPhone)) {
+      setLocalError('Numéro WhatsApp invalide. Exemple : 77 123 45 67 ou +221 77 123 45 67.');
+      return;
+    }
+
+    const e164 = normalizeE164Phone(targetPhone);
+    if (!/^\+[1-9]\d{7,14}$/.test(e164)) {
+      setLocalError('Format de numéro non reconnu. Vérifiez les chiffres saisis.');
+      return;
+    }
+
+    const generated = String(Math.floor(100000 + Math.random() * 900000));
+    setWaCodeGenerated(generated);
+    setWaPhoneTarget(formatPhoneDisplay(targetPhone));
+    setWaCodeInput('');
+    setWaVerifiedForProfile(false);
+    setLocalSuccess(
+      `Cliquez sur le bouton vert ci-dessous pour recevoir votre code à 6 chiffres directement sur VOTRE WhatsApp (${formatPhoneDisplay(targetPhone)}).`
+    );
+  };
+
+  const handleConfirmWhatsappSignup = async (e: FormEvent) => {
+    e.preventDefault();
+    resetFeedback();
+
+    const profileErr = validateProfileFields();
+    if (profileErr) {
+      setLocalError(profileErr);
+      return;
+    }
+    if (!waCodeGenerated) {
+      setLocalError('Générez d’abord votre code de vérification sur votre WhatsApp.');
+      return;
+    }
+    if (waCodeInput.trim() !== waCodeGenerated) {
+      setLocalError('Le code à 6 chiffres saisi ne correspond pas au code envoyé sur votre WhatsApp.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const fullName = `${firstName.trim()} ${lastName.trim()}`.trim();
+      const createdUser = await signUpWithPhoneWhatsapp(
+        phoneInput,
+        passwordInput,
+        fullName
+      );
+      await onCompleteRegistration(createdUser, {
+        uid: createdUser.uid,
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        region: region.trim(),
+        neighborhood: resolvedNeighborhood(),
+        birthDate: birthDate.trim(),
+        birthPlace: birthPlace.trim(),
+        phone: formatPhoneDisplay(phoneInput),
+        email: '',
+        authMethod: 'whatsapp',
+        phoneVerified: true,
+        photoUrl: '',
+        role: roleIntent,
+      });
+      resetWhatsappVerification();
+      onAuthSuccess(createdUser);
+    } catch (err) {
+      setLocalError(formatFirebaseAuthError(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleEmailSignup = async (e: FormEvent) => {
+    e.preventDefault();
+    resetFeedback();
+
+    const profileErr = validateProfileFields();
+    if (profileErr) {
+      setLocalError(profileErr);
+      return;
+    }
+    const trimmedEmail = emailInput.trim();
+    if (!trimmedEmail || !trimmedEmail.includes('@')) {
+      setLocalError('Veuillez saisir une adresse Gmail ou e-mail valide.');
+      return;
+    }
+    if (passwordInput.length < 6) {
+      setLocalError('Le mot de passe doit contenir au moins 6 caractères.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const fullName = `${firstName.trim()} ${lastName.trim()}`.trim();
+      const createdUser = await signUpWithEmailPassword(
+        trimmedEmail,
+        passwordInput,
+        fullName
+      );
+      await onCompleteRegistration(createdUser, {
+        uid: createdUser.uid,
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        region: region.trim(),
+        neighborhood: resolvedNeighborhood(),
+        birthDate: birthDate.trim(),
+        birthPlace: birthPlace.trim(),
+        phone: isValidPhone(phoneInput) ? formatPhoneDisplay(phoneInput) : '',
+        email: trimmedEmail,
+        authMethod: 'email',
+        phoneVerified: false,
+        photoUrl: '',
+        role: roleIntent,
+      });
+      setLocalSuccess(
+        `Lien de confirmation envoyé à ${trimmedEmail}. Validez votre e-mail puis cliquez sur « J’ai validé mon e-mail ».`
+      );
+    } catch (err) {
+      setLocalError(formatFirebaseAuthError(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleLoginSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    resetFeedback();
+
+    if (method === 'whatsapp') {
+      if (!isValidPhone(phoneInput)) {
+        setLocalError('Saisissez un numéro WhatsApp valide (ex: 77 123 45 67).');
+        return;
+      }
+      if (passwordInput.length < 6) {
+        setLocalError('Entrez votre mot de passe (6 caractères minimum).');
+        return;
+      }
+      setSubmitting(true);
+      try {
+        const loggedUser = await signInWithPhonePassword(phoneInput, passwordInput);
+        onAuthSuccess(loggedUser);
+      } catch (err) {
+        setLocalError(formatFirebaseAuthError(err));
+      } finally {
+        setSubmitting(false);
+      }
+    } else {
+      const trimmedEmail = emailInput.trim();
+      if (!trimmedEmail || !trimmedEmail.includes('@')) {
+        setLocalError('Veuillez saisir une adresse Gmail ou e-mail valide.');
+        return;
+      }
+      if (passwordInput.length < 6) {
+        setLocalError('Entrez votre mot de passe (6 caractères minimum).');
+        return;
+      }
+      setSubmitting(true);
+      try {
+        const loggedUser = await signInWithEmailPassword(trimmedEmail, passwordInput);
+        onAuthSuccess(loggedUser);
+      } catch (err) {
+        setLocalError(formatFirebaseAuthError(err));
+      } finally {
+        setSubmitting(false);
+      }
+    }
+  };
+
+  const handleCompleteProfileForSignedUser = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    resetFeedback();
+
+    const profileErr = validateProfileFields();
+    if (profileErr) {
+      setLocalError(profileErr);
+      return;
+    }
+
+    if (phoneInput.trim() && !isValidPhone(phoneInput)) {
+      setLocalError('Le numéro saisi est invalide (laissez vide ou entrez un numéro sénégalais/international).');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const publicEmail = getPublicDisplayEmail(user);
+      await onCompleteRegistration(user, {
+        uid: user.uid,
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        region: region.trim(),
+        neighborhood: resolvedNeighborhood(),
+        birthDate: birthDate.trim(),
+        birthPlace: birthPlace.trim(),
+        phone: isValidPhone(phoneInput) ? formatPhoneDisplay(phoneInput) : '',
+        email: publicEmail,
+        authMethod: publicEmail ? 'google' : 'whatsapp',
+        phoneVerified: waVerifiedForProfile,
+        photoUrl: user.photoURL || '',
+        role: roleIntent,
+      });
+      onAuthSuccess(user);
+    } catch (err) {
+      setLocalError(formatFirebaseAuthError(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSendResetEmail = async (e: FormEvent) => {
+    e.preventDefault();
+    resetFeedback();
+    const trimmedEmail = emailInput.trim();
+    if (!trimmedEmail || !trimmedEmail.includes('@')) {
+      setLocalError('Entrez votre adresse Gmail ou e-mail pour recevoir le lien.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await sendPasswordResetToEmail(trimmedEmail);
+      setLocalSuccess(
+        `Un e-mail de réinitialisation vient d’être envoyé à ${trimmedEmail}. Vérifiez aussi vos spams.`
+      );
+    } catch (err) {
+      setLocalError(formatFirebaseAuthError(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleGoogleAction = async () => {
+    if (submitting) return;
+    resetFeedback();
+    setSubmitting(true);
+    try {
+      await onSignInGoogle(mode === 'signup' ? roleIntent : undefined);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleCheckVerified = async () => {
+    resetFeedback();
+    setSubmitting(true);
+    try {
+      const updated = await reloadCurrentUser();
+      if (updated && isUserVerified(updated)) {
+        onAuthSuccess(updated);
+      } else {
+        setLocalError(
+          'Adresse e-mail pas encore validée. Cliquez sur le lien reçu dans votre boîte Gmail puis réessayez.'
+        );
+      }
+    } catch (err) {
+      setLocalError(formatFirebaseAuthError(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    resetFeedback();
+    setSubmitting(true);
+    try {
+      await resendCurrentUserVerificationEmail();
+      setLocalSuccess('Nouvel e-mail de vérification envoyé ! Consultez votre boîte mail.');
+    } catch (err) {
+      setLocalError(formatFirebaseAuthError(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const displayedError = localError || authError;
+  const awaitingEmailVerification = Boolean(user && !isUserVerified(user));
+  const awaitingProfileSetup = Boolean(
+    user && isUserVerified(user) && needsProfileCompletion
+  );
+
+  const ownWhatsappUrl =
+    waCodeGenerated && phoneInput.trim()
+      ? buildOwnWhatsappVerificationUrl(
+          phoneInput,
+          waCodeGenerated,
+          `${firstName} ${lastName}`.trim()
+        )
+      : '';
+
+  const recoveryToCoordinatorUrl =
+    waCodeGenerated && waCodeInput.trim() === waCodeGenerated
+      ? `https://wa.me/221779385243?text=${encodeURIComponent(
+          `Bonjour Le Labyrinthe Kolda (${COORDINATOR_WHATSAPP_DISPLAY}), j'ai vérifié mon propre numéro WhatsApp (${waPhoneTarget}) et je souhaite réinitialiser mon mot de passe.`
+        )}`
+      : '';
+
+  const renderIdentityFields = (idPrefix: string) => (
+    <div className="space-y-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label
+            htmlFor={`${idPrefix}-firstname`}
+            className="block text-xs font-medium text-[#14171A] mb-1"
+          >
+            Prénom
+          </label>
+          <input
+            id={`${idPrefix}-firstname`}
+            type="text"
+            required
+            value={firstName}
+            onChange={(e) => setFirstName(e.target.value)}
+            placeholder="Ex : Moussa"
+            className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+          />
+        </div>
+        <div>
+          <label
+            htmlFor={`${idPrefix}-lastname`}
+            className="block text-xs font-medium text-[#14171A] mb-1"
+          >
+            Nom
+          </label>
+          <input
+            id={`${idPrefix}-lastname`}
+            type="text"
+            required
+            value={lastName}
+            onChange={(e) => setLastName(e.target.value)}
+            placeholder="Ex : Baldé"
+            className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+          />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label
+            htmlFor={`${idPrefix}-region`}
+            className="block text-xs font-medium text-[#14171A] mb-1"
+          >
+            Région
+          </label>
+          <select
+            id={`${idPrefix}-region`}
+            value={region}
+            onChange={(e) => setRegion(e.target.value)}
+            className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] focus:outline-none focus:border-[#0F4C3A]"
+          >
+            {SENEGAL_REGIONS.map((reg) => (
+              <option key={reg} value={reg}>
+                {reg}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label
+            htmlFor={`${idPrefix}-neighborhood`}
+            className="block text-xs font-medium text-[#14171A] mb-1"
+          >
+            Quartier
+          </label>
+          {region === 'Kolda' ? (
+            <select
+              id={`${idPrefix}-neighborhood`}
+              value={neighborhoodSelect}
+              onChange={(e) => setNeighborhoodSelect(e.target.value)}
+              className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] focus:outline-none focus:border-[#0F4C3A]"
+            >
+              {KOLDA_QUARTIERS.map((q) => (
+                <option key={q} value={q}>
+                  {q}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input
+              id={`${idPrefix}-neighborhood`}
+              type="text"
+              required
+              value={customNeighborhood}
+              onChange={(e) => setCustomNeighborhood(e.target.value)}
+              placeholder="Votre quartier"
+              className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+            />
+          )}
+        </div>
+      </div>
+
+      {region === 'Kolda' && neighborhoodSelect === 'Autre quartier' && (
+        <div>
+          <label
+            htmlFor={`${idPrefix}-custom-neighborhood`}
+            className="block text-xs font-medium text-[#14171A] mb-1"
+          >
+            Nom de votre quartier à Kolda
+          </label>
+          <input
+            id={`${idPrefix}-custom-neighborhood`}
+            type="text"
+            required
+            value={customNeighborhood}
+            onChange={(e) => setCustomNeighborhood(e.target.value)}
+            placeholder="Ex : Sinthiang Tountouroung, Kolda"
+            className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+          />
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label
+            htmlFor={`${idPrefix}-birthdate`}
+            className="block text-xs font-medium text-[#14171A] mb-1"
+          >
+            Date de naissance
+          </label>
+          <input
+            id={`${idPrefix}-birthdate`}
+            type="date"
+            required
+            value={birthDate}
+            onChange={(e) => setBirthDate(e.target.value)}
+            className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm font-mono tabular-nums text-[#14171A] focus:outline-none focus:border-[#0F4C3A]"
+          />
+        </div>
+        <div>
+          <label
+            htmlFor={`${idPrefix}-birthplace`}
+            className="block text-xs font-medium text-[#14171A] mb-1"
+          >
+            Lieu de naissance
+          </label>
+          <input
+            id={`${idPrefix}-birthplace`}
+            type="text"
+            required
+            value={birthPlace}
+            onChange={(e) => setBirthPlace(e.target.value)}
+            placeholder="Ex : Kolda"
+            className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+          />
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#F7F8F7] text-[#14171A]">
+      {/* Top Bar matching main site brand */}
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-[#E4E7E5]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 sm:h-[72px] flex items-center justify-between gap-4 sm:gap-8">
+          <div className="inline-flex items-center gap-2.5 font-display text-[1.2rem] sm:text-[1.45rem] font-bold tracking-[-0.025em] text-[#14171A] whitespace-nowrap shrink-0 animate-brand-brief">
+            <em className="italic font-semibold bg-gradient-to-r from-[#0F4C3A] via-[#15803D] to-[#B45309] bg-clip-text text-transparent">
+              Le Labyrinthe
+            </em>{' '}
+            <span className="text-[#0F4C3A]">Kolda</span>
+          </div>
+
+          <div className="hidden sm:flex items-center gap-5 text-xs font-medium text-[#525C58]">
+            <span>Kolda · Sénégal</span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono tabular-nums">
+              {availableCount} logements disponibles
+            </span>
+          </div>
+
+          <a
+            href={buildCoordinatorContactUrl()}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 bg-[#0F4C3A] text-white text-[11px] sm:text-xs font-medium rounded-lg hover:bg-[#0B3A2C] transition-colors whitespace-nowrap shrink-0 tabular-nums"
+          >
+            <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Liaison {COORDINATOR_WHATSAPP_DISPLAY}</span>
+          </a>
+        </div>
+      </header>
+
+      {/* Main Split Entry View */}
+      <main className="flex-1 flex items-center">
+        <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 py-7 sm:py-10">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+            {/* Left Dynamic Brand & Architectural Showcase */}
+            <section className="lg:col-span-5 relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#082B20] via-[#0F4C3A] to-[#135E48] border border-[#1E6E56] text-white p-6 sm:p-8 flex flex-col justify-between shadow-[0_18px_45px_rgba(15,76,58,0.18)]">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-16 -left-12 w-72 h-72 rounded-full bg-[#F6D365]/20 blur-3xl animate-labyrinth-glow"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -bottom-20 right-0 w-80 h-80 rounded-full bg-[#34D399]/18 blur-3xl animate-labyrinth-glow"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/12 to-transparent animate-brand-sheen"
+              />
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 260 260"
+                fill="none"
+                className="pointer-events-none absolute -right-10 -top-10 w-64 h-64 opacity-15 animate-gentle-orbit"
+              >
+                <path
+                  d="M20 40H240V220H70V85H190V175H115V125H150"
+                  stroke="#FDE68A"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M20 95V240H240"
+                  stroke="#A7F3D0"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+
+              <div className="relative">
+                <div className="flex items-center gap-4">
+                  <div className="animate-emblem-float shrink-0 w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-white/10 border border-[#F6D365]/35 flex items-center justify-center shadow-[0_0_24px_rgba(246,211,101,0.2)]">
+                    <svg
+                      viewBox="0 0 40 40"
+                      fill="none"
+                      className="w-7 h-7 sm:w-8 sm:h-8"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M6 10H34V30H14V16H26V24H20"
+                        stroke="#F6D365"
+                        strokeWidth="2.4"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      <path
+                        d="M6 18V34H34"
+                        stroke="#A7F3D0"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </div>
+
+                  <div>
+                    <p className="text-xs font-medium tracking-[0.04em] text-[#A7F3D0]">
+                      Plateforme pour tous à Kolda
+                    </p>
+                    <div className="font-display text-[1.75rem] sm:text-[2.15rem] font-bold leading-[1.06] tracking-[-0.025em] brand-luminous-text">
+                      <em className="italic font-semibold bg-gradient-to-r from-[#FDE68A] via-[#F6D365] to-[#FFFFFF] bg-clip-text text-transparent">
+                        Le Labyrinthe
+                      </em>{' '}
+                      <span className="text-white">Kolda</span>
+                    </div>
+                  </div>
+                </div>
+
+                <h1 className="mt-6 font-display text-[1.7rem] sm:text-[2.1rem] font-semibold leading-[1.12] tracking-[-0.02em] text-balance text-white">
+                  Votre espace personnel pour louer ou proposer une chambre à{' '}
+                  <em className="italic font-medium text-[#FDE68A]">Kolda</em>.
+                </h1>
+
+                <p className="mt-3 text-sm text-white/85 leading-relaxed">
+                  Loyers clairs dès{' '}
+                  <span className="font-mono font-semibold text-[#FDE68A] tabular-nums">
+                    {formatFcfa(minPriceFcfa)}
+                  </span>
+                  . Mise en relation sécurisée et visites organisées via la liaison{' '}
+                  <span className="font-mono font-semibold text-[#FDE68A] tabular-nums">
+                    {COORDINATOR_WHATSAPP_DISPLAY}
+                  </span>
+                  , avec paiement en liquide sur place après accord.
+                </p>
+              </div>
+
+              <div className="relative mt-6">
+                <div className="relative h-44 sm:h-48 rounded-xl overflow-hidden border border-white/15 bg-[#0A3327]">
+                  {!imgFailed ? (
+                    <>
+                      <img
+                        src={HERO_IMAGE_PATH}
+                        alt="Cour intérieure de la résidence Le Labyrinthe Kolda"
+                        referrerPolicy="no-referrer"
+                        onError={() => setImgFailed(true)}
+                        className="w-full h-full object-cover"
+                      />
+                      <div className="absolute inset-x-0 bottom-0 p-4 bg-gradient-to-t from-black/85 via-black/45 to-transparent">
+                        <div className="text-xs text-[#A7F3D0]">
+                          Sikilo · Doumassou · Gadapara · Saré Kémo · Hilèle
+                        </div>
+                        <div className="mt-0.5 text-sm font-medium text-white">
+                          Profil unique · Alertes WhatsApp · Contact protégé
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="w-full h-full flex flex-col items-center justify-center p-6 text-white/80">
+                      <Building2 className="w-8 h-8 mb-2 text-[#FDE68A]" />
+                      <span className="font-display text-base">Le Labyrinthe Kolda</span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-white/80">
+                  <span>Vérification sur votre WhatsApp ou Gmail</span>
+                  <span aria-hidden="true">·</span>
+                  <span>Liaison {COORDINATOR_WHATSAPP_DISPLAY}</span>
+                </div>
+              </div>
+            </section>
+
+            {/* Right Authentication / Registration Card */}
+            <section className="lg:col-span-7 flex flex-col justify-center">
+              <div className="bg-white border border-[#E4E7E5] rounded-2xl p-6 sm:p-8 shadow-[0_10px_30px_rgba(20,23,26,0.05)]">
+                {awaitingEmailVerification && user ? (
+                  <div className="space-y-4">
+                    <div className="flex items-center gap-2 text-[#0F4C3A]">
+                      <Mail className="w-5 h-5" aria-hidden="true" />
+                      <h2 className="font-display text-xl font-semibold text-[#14171A]">
+                        Confirmez votre adresse Gmail / e-mail
+                      </h2>
+                    </div>
+
+                    <p className="text-sm text-[#525C58] leading-relaxed">
+                      Un lien de vérification vient d’être envoyé à{' '}
+                      <strong className="text-[#14171A]">{user.email}</strong>.
+                      Ouvrez votre boîte mail, cliquez sur le lien reçu puis appuyez sur « J’ai validé mon e-mail ».
+                    </p>
+
+                    {displayedError && (
+                      <p role="alert" className="p-3 rounded-lg bg-[#8C3B2B]/8 border border-[#8C3B2B]/20 text-xs text-[#8C3B2B]">
+                        {displayedError}
+                      </p>
+                    )}
+                    {localSuccess && (
+                      <p role="status" className="p-3 rounded-lg bg-[#0F4C3A]/8 border border-[#0F4C3A]/20 text-xs text-[#0F4C3A]">
+                        {localSuccess}
+                      </p>
+                    )}
+
+                    <div className="space-y-2.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={handleCheckVerified}
+                        disabled={submitting}
+                        className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 bg-[#0F4C3A] text-white text-sm font-semibold rounded-xl hover:bg-[#0B3A2C] disabled:opacity-60 transition-colors cursor-pointer"
+                      >
+                        <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                        <span>{submitting ? 'Vérification...' : 'J’ai validé mon e-mail'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleResendVerification}
+                        disabled={submitting}
+                        className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#F7F8F7] border border-[#E4E7E5] text-[#14171A] text-xs font-medium rounded-xl hover:bg-[#F1F3F2] cursor-pointer"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Renvoyer le lien de vérification</span>
+                      </button>
+                    </div>
+
+                    <div className="pt-3 border-t border-[#E4E7E5] flex items-center justify-end text-xs text-[#525C58]">
+                      <button
+                        type="button"
+                        onClick={onSignOut}
+                        className="hover:text-[#14171A] underline underline-offset-4 cursor-pointer"
+                      >
+                        Utiliser un autre compte
+                      </button>
+                    </div>
+                  </div>
+                ) : awaitingProfileSetup && user ? (
+                  <form onSubmit={handleCompleteProfileForSignedUser} className="space-y-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2 text-[#0F4C3A]">
+                        <UserCheck className="w-5 h-5" aria-hidden="true" />
+                        <h2 className="font-display text-xl font-semibold text-[#14171A]">
+                          Finalisez votre profil unique
+                        </h2>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={onSignOut}
+                        className="text-xs text-[#525C58] hover:text-[#14171A] underline cursor-pointer"
+                      >
+                        Déconnexion
+                      </button>
+                    </div>
+
+                    <p className="text-xs sm:text-sm text-[#525C58]">
+                      Connecté avec <strong className="text-[#14171A]">{getPublicDisplayEmail(user) || user.email}</strong>.
+                      Complétez vos informations pour accéder à votre espace personnel.
+                    </p>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setRoleIntent('locataire')}
+                        className={`px-3 py-2 rounded-xl border text-left text-xs transition-colors cursor-pointer ${
+                          roleIntent === 'locataire'
+                            ? 'border-[#0F4C3A] bg-[#0F4C3A]/5 text-[#14171A]'
+                            : 'border-[#E4E7E5] bg-white text-[#525C58]'
+                        }`}
+                      >
+                        <div className="font-semibold text-[#14171A]">Je cherche un logement</div>
+                        <div className="text-[11px] text-[#525C58]">Profil Locataire</div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRoleIntent('bailleur')}
+                        className={`px-3 py-2 rounded-xl border text-left text-xs transition-colors cursor-pointer ${
+                          roleIntent === 'bailleur'
+                            ? 'border-[#0F4C3A] bg-[#0F4C3A]/5 text-[#14171A]'
+                            : 'border-[#E4E7E5] bg-white text-[#525C58]'
+                        }`}
+                      >
+                        <div className="font-semibold text-[#14171A]">Je propose une chambre</div>
+                        <div className="text-[11px] text-[#525C58]">Profil Bailleur</div>
+                      </button>
+                    </div>
+
+                    {renderIdentityFields('complete')}
+
+                    <div>
+                      <label htmlFor="complete-phone" className="block text-xs font-medium text-[#14171A] mb-1">
+                        Votre numéro WhatsApp personnel (recommandé pour vos alertes)
+                      </label>
+                      <input
+                        id="complete-phone"
+                        type="tel"
+                        value={phoneInput}
+                        onChange={(e) => {
+                          setPhoneInput(e.target.value);
+                          setWaVerifiedForProfile(false);
+                        }}
+                        placeholder="Ex : 77 123 45 67"
+                        className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm font-mono tabular-nums text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+                      />
+                    </div>
+
+                    {displayedError && (
+                      <p role="alert" className="p-3 rounded-lg bg-[#8C3B2B]/8 border border-[#8C3B2B]/20 text-xs text-[#8C3B2B]">
+                        {displayedError}
+                      </p>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={submitting}
+                      className="w-full px-5 py-3 bg-[#0F4C3A] text-white text-sm font-semibold rounded-xl hover:bg-[#0B3A2C] disabled:opacity-60 transition-colors cursor-pointer"
+                    >
+                      {submitting ? 'Enregistrement du profil...' : 'Créer mon espace et entrer'}
+                    </button>
+                  </form>
+                ) : mode === 'forgot' ? (
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        resetFeedback();
+                        resetWhatsappVerification();
+                        setMode('login');
+                      }}
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[#525C58] hover:text-[#14171A] cursor-pointer"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Retour à la connexion</span>
+                    </button>
+
+                    <h2 className="mt-3 font-display text-2xl font-semibold text-[#14171A] tracking-[-0.015em]">
+                      Récupérer votre mot de passe
+                    </h2>
+                    <p className="mt-1 text-sm text-[#525C58]">
+                      Par e-mail Gmail ou en vérifiant votre propre numéro WhatsApp.
+                    </p>
+
+                    <div className="mt-4 grid grid-cols-2 gap-1 p-1 bg-[#F1F3F2] rounded-xl">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          resetFeedback();
+                          resetWhatsappVerification();
+                          setRecoveryMethod('email');
+                        }}
+                        className={`inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
+                          recoveryMethod === 'email'
+                            ? 'bg-white text-[#14171A] shadow-sm'
+                            : 'text-[#525C58] hover:text-[#14171A]'
+                        }`}
+                      >
+                        <Mail className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
+                        <span>Via Gmail / E-mail</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          resetFeedback();
+                          resetWhatsappVerification();
+                          setRecoveryMethod('whatsapp');
+                        }}
+                        className={`inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
+                          recoveryMethod === 'whatsapp'
+                            ? 'bg-white text-[#14171A] shadow-sm'
+                            : 'text-[#525C58] hover:text-[#14171A]'
+                        }`}
+                      >
+                        <Smartphone className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
+                        <span>Via mon WhatsApp</span>
+                      </button>
+                    </div>
+
+                    {displayedError && (
+                      <p role="alert" className="mt-4 p-3 rounded-lg bg-[#8C3B2B]/8 border border-[#8C3B2B]/20 text-xs text-[#8C3B2B]">
+                        {displayedError}
+                      </p>
+                    )}
+                    {localSuccess && (
+                      <p role="status" className="mt-4 p-3 rounded-lg bg-[#0F4C3A]/8 border border-[#0F4C3A]/20 text-xs text-[#0F4C3A]">
+                        {localSuccess}
+                      </p>
+                    )}
+
+                    {recoveryMethod === 'email' ? (
+                      <form onSubmit={handleSendResetEmail} className="mt-4 space-y-4">
+                        <div>
+                          <label htmlFor="reset-email" className="block text-xs font-medium text-[#14171A] mb-1.5">
+                            Votre adresse Gmail ou e-mail
+                          </label>
+                          <input
+                            id="reset-email"
+                            type="email"
+                            required
+                            value={emailInput}
+                            onChange={(e) => setEmailInput(e.target.value)}
+                            placeholder="exemple@gmail.com"
+                            className="w-full px-3.5 py-2.5 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+                          />
+                        </div>
+                        <button
+                          type="submit"
+                          disabled={submitting}
+                          className="w-full px-5 py-3 bg-[#0F4C3A] text-white text-sm font-semibold rounded-xl hover:bg-[#0B3A2C] disabled:opacity-60 transition-colors cursor-pointer"
+                        >
+                          {submitting ? 'Envoi en cours...' : 'Envoyer le lien de récupération'}
+                        </button>
+                      </form>
+                    ) : (
+                      <div className="mt-4 space-y-4">
+                        <div>
+                          <label htmlFor="reset-wa-phone" className="block text-xs font-medium text-[#14171A] mb-1.5">
+                            Votre numéro WhatsApp inscrit
+                          </label>
+                          <input
+                            id="reset-wa-phone"
+                            type="tel"
+                            value={phoneInput}
+                            onChange={(e) => {
+                              setPhoneInput(e.target.value);
+                              resetWhatsappVerification();
+                            }}
+                            placeholder="Ex : 77 123 45 67"
+                            className="w-full px-3.5 py-2.5 bg-white border border-[#E4E7E5] rounded-xl text-sm font-mono tabular-nums text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+                          />
+                        </div>
+
+                        {!waCodeGenerated ? (
+                          <button
+                            type="button"
+                            onClick={() => handleGenerateOwnWhatsappCode(phoneInput, 'recovery')}
+                            className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 bg-[#0F4C3A] text-white text-sm font-semibold rounded-xl hover:bg-[#0B3A2C] transition-colors cursor-pointer"
+                          >
+                            <MessageCircle className="w-4 h-4" aria-hidden="true" />
+                            <span>Vérifier mon numéro sur WhatsApp</span>
+                          </button>
+                        ) : (
+                          <div className="p-4 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl space-y-3">
+                            <p className="text-xs text-[#525C58] leading-relaxed">
+                              Ouvrez <strong>votre propre WhatsApp</strong> ({waPhoneTarget}) pour récupérer le code à 6 chiffres :
+                            </p>
+                            <a
+                              href={ownWhatsappUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#15803D] text-white text-xs font-semibold rounded-xl hover:bg-[#116430] transition-colors"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>Ouvrir mon WhatsApp ({waPhoneTarget})</span>
+                            </a>
+
+                            <div>
+                              <label htmlFor="reset-wa-code" className="block text-xs font-medium text-[#14171A] mb-1">
+                                Code à 6 chiffres
+                              </label>
+                              <input
+                                id="reset-wa-code"
+                                type="text"
+                                inputMode="numeric"
+                                maxLength={6}
+                                value={waCodeInput}
+                                onChange={(e) => setWaCodeInput(e.target.value.replace(/\D/g, ''))}
+                                placeholder="123456"
+                                className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-center font-mono text-base tracking-[0.25em] text-[#14171A]"
+                              />
+                            </div>
+
+                            {recoveryToCoordinatorUrl && (
+                              <div className="p-3 bg-white border border-[#0F4C3A]/30 rounded-xl space-y-2">
+                                <p className="text-xs font-medium text-[#0F4C3A]">
+                                  Numéro {waPhoneTarget} confirmé ! Contactez l’accueil pour réinitialiser immédiatement votre accès :
+                                </p>
+                                <a
+                                  href={recoveryToCoordinatorUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C]"
+                                >
+                                  <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                                  <span>Réinitialiser via l’accueil ({COORDINATOR_WHATSAPP_DISPLAY})</span>
+                                </a>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div>
+                    {/* Mode Switch: Se connecter vs S'inscrire */}
+                    <div
+                      role="tablist"
+                      aria-label="Choisir connexion ou inscription"
+                      className="grid grid-cols-2 gap-1 p-1 bg-[#F1F3F2] rounded-xl"
+                    >
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={mode === 'login'}
+                        onClick={() => {
+                          resetFeedback();
+                          resetWhatsappVerification();
+                          setMode('login');
+                        }}
+                        className={`inline-flex items-center justify-center gap-2 py-2.5 px-3 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                          mode === 'login'
+                            ? 'bg-white text-[#14171A] shadow-sm'
+                            : 'text-[#525C58] hover:text-[#14171A]'
+                        }`}
+                      >
+                        <KeyRound className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
+                        <span>Se connecter</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={mode === 'signup'}
+                        onClick={() => {
+                          resetFeedback();
+                          resetWhatsappVerification();
+                          setMode('signup');
+                        }}
+                        className={`inline-flex items-center justify-center gap-2 py-2.5 px-3 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                          mode === 'signup'
+                            ? 'bg-white text-[#14171A] shadow-sm'
+                            : 'text-[#525C58] hover:text-[#14171A]'
+                        }`}
+                      >
+                        <UserPlus className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
+                        <span>S’inscrire</span>
+                      </button>
+                    </div>
+
+                    <div className="mt-4">
+                      <h2 className="font-display text-2xl font-semibold text-[#14171A] tracking-[-0.015em]">
+                        {mode === 'login'
+                          ? 'Connexion à votre espace'
+                          : 'Créer votre compte'}
+                      </h2>
+                      <p className="mt-1 text-xs sm:text-sm text-[#525C58]">
+                        {mode === 'login'
+                          ? 'Entrez avec votre numéro WhatsApp, votre adresse Gmail ou Google.'
+                          : 'Remplissez vos informations puis vérifiez votre propre numéro WhatsApp ou votre Gmail.'}
+                      </p>
+                    </div>
+
+                    {displayedError && (
+                      <p role="alert" className="mt-3 p-3 rounded-lg bg-[#8C3B2B]/8 border border-[#8C3B2B]/20 text-xs text-[#8C3B2B]">
+                        {displayedError}
+                      </p>
+                    )}
+                    {localSuccess && (
+                      <p role="status" className="mt-3 p-3 rounded-lg bg-[#0F4C3A]/8 border border-[#0F4C3A]/20 text-xs text-[#0F4C3A]">
+                        {localSuccess}
+                      </p>
+                    )}
+
+                    {mode === 'login' ? (
+                      <div className="mt-4 space-y-4">
+                        {/* Auth Method Tabs */}
+                        <div className="grid grid-cols-2 gap-1 p-1 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              resetFeedback();
+                              setMethod('whatsapp');
+                            }}
+                            className={`inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
+                              method === 'whatsapp'
+                                ? 'bg-white text-[#14171A] shadow-sm'
+                                : 'text-[#525C58] hover:text-[#14171A]'
+                            }`}
+                          >
+                            <MessageCircle className="w-3.5 h-3.5 text-[#15803D]" aria-hidden="true" />
+                            <span>Numéro WhatsApp</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              resetFeedback();
+                              setMethod('email');
+                            }}
+                            className={`inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
+                              method === 'email'
+                                ? 'bg-white text-[#14171A] shadow-sm'
+                                : 'text-[#525C58] hover:text-[#14171A]'
+                            }`}
+                          >
+                            <Mail className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
+                            <span>Gmail / E-mail</span>
+                          </button>
+                        </div>
+
+                        <form onSubmit={handleLoginSubmit} className="space-y-3.5">
+                          {method === 'whatsapp' ? (
+                            <div>
+                              <label htmlFor="login-phone" className="block text-xs font-medium text-[#14171A] mb-1">
+                                Votre numéro WhatsApp
+                              </label>
+                              <input
+                                id="login-phone"
+                                type="tel"
+                                required
+                                value={phoneInput}
+                                onChange={(e) => setPhoneInput(e.target.value)}
+                                placeholder="Ex : 77 123 45 67"
+                                className="w-full px-3.5 py-2.5 bg-white border border-[#E4E7E5] rounded-xl text-sm font-mono tabular-nums text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+                              />
+                            </div>
+                          ) : (
+                            <div>
+                              <label htmlFor="login-email" className="block text-xs font-medium text-[#14171A] mb-1">
+                                Adresse Gmail ou e-mail
+                              </label>
+                              <input
+                                id="login-email"
+                                type="email"
+                                required
+                                value={emailInput}
+                                onChange={(e) => setEmailInput(e.target.value)}
+                                placeholder="exemple@gmail.com"
+                                className="w-full px-3.5 py-2.5 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+                              />
+                            </div>
+                          )}
+
+                          <div>
+                            <div className="flex items-center justify-between mb-1">
+                              <label htmlFor="login-password" className="text-xs font-medium text-[#14171A]">
+                                Mot de passe
+                              </label>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  resetFeedback();
+                                  resetWhatsappVerification();
+                                  setMode('forgot');
+                                }}
+                                className="text-xs font-medium text-[#0F4C3A] hover:underline cursor-pointer"
+                              >
+                                Mot de passe oublié ?
+                              </button>
+                            </div>
+                            <div className="relative">
+                              <input
+                                id="login-password"
+                                type={showPassword ? 'text' : 'password'}
+                                required
+                                minLength={6}
+                                value={passwordInput}
+                                onChange={(e) => setPasswordInput(e.target.value)}
+                                placeholder="Votre mot de passe"
+                                className="w-full pl-3.5 pr-10 py-2.5 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => setShowPassword((v) => !v)}
+                                aria-label={showPassword ? 'Masquer' : 'Afficher'}
+                                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#525C58] hover:text-[#14171A] cursor-pointer"
+                              >
+                                {showPassword ? (
+                                  <EyeOff className="w-4 h-4" aria-hidden="true" />
+                                ) : (
+                                  <Eye className="w-4 h-4" aria-hidden="true" />
+                                )}
+                              </button>
+                            </div>
+                          </div>
+
+                          <button
+                            type="submit"
+                            disabled={submitting}
+                            className="w-full px-5 py-3 bg-[#0F4C3A] text-white text-sm font-semibold rounded-xl hover:bg-[#0B3A2C] disabled:opacity-60 transition-colors cursor-pointer"
+                          >
+                            {submitting ? 'Connexion...' : 'Entrer sur Le Labyrinthe Kolda'}
+                          </button>
+                        </form>
+                      </div>
+                    ) : (
+                      /* Sign-Up Form with full required identity & WhatsApp/Gmail verification */
+                      <div className="mt-4 space-y-4">
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setRoleIntent('locataire')}
+                            className={`px-3 py-2 rounded-xl border text-left text-xs transition-colors cursor-pointer ${
+                              roleIntent === 'locataire'
+                                ? 'border-[#0F4C3A] bg-[#0F4C3A]/5 text-[#14171A]'
+                                : 'border-[#E4E7E5] bg-white text-[#525C58] hover:bg-[#F7F8F7]'
+                            }`}
+                          >
+                            <div className="font-semibold text-[#14171A]">Locataire</div>
+                            <div className="text-[11px] text-[#525C58]">Chercher une chambre</div>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setRoleIntent('bailleur')}
+                            className={`px-3 py-2 rounded-xl border text-left text-xs transition-colors cursor-pointer ${
+                              roleIntent === 'bailleur'
+                                ? 'border-[#0F4C3A] bg-[#0F4C3A]/5 text-[#14171A]'
+                                : 'border-[#E4E7E5] bg-white text-[#525C58] hover:bg-[#F7F8F7]'
+                            }`}
+                          >
+                            <div className="font-semibold text-[#14171A]">Propriétaire</div>
+                            <div className="text-[11px] text-[#525C58]">Publier un logement</div>
+                          </button>
+                        </div>
+
+                        {renderIdentityFields('signup')}
+
+                        {/* Verification method: Own WhatsApp vs Gmail */}
+                        <div>
+                          <span className="block text-xs font-medium text-[#14171A] mb-1.5">
+                            Coordonnées de connexion & vérification
+                          </span>
+                          <div className="grid grid-cols-2 gap-1 p-1 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                resetFeedback();
+                                resetWhatsappVerification();
+                                setMethod('whatsapp');
+                              }}
+                              className={`inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
+                                method === 'whatsapp'
+                                  ? 'bg-white text-[#14171A] shadow-sm'
+                                  : 'text-[#525C58] hover:text-[#14171A]'
+                              }`}
+                            >
+                              <MessageCircle className="w-3.5 h-3.5 text-[#15803D]" aria-hidden="true" />
+                              <span>Mon WhatsApp</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                resetFeedback();
+                                resetWhatsappVerification();
+                                setMethod('email');
+                              }}
+                              className={`inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
+                                method === 'email'
+                                  ? 'bg-white text-[#14171A] shadow-sm'
+                                  : 'text-[#525C58] hover:text-[#14171A]'
+                              }`}
+                            >
+                              <Mail className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
+                              <span>Mon Gmail / E-mail</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        {method === 'whatsapp' ? (
+                          <form onSubmit={handleConfirmWhatsappSignup} className="space-y-3">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              <div>
+                                <label htmlFor="signup-phone" className="block text-xs font-medium text-[#14171A] mb-1">
+                                  Votre propre numéro WhatsApp
+                                </label>
+                                <input
+                                  id="signup-phone"
+                                  type="tel"
+                                  required
+                                  value={phoneInput}
+                                  onChange={(e) => {
+                                    setPhoneInput(e.target.value);
+                                    resetWhatsappVerification();
+                                  }}
+                                  placeholder="Ex : 77 123 45 67"
+                                  className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm font-mono tabular-nums text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+                                />
+                              </div>
+
+                              <div>
+                                <label htmlFor="signup-wa-password" className="block text-xs font-medium text-[#14171A] mb-1">
+                                  Mot de passe (6+ car.)
+                                </label>
+                                <div className="relative">
+                                  <input
+                                    id="signup-wa-password"
+                                    type={showPassword ? 'text' : 'password'}
+                                    required
+                                    minLength={6}
+                                    value={passwordInput}
+                                    onChange={(e) => setPasswordInput(e.target.value)}
+                                    placeholder="Minimum 6 caractères"
+                                    className="w-full pl-3 pr-9 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => setShowPassword((v) => !v)}
+                                    aria-label={showPassword ? 'Masquer' : 'Afficher'}
+                                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#525C58] cursor-pointer"
+                                  >
+                                    {showPassword ? (
+                                      <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
+                                    ) : (
+                                      <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                                    )}
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+
+                            {!waCodeGenerated ? (
+                              <button
+                                type="button"
+                                onClick={() => handleGenerateOwnWhatsappCode(phoneInput, 'signup')}
+                                className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 bg-[#0F4C3A] text-white text-sm font-semibold rounded-xl hover:bg-[#0B3A2C] transition-colors cursor-pointer"
+                              >
+                                <MessageCircle className="w-4 h-4" aria-hidden="true" />
+                                <span>Envoyer le code de vérification sur mon WhatsApp</span>
+                              </button>
+                            ) : (
+                              <div className="p-4 bg-[#F7F8F7] border border-[#0F4C3A]/30 rounded-xl space-y-3">
+                                <p className="text-xs text-[#525C58] leading-relaxed">
+                                  1. Ouvrez <strong>votre propre WhatsApp</strong> ({waPhoneTarget}) via ce lien pour récupérer votre code à 6 chiffres :
+                                </p>
+                                <a
+                                  href={ownWhatsappUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#15803D] text-white text-xs font-semibold rounded-xl hover:bg-[#116430] transition-colors"
+                                >
+                                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                                  <span>Ouvrir mon WhatsApp ({waPhoneTarget})</span>
+                                </a>
+
+                                <div>
+                                  <label htmlFor="signup-wa-code" className="block text-xs font-medium text-[#14171A] mb-1">
+                                    2. Saisissez le code à 6 chiffres affiché dans votre WhatsApp :
+                                  </label>
+                                  <input
+                                    id="signup-wa-code"
+                                    type="text"
+                                    inputMode="numeric"
+                                    maxLength={6}
+                                    required
+                                    value={waCodeInput}
+                                    onChange={(e) => setWaCodeInput(e.target.value.replace(/\D/g, ''))}
+                                    placeholder="123456"
+                                    className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-center font-mono text-base tracking-[0.28em] text-[#14171A] focus:outline-none focus:border-[#0F4C3A]"
+                                  />
+                                </div>
+
+                                <div className="flex flex-col sm:flex-row gap-2">
+                                  <button
+                                    type="submit"
+                                    disabled={submitting}
+                                    className="flex-1 px-5 py-2.5 bg-[#0F4C3A] text-white text-xs sm:text-sm font-semibold rounded-xl hover:bg-[#0B3A2C] disabled:opacity-60 transition-colors cursor-pointer"
+                                  >
+                                    {submitting ? 'Création du profil...' : 'Valider le code et entrer'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={resetWhatsappVerification}
+                                    className="px-3 py-2.5 bg-white border border-[#E4E7E5] text-xs text-[#525C58] rounded-xl hover:text-[#14171A] cursor-pointer"
+                                  >
+                                    Changer numéro
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </form>
+                        ) : (
+                          <form onSubmit={handleEmailSignup} className="space-y-3">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              <div>
+                                <label htmlFor="signup-email" className="block text-xs font-medium text-[#14171A] mb-1">
+                                  Adresse Gmail / E-mail
+                                </label>
+                                <input
+                                  id="signup-email"
+                                  type="email"
+                                  required
+                                  value={emailInput}
+                                  onChange={(e) => setEmailInput(e.target.value)}
+                                  placeholder="exemple@gmail.com"
+                                  className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+                                />
+                              </div>
+                              <div>
+                                <label htmlFor="signup-email-password" className="block text-xs font-medium text-[#14171A] mb-1">
+                                  Mot de passe (6+ car.)
+                                </label>
+                                <div className="relative">
+                                  <input
+                                    id="signup-email-password"
+                                    type={showPassword ? 'text' : 'password'}
+                                    required
+                                    minLength={6}
+                                    value={passwordInput}
+                                    onChange={(e) => setPasswordInput(e.target.value)}
+                                    placeholder="Minimum 6 caractères"
+                                    className="w-full pl-3 pr-9 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => setShowPassword((v) => !v)}
+                                    aria-label={showPassword ? 'Masquer' : 'Afficher'}
+                                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#525C58] cursor-pointer"
+                                  >
+                                    {showPassword ? (
+                                      <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
+                                    ) : (
+                                      <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                                    )}
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+
+                            <div>
+                              <label htmlFor="signup-email-phone" className="block text-xs font-medium text-[#14171A] mb-1">
+                                Numéro WhatsApp personnel (optionnel)
+                              </label>
+                              <input
+                                id="signup-email-phone"
+                                type="tel"
+                                value={phoneInput}
+                                onChange={(e) => setPhoneInput(e.target.value)}
+                                placeholder="Ex : 77 123 45 67"
+                                className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm font-mono tabular-nums text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+                              />
+                            </div>
+
+                            <button
+                              type="submit"
+                              disabled={submitting}
+                              className="w-full px-5 py-3 bg-[#0F4C3A] text-white text-sm font-semibold rounded-xl hover:bg-[#0B3A2C] disabled:opacity-60 transition-colors cursor-pointer"
+                            >
+                              {submitting ? 'Création du compte...' : 'Créer mon compte et vérifier mon Gmail'}
+                            </button>
+                          </form>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Divider + Google 1-click */}
+                    <div className="mt-5">
+                      <div className="relative flex items-center justify-center">
+                        <span className="border-t border-[#E4E7E5] w-full" />
+                        <span className="bg-white px-3 text-[11px] font-medium text-[#8A9490] whitespace-nowrap">
+                          ou accès rapide Google
+                        </span>
+                        <span className="border-t border-[#E4E7E5] w-full" />
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={handleGoogleAction}
+                        disabled={submitting}
+                        className="mt-4 w-full inline-flex items-center justify-center gap-2.5 px-4 py-2.5 bg-white border border-[#E4E7E5] rounded-xl text-sm font-medium text-[#14171A] hover:bg-[#F7F8F7] disabled:opacity-60 transition-colors cursor-pointer"
+                      >
+                        <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                          <path
+                            fill="#4285F4"
+                            d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                          />
+                          <path
+                            fill="#34A853"
+                            d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+                          />
+                          <path
+                            fill="#FBBC05"
+                            d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+                          />
+                          <path
+                            fill="#EA4335"
+                            d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+                          />
+                        </svg>
+                        <span>Continuer avec Google</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="mt-5 pt-4 border-t border-[#E4E7E5] flex items-center justify-between text-xs text-[#525C58]">
+                  <button
+                    type="button"
+                    onClick={onOpenPrivacy}
+                    className="inline-flex items-center gap-1.5 hover:text-[#14171A] underline underline-offset-4 cursor-pointer"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
+                    <span>Confidentialité & Liaison 77 938 52 43</span>
+                  </button>
+                  <span>Paiement en liquide sur place</span>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}

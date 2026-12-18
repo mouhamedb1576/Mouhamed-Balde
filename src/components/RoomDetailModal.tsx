@@ -1,13 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   BedDouble,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   Download,
   MapPin,
   MessageCircle,
   Phone,
   Share2,
+  ShieldCheck,
   X,
 } from 'lucide-react';
 import {
@@ -44,9 +47,18 @@ export function RoomDetailModal({
   onRentRequest,
 }: RoomDetailModalProps) {
   const [imgFailed, setImgFailed] = useState(false);
+  const [activePhotoIdx, setActivePhotoIdx] = useState(0);
   const [copied, setCopied] = useState(false);
 
+  useEffect(() => {
+    setActivePhotoIdx(0);
+    setImgFailed(false);
+  }, [room?.id]);
+
   if (!room) return null;
+
+  const allPhotos = [room.imageUrl, ...(room.galleryUrls || [])].filter(Boolean);
+  const currentPhoto = allPhotos[activePhotoIdx] || room.imageUrl;
 
   const shareText = buildRoomShareText(room, appUrl);
   const shareUrl = buildRoomShareUrl(room, appUrl);
@@ -64,6 +76,16 @@ export function RoomDetailModal({
     }
   };
 
+  const handlePrevPhoto = () => {
+    setImgFailed(false);
+    setActivePhotoIdx((prev) => (prev === 0 ? allPhotos.length - 1 : prev - 1));
+  };
+
+  const handleNextPhoto = () => {
+    setImgFailed(false);
+    setActivePhotoIdx((prev) => (prev + 1) % allPhotos.length);
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#14171A]/50 backdrop-blur-[2px]"
@@ -77,10 +99,19 @@ export function RoomDetailModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#E4E7E5]">
-          <div className="text-xs text-[#525C58] flex items-center gap-2">
+          <div className="text-xs text-[#525C58] flex flex-wrap items-center gap-2">
             <span>{ROOM_CATEGORY_LABELS[room.category]}</span>
             <span aria-hidden="true">·</span>
             <span>{room.neighborhood}</span>
+            {room.verifiedOnSite && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="inline-flex items-center gap-1 text-[#0F4C3A] font-medium">
+                  <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Vérifié sur place</span>
+                </span>
+              </>
+            )}
           </div>
           <button
             type="button"
@@ -94,11 +125,11 @@ export function RoomDetailModal({
 
         <div className="grid grid-cols-1 md:grid-cols-2">
           <div className="bg-[#F1F3F2] flex flex-col">
-            <div className="aspect-[4/3] md:flex-1">
-              {!imgFailed && room.imageUrl ? (
+            <div className="relative aspect-[4/3] md:flex-1 bg-[#E4E7E5]">
+              {!imgFailed && currentPhoto ? (
                 <img
-                  src={room.imageUrl}
-                  alt={room.title}
+                  src={currentPhoto}
+                  alt={`${room.title} — photo ${activePhotoIdx + 1}`}
                   referrerPolicy="no-referrer"
                   onError={() => setImgFailed(true)}
                   className="w-full h-full object-cover"
@@ -109,8 +140,62 @@ export function RoomDetailModal({
                   <span className="text-sm font-medium">{room.title}</span>
                 </div>
               )}
+
+              {allPhotos.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={handlePrevPhoto}
+                    className="absolute left-2.5 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/55 text-white flex items-center justify-center hover:bg-black/75 transition-colors cursor-pointer"
+                    aria-label="Photo précédente"
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleNextPhoto}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/55 text-white flex items-center justify-center hover:bg-black/75 transition-colors cursor-pointer"
+                    aria-label="Photo suivante"
+                  >
+                    <ChevronRight className="w-5 h-5" />
+                  </button>
+                  <span className="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded bg-black/70 text-white text-[11px] font-mono tabular-nums">
+                    {activePhotoIdx + 1} / {allPhotos.length}
+                  </span>
+                </>
+              )}
             </div>
-            {!imgFailed && room.imageUrl && (
+
+            {allPhotos.length > 1 && (
+              <div className="px-3 pt-2.5 pb-1 bg-[#F7F8F7] grid grid-cols-4 gap-2">
+                {allPhotos.map((photo, idx) => (
+                  <button
+                    key={`${room.id}-thumb-${idx}`}
+                    type="button"
+                    onClick={() => {
+                      setImgFailed(false);
+                      setActivePhotoIdx(idx);
+                    }}
+                    className={`aspect-[4/3] rounded overflow-hidden border-2 cursor-pointer transition-opacity ${
+                      idx === activePhotoIdx
+                        ? 'border-[#0F4C3A] opacity-100'
+                        : 'border-transparent opacity-70 hover:opacity-100'
+                    }`}
+                    aria-label={`Afficher photo ${idx + 1}`}
+                  >
+                    <img
+                      src={photo}
+                      alt={`Miniature ${idx + 1}`}
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {!imgFailed && currentPhoto && (
               <div className="p-3 border-t border-[#E4E7E5] bg-[#F7F8F7] flex items-center justify-between">
                 <a
                   href={mapsUrl}
@@ -123,7 +208,9 @@ export function RoomDetailModal({
                 </a>
                 <button
                   type="button"
-                  onClick={() => triggerPhotoDownload(room.imageUrl, `${room.title}.jpg`)}
+                  onClick={() =>
+                    triggerPhotoDownload(currentPhoto, `${room.title}-${activePhotoIdx + 1}.jpg`)
+                  }
                   className="inline-flex items-center gap-1.5 text-xs font-medium text-[#525C58] hover:text-[#14171A] cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" aria-hidden="true" />
@@ -179,7 +266,7 @@ export function RoomDetailModal({
                 )}
               </div>
 
-              {/* Admin-only landlord contact block */}
+              {/* Admin-only landlord contact block (loaded from isolated collection) */}
               {isAdmin && hasLandlordPhone && (
                 <div className="mt-4 p-3 bg-[#F7F8F7] border border-[#E4E7E5] rounded-lg flex items-center justify-between gap-3">
                   <div className="text-xs text-[#525C58]">
@@ -228,13 +315,16 @@ export function RoomDetailModal({
                     <span>{copied ? 'Copié' : 'Copier le texte'}</span>
                   </button>
                 </div>
-                <pre className="text-xs text-[#525C58] whitespace-pre-wrap font-sans leading-relaxed max-h-28 overflow-y-auto">
+                <pre className="text-xs text-[#525C58] whitespace-pre-wrap font-sans leading-relaxed max-h-24 overflow-y-auto">
                   {shareText}
                 </pre>
               </div>
             </div>
 
             <div className="flex flex-col gap-2.5">
+              <p className="text-[11px] text-[#525C58]">
+                Visite organisée avant tout engagement — règlement en liquide sur place après accord.
+              </p>
               <a
                 href={contactUrl}
                 target="_blank"

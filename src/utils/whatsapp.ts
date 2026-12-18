@@ -5,6 +5,7 @@ import {
   ROOM_CATEGORY_LABELS,
   type RentalInquiry,
   type Room,
+  type UserNotification,
 } from '../types';
 
 export function formatFcfa(amount: number): string {
@@ -120,11 +121,70 @@ export function buildLandlordToCoordinatorUrl(roomTitle?: string, contactPhone?:
 
 /**
  * Admin-only: direct WhatsApp link to the room owner (used inside admin view).
+ * Always reminds owner to route clients through Le Labyrinthe Kolda (77 938 52 43).
  */
 export function buildAdminToLandlordWhatsappUrl(room: Room): string {
   const intl = normalizePhoneForWhatsapp(room.contactPhone);
-  const text = `Bonjour ${room.contactName || ''}, ici Le Labyrinthe Kolda (${COORDINATOR_WHATSAPP_DISPLAY}). Un client souhaite visiter votre logement "${room.title}" (${room.neighborhood}).`;
+  const text = `Bonjour ${room.contactName || ''}, ici Le Labyrinthe Kolda (${COORDINATOR_WHATSAPP_DISPLAY}). Un client sérieux est intéressé par votre logement "${room.title}" (${room.neighborhood}). Passez uniquement par notre numéro de liaison ${COORDINATOR_WHATSAPP_DISPLAY} pour organiser la visite.`;
   return `https://wa.me/${intl}?text=${encodeURIComponent(text)}`;
+}
+
+/**
+ * Generates a WhatsApp link targeting the USER'S OWN WhatsApp number (never 779385243)
+ * so they send/confirm their 6-digit verification code on their own WhatsApp account.
+ */
+export function buildOwnWhatsappVerificationUrl(
+  ownPhone: string,
+  code: string,
+  fullName?: string
+): string {
+  const targetIntl = normalizePhoneForWhatsapp(ownPhone);
+  const identityLine = fullName?.trim() ? ` pour ${fullName.trim()}` : '';
+  const text = `Code de vérification Le Labyrinthe Kolda${identityLine} : ${code}\nSaisissez ce code sur l'application pour confirmer votre numéro (${formatPhoneDisplay(ownPhone)}).`;
+  return `https://wa.me/${targetIntl}?text=${encodeURIComponent(text)}`;
+}
+
+/**
+ * Allows a landlord to respond to an interest alert by messaging ONLY the coordinator (77 938 52 43),
+ * keeping renter and landlord separated until the coordinator arranges the visit.
+ */
+export function buildCoordinatorInterestResponseUrl(notif: UserNotification): string {
+  const durationLabel =
+    notif.rentalDuration === 'info'
+      ? ''
+      : RENTAL_DURATION_LABELS[notif.rentalDuration];
+  const text = [
+    `Bonjour Le Labyrinthe Kolda (${COORDINATOR_WHATSAPP_DISPLAY}), je réponds à la notification sur mon espace :`,
+    `• Logement : ${notif.roomTitle}`,
+    `• Demandeur intéressé : ${notif.renterFirstName}`,
+    durationLabel ? `• Formule : ${durationLabel}` : '',
+    `Mon bien est disponible pour organiser une visite via votre intermédiaire.`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+  return `https://wa.me/${COORDINATOR_WHATSAPP_INTL}?text=${encodeURIComponent(text)}`;
+}
+
+/**
+ * Sends a copy of an anonymized interest alert to the user's OWN WhatsApp number
+ * without exposing any renter phone number.
+ */
+export function buildOwnWhatsappAlertCopyUrl(
+  ownPhone: string,
+  notif: UserNotification
+): string {
+  const targetIntl = normalizePhoneForWhatsapp(ownPhone);
+  const durationLabel =
+    notif.rentalDuration === 'info'
+      ? 'Information'
+      : RENTAL_DURATION_LABELS[notif.rentalDuration];
+  const text = [
+    `*Alerte Le Labyrinthe Kolda*`,
+    `Logement : ${notif.roomTitle}`,
+    `Personne intéressée : ${notif.renterFirstName} (${durationLabel})`,
+    `Important : Passez par la liaison Le Labyrinthe Kolda (${COORDINATOR_WHATSAPP_DISPLAY}) pour la mise en relation.`,
+  ].join('\n');
+  return `https://wa.me/${targetIntl}?text=${encodeURIComponent(text)}`;
 }
 
 /**
