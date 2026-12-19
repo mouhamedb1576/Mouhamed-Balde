@@ -2,7 +2,7 @@ export const ADMIN_EMAIL = 'medzaa98@gmail.com';
 export const COORDINATOR_WHATSAPP_LOCAL = '779385243';
 export const COORDINATOR_WHATSAPP_INTL = '221779385243';
 export const COORDINATOR_WHATSAPP_DISPLAY = '77 938 52 43';
-export const HERO_IMAGE_PATH = '/src/assets/images/hero_kolda_residence_1797448421290.jpg';
+export const HERO_IMAGE_PATH = '/src/assets/images/kolda_region_map_1797710164052.jpg';
 
 export type RoomCategory =
   | 'chambre_simple'

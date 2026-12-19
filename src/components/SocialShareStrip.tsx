@@ -12,6 +12,8 @@ import {
   buildAppPromoShareText,
   buildCatalogShareUrl,
   buildFacebookShareUrl,
+  copyTextToClipboard,
+  resolvePublicShareUrl,
 } from '../utils/whatsapp';
 
 interface SocialShareStripProps {
@@ -28,24 +30,54 @@ export function SocialShareStrip({
   showLogoDownload = false,
 }: SocialShareStripProps) {
   const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedPromo, setCopiedPromo] = useState(false);
   const [socialNotice, setSocialNotice] = useState<{
-    network: 'TikTok' | 'Instagram';
+    network: 'Facebook' | 'TikTok' | 'Instagram';
     url: string;
+    copied: boolean;
   } | null>(null);
 
   const isDark = variant === 'dark';
-  const whatsappUrl = buildCatalogShareUrl(appUrl, availableCount);
-  const facebookUrl = buildFacebookShareUrl(appUrl, availableCount);
-  const promoText = buildAppPromoShareText(appUrl, availableCount);
+  const shareUrl = resolvePublicShareUrl(appUrl);
+  const whatsappUrl = buildCatalogShareUrl(shareUrl, availableCount);
+  const facebookUrl = buildFacebookShareUrl(shareUrl, availableCount);
+  const promoText = buildAppPromoShareText(shareUrl, availableCount);
+  const canNativeShare =
+    typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 
   const handleCopyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(appUrl);
-      setCopiedLink(true);
-      setSocialNotice(null);
+    const ok = await copyTextToClipboard(shareUrl);
+    setCopiedLink(ok);
+    setSocialNotice(null);
+    if (ok) {
       setTimeout(() => setCopiedLink(false), 2200);
-    } catch {
-      setCopiedLink(false);
+    }
+  };
+
+  const handleCopyPromo = async () => {
+    const ok = await copyTextToClipboard(promoText);
+    setCopiedPromo(ok);
+    if (ok) {
+      setTimeout(() => setCopiedPromo(false), 2200);
+    }
+  };
+
+  // Call navigator.share synchronously BEFORE any async clipboard write
+  // so Android/iOS browsers keep the valid user-gesture token.
+  const triggerNativeShare = async (): Promise<boolean> => {
+    if (!canNativeShare) return false;
+    try {
+      await navigator.share({
+        title: 'Le Labyrinthe Kolda',
+        text: promoText,
+        url: shareUrl,
+      });
+      return true;
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        return true; // User closed the share sheet intentionally
+      }
+      return false;
     }
   };
 
@@ -53,26 +85,23 @@ export function SocialShareStrip({
     network: 'TikTok' | 'Instagram',
     url: string
   ) => {
-    try {
-      await navigator.clipboard.writeText(promoText);
-    } catch {
-      // Clipboard may be restricted on some webviews
+    const shared = await triggerNativeShare();
+    if (shared) {
+      setSocialNotice(null);
+      return;
     }
+    const copied = await copyTextToClipboard(promoText);
+    setSocialNotice({ network, url, copied });
+  };
 
-    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-      try {
-        await navigator.share({
-          title: 'Le Labyrinthe Kolda',
-          text: promoText,
-          url: appUrl,
-        });
-        return;
-      } catch {
-        // Fallback to inline banner when dismissed or blocked
-      }
-    }
-
-    setSocialNotice({ network, url });
+  const handleFacebookClick = () => {
+    copyTextToClipboard(promoText).then((copied) => {
+      setSocialNotice({
+        network: 'Facebook',
+        url: facebookUrl,
+        copied,
+      });
+    });
   };
 
   return (
@@ -136,6 +165,24 @@ export function SocialShareStrip({
         />
       </div>
 
+      {/* 1-tap Native Share Sheet (works best inside Android APK / mobile browsers) */}
+      {canNativeShare && (
+        <button
+          type="button"
+          onClick={() => {
+            triggerNativeShare().catch(() => undefined);
+          }}
+          className={`w-full inline-flex items-center justify-center gap-2 min-h-[40px] px-3 py-2 text-xs font-semibold rounded-xl transition-colors cursor-pointer ${
+            isDark
+              ? 'bg-[#FDE68A] text-[#082B20] hover:bg-[#F6D365]'
+              : 'bg-[#0F4C3A]/10 text-[#0F4C3A] hover:bg-[#0F4C3A]/16 border border-[#0F4C3A]/20'
+          }`}
+        >
+          <Share2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          <span>Partager l’APK via le menu du téléphone</span>
+        </button>
+      )}
+
       {/* 4 Social Share Targets */}
       <div className="grid grid-cols-2 gap-2">
         <a
@@ -152,6 +199,7 @@ export function SocialShareStrip({
           href={facebookUrl}
           target="_blank"
           rel="noopener noreferrer"
+          onClick={handleFacebookClick}
           className="inline-flex items-center justify-center gap-2 min-h-[42px] px-3 py-2 bg-[#1877F2] text-white text-xs font-medium rounded-xl hover:bg-[#1464CC] transition-colors whitespace-nowrap"
         >
           <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -192,26 +240,57 @@ export function SocialShareStrip({
       {socialNotice && (
         <div
           role="status"
-          className={`p-3 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ${
+          className={`p-3 rounded-xl space-y-2 text-xs ${
             isDark
               ? 'bg-white/12 border border-white/20 text-white'
               : 'bg-[#0F4C3A]/6 border border-[#0F4C3A]/20 text-[#14171A]'
           }`}
         >
-          <span>
-            Lien et message copiés pour <strong>{socialNotice.network}</strong>.
-          </span>
-          <a
-            href={socialNotice.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={`inline-flex items-center gap-1 font-semibold hover:underline whitespace-nowrap shrink-0 ${
-              isDark ? 'text-[#FDE68A]' : 'text-[#0F4C3A]'
-            }`}
-          >
-            <span>Ouvrir {socialNotice.network}</span>
-            <ExternalLink className="w-3 h-3" aria-hidden="true" />
-          </a>
+          <p className="leading-relaxed">
+            {socialNotice.copied ? (
+              <>
+                Message + lien du site et de l’APK copiés pour{' '}
+                <strong>{socialNotice.network}</strong>. Collez-les dans votre publication, story ou bio.
+              </>
+            ) : (
+              <>
+                Appuyez sur « Copier le message » puis collez-le dans{' '}
+                <strong>{socialNotice.network}</strong> (TikTok et Instagram n’acceptent pas le texte envoyé automatiquement par lien web).
+              </>
+            )}
+          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={handleCopyPromo}
+              className={`inline-flex items-center gap-1 font-semibold underline cursor-pointer whitespace-nowrap ${
+                isDark ? 'text-[#FDE68A]' : 'text-[#0F4C3A]'
+              }`}
+            >
+              {copiedPromo ? (
+                <>
+                  <Check className="w-3 h-3" aria-hidden="true" />
+                  <span>Message copié</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3 h-3" aria-hidden="true" />
+                  <span>Copier le message</span>
+                </>
+              )}
+            </button>
+            <a
+              href={socialNotice.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`inline-flex items-center gap-1 font-semibold hover:underline whitespace-nowrap shrink-0 ${
+                isDark ? 'text-white' : 'text-[#14171A]'
+              }`}
+            >
+              <span>Ouvrir {socialNotice.network}</span>
+              <ExternalLink className="w-3 h-3" aria-hidden="true" />
+            </a>
+          </div>
         </div>
       )}
     </div>

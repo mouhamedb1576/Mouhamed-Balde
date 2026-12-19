@@ -15,7 +15,10 @@ import {
 } from 'firebase/firestore';
 import {
   ArrowLeft,
+  ChevronDown,
+  ChevronRight,
   Home,
+  MapPin,
   MessageCircle,
   MessageSquare,
   Phone,
@@ -87,6 +90,11 @@ function getInitials(name: string): string {
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
 
+function getGroupNeighborhood(raw?: string): string {
+  const cleaned = (raw ?? '').trim();
+  return cleaned || 'Quartier non précisé';
+}
+
 export function DirectChatSection({
   user,
   userProfile,
@@ -100,6 +108,8 @@ export function DirectChatSection({
   const [selectedUserId, setSelectedUserId] = useState<string | null>(() =>
     isAdmin ? null : user.uid
   );
+  const [neighborhoodFilter, setNeighborhoodFilter] = useState<string>('all');
+  const [collapsedNeighborhoods, setCollapsedNeighborhoods] = useState<Record<string, boolean>>({});
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [draft, setDraft] = useState('');
@@ -334,6 +344,76 @@ export function DirectChatSection({
     [conversations]
   );
 
+  const groupedNeighborhoods = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        neighborhood: string;
+        items: ChatConversation[];
+        unreadCount: number;
+        latestAtMs: number;
+      }
+    >();
+    for (const conv of conversations) {
+      const neighborhood = getGroupNeighborhood(conv.userNeighborhood);
+      const existing = map.get(neighborhood);
+      if (existing) {
+        existing.items.push(conv);
+        existing.unreadCount += conv.unreadForAdmin;
+        if (conv.lastMessageAtMs > existing.latestAtMs) {
+          existing.latestAtMs = conv.lastMessageAtMs;
+        }
+      } else {
+        map.set(neighborhood, {
+          neighborhood,
+          items: [conv],
+          unreadCount: conv.unreadForAdmin,
+          latestAtMs: conv.lastMessageAtMs,
+        });
+      }
+    }
+    const groups = Array.from(map.values());
+    for (const group of groups) {
+      group.items.sort((a, b) => b.lastMessageAtMs - a.lastMessageAtMs);
+    }
+    groups.sort((a, b) => {
+      if (a.unreadCount > 0 && b.unreadCount === 0) return -1;
+      if (b.unreadCount > 0 && a.unreadCount === 0) return 1;
+      if (b.latestAtMs !== a.latestAtMs) return b.latestAtMs - a.latestAtMs;
+      return a.neighborhood.localeCompare(b.neighborhood, 'fr');
+    });
+    return groups;
+  }, [conversations]);
+
+  const neighborhoodOptions = useMemo(
+    () =>
+      [...groupedNeighborhoods].sort((a, b) =>
+        a.neighborhood.localeCompare(b.neighborhood, 'fr')
+      ),
+    [groupedNeighborhoods]
+  );
+
+  useEffect(() => {
+    if (
+      neighborhoodFilter !== 'all' &&
+      !groupedNeighborhoods.some((g) => g.neighborhood === neighborhoodFilter)
+    ) {
+      setNeighborhoodFilter('all');
+    }
+  }, [neighborhoodFilter, groupedNeighborhoods]);
+
+  const visibleGroups = useMemo(() => {
+    if (neighborhoodFilter === 'all') return groupedNeighborhoods;
+    return groupedNeighborhoods.filter((g) => g.neighborhood === neighborhoodFilter);
+  }, [groupedNeighborhoods, neighborhoodFilter]);
+
+  const toggleNeighborhoodGroup = (neighborhood: string) => {
+    setCollapsedNeighborhoods((prev) => ({
+      ...prev,
+      [neighborhood]: !prev[neighborhood],
+    }));
+  };
+
   const showConversationListOnMobile = isAdmin && !selectedUserId;
   const showChatPaneOnMobile = !isAdmin || Boolean(selectedUserId);
 
@@ -397,13 +477,40 @@ export function DirectChatSection({
               showConversationListOnMobile ? 'flex' : 'hidden lg:flex'
             }`}
           >
-            <div className="px-4 py-3 border-b border-[#E4E7E5] bg-[#F7F8F7] flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#14171A]">
-                Discussions ({conversations.length})
-              </span>
-              <span className="text-[11px] font-mono text-[#525C58] tabular-nums">
-                Temps réel
-              </span>
+            <div className="px-4 py-3 border-b border-[#E4E7E5] bg-[#F7F8F7] space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#14171A]">
+                  Discussions ({conversations.length})
+                </span>
+                <span className="text-[11px] font-mono text-[#525C58] tabular-nums">
+                  {groupedNeighborhoods.length}{' '}
+                  {groupedNeighborhoods.length > 1 ? 'quartiers' : 'quartier'}
+                </span>
+              </div>
+              {neighborhoodOptions.length > 1 && (
+                <div className="relative">
+                  <MapPin
+                    className="w-3.5 h-3.5 text-[#0F4C3A] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <select
+                    value={neighborhoodFilter}
+                    onChange={(e) => setNeighborhoodFilter(e.target.value)}
+                    aria-label="Filtrer les discussions par quartier"
+                    className="w-full h-9 pl-8 pr-3 rounded-lg border border-[#D4DDD8] bg-white text-xs font-medium text-[#14171A] focus:outline-none focus:ring-2 focus:ring-[#0F4C3A]/30 focus:border-[#0F4C3A] cursor-pointer"
+                  >
+                    <option value="all">
+                      Tous les quartiers ({conversations.length})
+                    </option>
+                    {neighborhoodOptions.map((group) => (
+                      <option key={group.neighborhood} value={group.neighborhood}>
+                        {group.neighborhood} ({group.items.length}
+                        {group.unreadCount > 0 ? ` · ${group.unreadCount} non lu` : ''})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
             </div>
 
             {conversations.length === 0 ? (
@@ -417,49 +524,109 @@ export function DirectChatSection({
                 </p>
               </div>
             ) : (
-              <div className="flex-1 overflow-y-auto divide-y divide-[#F1F3F2]">
-                {conversations.map((conv) => {
-                  const isActive = conv.userUid === selectedUserId;
+              <div className="flex-1 overflow-y-auto">
+                {visibleGroups.map((group) => {
+                  const isCollapsed =
+                    neighborhoodFilter === 'all' &&
+                    Boolean(collapsedNeighborhoods[group.neighborhood]);
                   return (
-                    <button
-                      key={conv.id}
-                      type="button"
-                      onClick={() => setSelectedUserId(conv.userUid)}
-                      className={`w-full px-4 py-3 text-left flex items-start gap-3 transition-colors cursor-pointer ${
-                        isActive
-                          ? 'bg-[#0F4C3A]/[0.08]'
-                          : 'hover:bg-[#F7F8F7]'
-                      }`}
-                    >
-                      <div className="w-10 h-10 rounded-full bg-[#0F4C3A] text-white flex items-center justify-center text-xs font-semibold shrink-0">
-                        {getInitials(conv.userName)}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-semibold text-[#14171A] truncate">
-                            {conv.userName}
-                          </span>
-                          <span className="text-[10px] font-mono text-[#525C58] shrink-0 tabular-nums">
-                            {formatMessageTime(conv.lastMessageAtMs)}
+                    <div key={group.neighborhood} className="border-b border-[#E4E7E5] last:border-b-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (neighborhoodFilter === 'all') {
+                            toggleNeighborhoodGroup(group.neighborhood);
+                          }
+                        }}
+                        className={`sticky top-0 z-10 w-full px-4 py-2 bg-[#EEF3F0] border-b border-[#DCE4E0] flex items-center justify-between gap-2 text-left ${
+                          neighborhoodFilter === 'all'
+                            ? 'hover:bg-[#E4ECE8] cursor-pointer'
+                            : 'cursor-default'
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          {neighborhoodFilter === 'all' &&
+                            (isCollapsed ? (
+                              <ChevronRight
+                                className="w-3.5 h-3.5 text-[#525C58] shrink-0"
+                                aria-hidden="true"
+                              />
+                            ) : (
+                              <ChevronDown
+                                className="w-3.5 h-3.5 text-[#525C58] shrink-0"
+                                aria-hidden="true"
+                              />
+                            ))}
+                          <MapPin
+                            className="w-3.5 h-3.5 text-[#0F4C3A] shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[#0B3A2C] truncate">
+                            {group.neighborhood}
                           </span>
                         </div>
-                        <div className="text-[11px] text-[#0F4C3A] truncate">
-                          {conv.userNeighborhood || 'Kolda'}
-                          {conv.lastRoomTitle ? ` · ${conv.lastRoomTitle}` : ''}
-                        </div>
-                        <div className="mt-0.5 flex items-center justify-between gap-2">
-                          <span className="text-xs text-[#525C58] truncate">
-                            {conv.lastSenderRole === 'admin' ? 'Vous : ' : ''}
-                            {conv.lastMessageText}
-                          </span>
-                          {conv.unreadForAdmin > 0 && (
-                            <span className="px-1.5 py-0.5 rounded-full bg-[#0F4C3A] text-white text-[10px] font-mono font-bold tabular-nums shrink-0">
-                              {conv.unreadForAdmin}
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {group.unreadCount > 0 && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-[#0F4C3A] text-white text-[10px] font-mono font-bold tabular-nums">
+                              {group.unreadCount}
                             </span>
                           )}
+                          <span className="text-[10px] font-mono text-[#525C58] tabular-nums">
+                            {group.items.length}
+                          </span>
                         </div>
-                      </div>
-                    </button>
+                      </button>
+
+                      {!isCollapsed && (
+                        <div className="divide-y divide-[#F1F3F2]">
+                          {group.items.map((conv) => {
+                            const isActive = conv.userUid === selectedUserId;
+                            return (
+                              <button
+                                key={conv.id}
+                                type="button"
+                                onClick={() => setSelectedUserId(conv.userUid)}
+                                className={`w-full px-4 py-3 text-left flex items-start gap-3 transition-colors cursor-pointer ${
+                                  isActive
+                                    ? 'bg-[#0F4C3A]/[0.08]'
+                                    : 'hover:bg-[#F7F8F7]'
+                                }`}
+                              >
+                                <div className="w-10 h-10 rounded-full bg-[#0F4C3A] text-white flex items-center justify-center text-xs font-semibold shrink-0">
+                                  {getInitials(conv.userName)}
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-sm font-semibold text-[#14171A] truncate">
+                                      {conv.userName}
+                                    </span>
+                                    <span className="text-[10px] font-mono text-[#525C58] shrink-0 tabular-nums">
+                                      {formatMessageTime(conv.lastMessageAtMs)}
+                                    </span>
+                                  </div>
+                                  {conv.lastRoomTitle && (
+                                    <div className="text-[11px] text-[#0F4C3A] truncate">
+                                      {conv.lastRoomTitle}
+                                    </div>
+                                  )}
+                                  <div className="mt-0.5 flex items-center justify-between gap-2">
+                                    <span className="text-xs text-[#525C58] truncate">
+                                      {conv.lastSenderRole === 'admin' ? 'Vous : ' : ''}
+                                      {conv.lastMessageText}
+                                    </span>
+                                    {conv.unreadForAdmin > 0 && (
+                                      <span className="px-1.5 py-0.5 rounded-full bg-[#0F4C3A] text-white text-[10px] font-mono font-bold tabular-nums shrink-0">
+                                        {conv.unreadForAdmin}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
                   );
                 })}
               </div>

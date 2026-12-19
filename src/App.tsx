@@ -1450,29 +1450,44 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Compact Residence Visual (desktop & tablet) */}
-                <div className="hidden lg:block lg:col-span-5">
-                  <div className="relative h-52 rounded-xl overflow-hidden border border-white/20 bg-[#0A3327]">
+                {/* Compact Kolda Hero Visual (mobile, tablet & desktop) */}
+                <div className="lg:col-span-5">
+                  <div className="relative rounded-xl overflow-hidden border border-[#FDE68A]/35 bg-[#0B3A2C] shadow-md">
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 overflow-hidden"
+                    >
+                      <img
+                        src="/logo-labyrinthe-kolda.png"
+                        alt=""
+                        className="w-full h-full object-cover object-[50%_42%] scale-125 blur-[4px] brightness-95 saturate-125 select-none"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-r from-[#062118]/72 via-[#0F4C3A]/50 to-[#062118]/72" />
+                    </div>
                     {!heroImgFailed ? (
-                      <>
-                        <img
-                          src={HERO_IMAGE_PATH}
-                          alt="Résidence Le Labyrinthe Kolda"
-                          referrerPolicy="no-referrer"
-                          onError={() => setHeroImgFailed(true)}
-                          className="w-full h-full object-cover"
-                        />
-                        <div className="absolute inset-x-0 bottom-0 p-3.5 bg-gradient-to-t from-black/80 via-black/35 to-transparent">
+                      <div className="relative z-10">
+                        <div className="p-2.5 sm:p-3">
+                          <div className="aspect-video w-full rounded-lg overflow-hidden bg-[#F4EED6] shadow-md border border-[#FDE68A]/30">
+                            <img
+                              src={HERO_IMAGE_PATH}
+                              alt="Carte épurée de la région de Kolda : Médina Yoro Foula, Kolda et Vélingara"
+                              referrerPolicy="no-referrer"
+                              onError={() => setHeroImgFailed(true)}
+                              className="w-full h-full object-contain"
+                            />
+                          </div>
+                        </div>
+                        <div className="px-3.5 py-2.5 border-t border-[#FDE68A]/25 drop-shadow-[0_1px_3px_rgba(0,0,0,0.45)]">
                           <div className="text-[11px] text-[#A7F3D0]">
-                            Sikilo · Doumassou · Gadapara · Saré Kémo
+                            Médina Yoro Foula · Kolda · Vélingara
                           </div>
                           <div className="text-xs font-medium text-white">
                             Visites organisées · Paiement cash sur place
                           </div>
                         </div>
-                      </>
+                      </div>
                     ) : (
-                      <div className="w-full h-full flex flex-col items-center justify-center p-6 text-white/80">
+                      <div className="relative z-10 w-full h-full flex flex-col items-center justify-center p-6 text-white/80">
                         <Building2 className="w-8 h-8 mb-2 text-[#FDE68A]" />
                         <span className="font-display text-base">Le Labyrinthe Kolda</span>
                       </div>

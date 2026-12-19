@@ -230,11 +230,53 @@ export function buildReplyToRenterUrl(inquiry: RentalInquiry): string {
   return `https://wa.me/${targetIntl}?text=${encodeURIComponent(text)}`;
 }
 
+export const PUBLIC_APP_URL = 'https://le-labyrinthe-kolda.vercel.app';
+export const PUBLIC_APK_URL =
+  'https://drive.usercontent.google.com/download?id=1EBBTqSWl842PRn2ecz1kLvXttKldI7j8&export=download&confirm=t';
+
+export function resolvePublicShareUrl(appUrl: string): string {
+  const trimmed = (appUrl || '').trim();
+  if (/^https:\/\/(?!localhost|127\.0\.0\.1|ais-dev-|ais-pre-)/i.test(trimmed)) {
+    return trimmed;
+  }
+  return PUBLIC_APP_URL;
+}
+
+export async function copyTextToClipboard(text: string): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fallback below for Android WebViews / restricted contexts
+    }
+  }
+  if (typeof document === 'undefined') return false;
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', 'true');
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    textarea.style.pointerEvents = 'none';
+    document.body.appendChild(textarea);
+    textarea.focus();
+    textarea.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(textarea);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
 export function buildAppPromoShareText(appUrl: string, availableRoomsCount: number): string {
+  const shareUrl = resolvePublicShareUrl(appUrl);
   return [
     `Le Labyrinthe Kolda — Chambres & Maisons à louer`,
     `${availableRoomsCount} logement${availableRoomsCount > 1 ? 's' : ''} disponible${availableRoomsCount > 1 ? 's' : ''} à Kolda (chambres, studios meublés et maisons vérifiées).`,
-    `Installer / ouvrir l'application : ${appUrl}`,
+    `Site / Web App : ${shareUrl}`,
+    `Télécharger l'APK Android : ${PUBLIC_APK_URL}`,
     `Liaison & visites WhatsApp : +221 ${COORDINATOR_WHATSAPP_DISPLAY}`,
   ].join('\n');
 }
@@ -245,6 +287,7 @@ export function buildCatalogShareUrl(appUrl: string, availableRoomsCount: number
 }
 
 export function buildFacebookShareUrl(appUrl: string, availableRoomsCount: number): string {
-  const quote = buildAppPromoShareText(appUrl, availableRoomsCount);
-  return `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(appUrl)}&quote=${encodeURIComponent(quote)}`;
+  const shareUrl = resolvePublicShareUrl(appUrl);
+  const quote = buildAppPromoShareText(shareUrl, availableRoomsCount);
+  return `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}&quote=${encodeURIComponent(quote)}`;
 }
