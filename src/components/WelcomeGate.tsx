@@ -496,12 +496,12 @@ export function WelcomeGate({
       : '';
 
   const renderIdentityFields = (idPrefix: string) => (
-    <div className="space-y-3">
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div>
+    <div className="space-y-2.5 sm:space-y-3">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+        <div className="min-w-0">
           <label
             htmlFor={`${idPrefix}-firstname`}
-            className="block text-xs font-medium text-[#14171A] mb-1"
+            className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1 truncate"
           >
             Prénom
           </label>
@@ -512,13 +512,13 @@ export function WelcomeGate({
             value={firstName}
             onChange={(e) => setFirstName(e.target.value)}
             placeholder="Ex : Moussa"
-            className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+            className="w-full min-w-0 px-2.5 sm:px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-[13px] sm:text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
           />
         </div>
-        <div>
+        <div className="min-w-0">
           <label
             htmlFor={`${idPrefix}-lastname`}
-            className="block text-xs font-medium text-[#14171A] mb-1"
+            className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1 truncate"
           >
             Nom
           </label>
@@ -529,16 +529,16 @@ export function WelcomeGate({
             value={lastName}
             onChange={(e) => setLastName(e.target.value)}
             placeholder="Ex : Baldé"
-            className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+            className="w-full min-w-0 px-2.5 sm:px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-[13px] sm:text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
           />
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div>
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+        <div className="min-w-0">
           <label
             htmlFor={`${idPrefix}-region`}
-            className="block text-xs font-medium text-[#14171A] mb-1"
+            className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1 truncate"
           >
             Région
           </label>
@@ -546,7 +546,7 @@ export function WelcomeGate({
             id={`${idPrefix}-region`}
             value={region}
             onChange={(e) => setRegion(e.target.value)}
-            className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] focus:outline-none focus:border-[#0F4C3A]"
+            className="w-full min-w-0 px-2 sm:px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-[13px] sm:text-sm text-[#14171A] focus:outline-none focus:border-[#0F4C3A]"
           >
             {SENEGAL_REGIONS.map((reg) => (
               <option key={reg} value={reg}>
@@ -556,10 +556,10 @@ export function WelcomeGate({
           </select>
         </div>
 
-        <div>
+        <div className="min-w-0">
           <label
             htmlFor={`${idPrefix}-neighborhood`}
-            className="block text-xs font-medium text-[#14171A] mb-1"
+            className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1 truncate"
           >
             Quartier
           </label>
@@ -568,7 +568,7 @@ export function WelcomeGate({
               id={`${idPrefix}-neighborhood`}
               value={neighborhoodSelect}
               onChange={(e) => setNeighborhoodSelect(e.target.value)}
-              className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] focus:outline-none focus:border-[#0F4C3A]"
+              className="w-full min-w-0 px-2 sm:px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-[13px] sm:text-sm text-[#14171A] focus:outline-none focus:border-[#0F4C3A]"
             >
               {KOLDA_QUARTIERS.map((q) => (
                 <option key={q} value={q}>
@@ -584,7 +584,7 @@ export function WelcomeGate({
               value={customNeighborhood}
               onChange={(e) => setCustomNeighborhood(e.target.value)}
               placeholder="Votre quartier"
-              className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+              className="w-full min-w-0 px-2.5 sm:px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-[13px] sm:text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
             />
           )}
         </div>
@@ -594,7 +594,7 @@ export function WelcomeGate({
         <div>
           <label
             htmlFor={`${idPrefix}-custom-neighborhood`}
-            className="block text-xs font-medium text-[#14171A] mb-1"
+            className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1"
           >
             Nom de votre quartier à Kolda
           </label>
@@ -610,11 +610,11 @@ export function WelcomeGate({
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div>
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+        <div className="min-w-0">
           <label
             htmlFor={`${idPrefix}-birthdate`}
-            className="block text-xs font-medium text-[#14171A] mb-1"
+            className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1 truncate"
           >
             Date de naissance
           </label>
@@ -624,13 +624,13 @@ export function WelcomeGate({
             required
             value={birthDate}
             onChange={(e) => setBirthDate(e.target.value)}
-            className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm font-mono tabular-nums text-[#14171A] focus:outline-none focus:border-[#0F4C3A]"
+            className="w-full min-w-0 px-2 sm:px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-[12px] sm:text-sm font-mono tabular-nums text-[#14171A] focus:outline-none focus:border-[#0F4C3A]"
           />
         </div>
-        <div>
+        <div className="min-w-0">
           <label
             htmlFor={`${idPrefix}-birthplace`}
-            className="block text-xs font-medium text-[#14171A] mb-1"
+            className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1 truncate"
           >
             Lieu de naissance
           </label>
@@ -641,7 +641,7 @@ export function WelcomeGate({
             value={birthPlace}
             onChange={(e) => setBirthPlace(e.target.value)}
             placeholder="Ex : Kolda"
-            className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+            className="w-full min-w-0 px-2.5 sm:px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-[13px] sm:text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
           />
         </div>
       </div>

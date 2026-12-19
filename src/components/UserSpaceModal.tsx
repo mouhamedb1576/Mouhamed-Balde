@@ -674,9 +674,9 @@ export function UserSpaceModal({
                 </div>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label htmlFor="sp-first" className="block text-xs font-medium text-[#14171A] mb-1">
+              <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5">
+                <div className="min-w-0">
+                  <label htmlFor="sp-first" className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1 truncate">
                     Prénom
                   </label>
                   <input
@@ -685,11 +685,11 @@ export function UserSpaceModal({
                     required
                     value={firstName}
                     onChange={(e) => setFirstName(e.target.value)}
-                    className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A]"
+                    className="w-full min-w-0 px-2.5 sm:px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-[13px] sm:text-sm text-[#14171A]"
                   />
                 </div>
-                <div>
-                  <label htmlFor="sp-last" className="block text-xs font-medium text-[#14171A] mb-1">
+                <div className="min-w-0">
+                  <label htmlFor="sp-last" className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1 truncate">
                     Nom
                   </label>
                   <input
@@ -698,19 +698,19 @@ export function UserSpaceModal({
                     required
                     value={lastName}
                     onChange={(e) => setLastName(e.target.value)}
-                    className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A]"
+                    className="w-full min-w-0 px-2.5 sm:px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-[13px] sm:text-sm text-[#14171A]"
                   />
                 </div>
 
-                <div>
-                  <label htmlFor="sp-region" className="block text-xs font-medium text-[#14171A] mb-1">
+                <div className="min-w-0">
+                  <label htmlFor="sp-region" className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1 truncate">
                     Région
                   </label>
                   <select
                     id="sp-region"
                     value={region}
                     onChange={(e) => setRegion(e.target.value)}
-                    className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A]"
+                    className="w-full min-w-0 px-2 sm:px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-[13px] sm:text-sm text-[#14171A]"
                   >
                     {SENEGAL_REGIONS.map((r) => (
                       <option key={r} value={r}>
@@ -720,8 +720,8 @@ export function UserSpaceModal({
                   </select>
                 </div>
 
-                <div>
-                  <label htmlFor="sp-quartier" className="block text-xs font-medium text-[#14171A] mb-1">
+                <div className="min-w-0">
+                  <label htmlFor="sp-quartier" className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1 truncate">
                     Quartier
                   </label>
                   {region === 'Kolda' ? (
@@ -729,7 +729,7 @@ export function UserSpaceModal({
                       id="sp-quartier"
                       value={neighborhoodSelect}
                       onChange={(e) => setNeighborhoodSelect(e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A]"
+                      className="w-full min-w-0 px-2 sm:px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-[13px] sm:text-sm text-[#14171A]"
                     >
                       {KOLDA_QUARTIERS.map((q) => (
                         <option key={q} value={q}>
@@ -744,14 +744,14 @@ export function UserSpaceModal({
                       required
                       value={customNeighborhood}
                       onChange={(e) => setCustomNeighborhood(e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A]"
+                      className="w-full min-w-0 px-2.5 sm:px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-[13px] sm:text-sm text-[#14171A]"
                     />
                   )}
                 </div>
 
                 {region === 'Kolda' && neighborhoodSelect === 'Autre quartier' && (
-                  <div className="sm:col-span-2">
-                    <label htmlFor="sp-custom-quartier" className="block text-xs font-medium text-[#14171A] mb-1">
+                  <div className="col-span-2">
+                    <label htmlFor="sp-custom-quartier" className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1">
                       Précisez votre quartier
                     </label>
                     <input
@@ -765,8 +765,8 @@ export function UserSpaceModal({
                   </div>
                 )}
 
-                <div>
-                  <label htmlFor="sp-birthdate" className="block text-xs font-medium text-[#14171A] mb-1">
+                <div className="min-w-0">
+                  <label htmlFor="sp-birthdate" className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1 truncate">
                     Date de naissance
                   </label>
                   <input
@@ -775,11 +775,11 @@ export function UserSpaceModal({
                     required
                     value={birthDate}
                     onChange={(e) => setBirthDate(e.target.value)}
-                    className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm font-mono tabular-nums text-[#14171A]"
+                    className="w-full min-w-0 px-2 sm:px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-[12px] sm:text-sm font-mono tabular-nums text-[#14171A]"
                   />
                 </div>
-                <div>
-                  <label htmlFor="sp-birthplace" className="block text-xs font-medium text-[#14171A] mb-1">
+                <div className="min-w-0">
+                  <label htmlFor="sp-birthplace" className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1 truncate">
                     Lieu de naissance
                   </label>
                   <input
@@ -788,11 +788,11 @@ export function UserSpaceModal({
                     required
                     value={birthPlace}
                     onChange={(e) => setBirthPlace(e.target.value)}
-                    className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A]"
+                    className="w-full min-w-0 px-2.5 sm:px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-[13px] sm:text-sm text-[#14171A]"
                   />
                 </div>
 
-                <div>
+                <div className="col-span-2 sm:col-span-1 min-w-0">
                   <label htmlFor="sp-role" className="block text-xs font-medium text-[#14171A] mb-1">
                     Profil sur la plateforme
                   </label>
@@ -807,7 +807,7 @@ export function UserSpaceModal({
                   </select>
                 </div>
 
-                <div>
+                <div className="col-span-2 sm:col-span-1 min-w-0">
                   <label htmlFor="sp-email" className="block text-xs font-medium text-[#14171A] mb-1">
                     Adresse Gmail / e-mail de contact
                   </label>

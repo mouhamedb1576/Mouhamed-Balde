@@ -19,6 +19,7 @@ import {
 import { isUserVerified } from '../firebase';
 import {
   COORDINATOR_WHATSAPP_DISPLAY,
+  KOLDA_QUARTIERS,
   ROOM_CATEGORY_LABELS,
   type Room,
   type RoomCategory,
@@ -68,17 +69,6 @@ const IMAGE_PRESETS = [
     label: 'Chambre Ventilée',
     url: '/src/assets/images/room_chambre_ventilee_1797448419444.jpg',
   },
-];
-
-const KOLDA_QUARTIERS = [
-  'Sikilo, Kolda',
-  'Doumassou, Kolda',
-  'Gadapara, Kolda',
-  'Saré Kémo, Kolda',
-  'Bouna Kane, Kolda',
-  'Bantancountou, Kolda',
-  'Médina Chérif, Kolda',
-  'Hilèle, Kolda',
 ];
 
 const MAX_PHOTOS = 4;
@@ -879,7 +869,7 @@ export function AdminRoomModal({
                         className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-lg text-sm"
                       />
                       <datalist id="kolda-quartiers">
-                        {KOLDA_QUARTIERS.map((q) => (
+                        {KOLDA_QUARTIERS.filter((q) => q !== 'Autre quartier').map((q) => (
                           <option key={q} value={q} />
                         ))}
                       </datalist>
