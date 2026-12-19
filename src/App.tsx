@@ -901,8 +901,8 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F7F8F7] text-[#14171A]">
-      {/* Compact Sticky Header: subtle official logo watermark + crisp readability scrim */}
-      <header className="sticky top-0 z-40 overflow-hidden bg-[#F4EED6] border-b border-[#DCD4B5]">
+      {/* Compact Sticky Header: single seamless full-width blurred official logo background */}
+      <header className="sticky top-0 z-40 overflow-hidden bg-[#0B3A2C] border-b border-[#FDE68A]/25 shadow-sm">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 overflow-hidden"
@@ -910,19 +910,9 @@ export default function App() {
           <img
             src="/logo-labyrinthe-kolda.png"
             alt=""
-            className="absolute -left-6 top-1/2 -translate-y-1/2 w-28 h-28 object-cover rounded-full opacity-[0.16] select-none"
+            className="w-full h-full object-cover object-[50%_42%] scale-125 blur-[4px] brightness-95 saturate-125 select-none"
           />
-          <img
-            src="/logo-labyrinthe-kolda.png"
-            alt=""
-            className="hidden sm:block absolute left-1/2 -translate-x-1/2 top-1/2 -translate-y-1/2 w-36 h-36 object-cover rounded-full opacity-[0.14] select-none"
-          />
-          <img
-            src="/logo-labyrinthe-kolda.png"
-            alt=""
-            className="absolute -right-6 top-1/2 -translate-y-1/2 w-28 h-28 object-cover rounded-full opacity-[0.16] select-none"
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#F4EED6]/70 via-white/75 to-[#F4EED6]/70 backdrop-blur-[1px]" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#062118]/72 via-[#0F4C3A]/50 to-[#062118]/72" />
         </div>
 
         <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
@@ -932,7 +922,7 @@ export default function App() {
               type="button"
               onClick={() => openProfileTab('menu')}
               aria-label="Ouvrir mon profil"
-              className="relative w-10 h-10 rounded-full overflow-hidden border-2 border-white shadow-sm ring-1 ring-[#0F4C3A]/30 bg-[#0F4C3A] text-white flex items-center justify-center shrink-0 hover:ring-2 hover:ring-[#0F4C3A]/45 transition-all cursor-pointer"
+              className="relative w-10 h-10 rounded-full overflow-hidden border-2 border-[#FDE68A]/80 shadow-md bg-[#0F4C3A] text-white flex items-center justify-center shrink-0 hover:scale-105 transition-transform cursor-pointer"
             >
               {userProfile?.photoUrl ? (
                 <img
@@ -951,8 +941,8 @@ export default function App() {
               onClick={() => navigateToView('home')}
               className="text-left min-w-0 cursor-pointer"
             >
-              <span className="block font-display text-[1.08rem] sm:text-[1.28rem] font-bold tracking-[-0.025em] text-[#14171A] leading-tight whitespace-nowrap truncate">
-                <em className="italic font-semibold text-[#0F4C3A]">Le Labyrinthe</em>{' '}
+              <span className="block font-display text-[1.12rem] sm:text-[1.32rem] font-bold tracking-[-0.025em] text-white leading-tight whitespace-nowrap truncate drop-shadow-[0_1px_4px_rgba(0,0,0,0.55)]">
+                <em className="italic font-semibold text-[#FDE68A]">Le Labyrinthe</em>{' '}
                 <span>Kolda</span>
               </span>
             </button>
@@ -961,15 +951,15 @@ export default function App() {
           {/* Center Zone: Clean Desktop Navigation */}
           <nav
             aria-label="Navigation principale"
-            className="hidden md:flex items-center gap-1 p-1 bg-white/85 border border-[#E4E7E5]/90 shadow-xs rounded-xl"
+            className="hidden md:flex items-center gap-1 p-1 bg-black/28 backdrop-blur-sm border border-white/20 rounded-xl"
           >
             <button
               type="button"
               onClick={() => navigateToView('home')}
               className={`px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                 activeView === 'home'
-                  ? 'bg-white text-[#14171A] shadow-sm'
-                  : 'text-[#525C58] hover:text-[#14171A]'
+                  ? 'bg-white text-[#0F4C3A] shadow-sm'
+                  : 'text-white/90 hover:text-white hover:bg-white/10'
               }`}
             >
               Accueil
@@ -979,8 +969,8 @@ export default function App() {
               onClick={() => navigateToView('search')}
               className={`px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                 activeView === 'search'
-                  ? 'bg-white text-[#14171A] shadow-sm'
-                  : 'text-[#525C58] hover:text-[#14171A]'
+                  ? 'bg-white text-[#0F4C3A] shadow-sm'
+                  : 'text-white/90 hover:text-white hover:bg-white/10'
               }`}
             >
               Chercher
@@ -988,7 +978,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowAddRoomModal(true)}
-              className="inline-flex items-center gap-1 px-3.5 py-1.5 text-xs font-medium rounded-lg text-[#0F4C3A] hover:bg-white transition-colors whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1 px-3.5 py-1.5 text-xs font-medium rounded-lg text-[#FDE68A] hover:bg-white/12 transition-colors whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Publier</span>
@@ -998,8 +988,8 @@ export default function App() {
               onClick={() => navigateToView('share')}
               className={`px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                 activeView === 'share'
-                  ? 'bg-white text-[#14171A] shadow-sm'
-                  : 'text-[#525C58] hover:text-[#14171A]'
+                  ? 'bg-white text-[#0F4C3A] shadow-sm'
+                  : 'text-white/90 hover:text-white hover:bg-white/10'
               }`}
             >
               Partager
@@ -1012,7 +1002,7 @@ export default function App() {
               type="button"
               onClick={() => setShowNavDrawer(true)}
               aria-label="Ouvrir le menu"
-              className="inline-flex items-center gap-2 min-h-[42px] px-3 sm:px-3.5 py-2 bg-white/90 hover:bg-white border border-[#DCD4B5] text-[#14171A] text-xs font-semibold rounded-xl shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-2 min-h-[42px] px-3 sm:px-3.5 py-2 bg-white/92 hover:bg-white text-[#0F4C3A] text-xs font-semibold rounded-xl shadow-sm transition-colors cursor-pointer whitespace-nowrap"
             >
               <Menu className="w-4 h-4 text-[#0F4C3A]" aria-hidden="true" />
               <span className="hidden sm:inline">Menu</span>
@@ -1468,8 +1458,8 @@ export default function App() {
         )}
       </main>
 
-      {/* Quiet Compact Footer with subtle official logo watermark */}
-      <footer className="relative overflow-hidden border-t border-[#DCD4B5] bg-[#F4EED6] pt-7 pb-20 md:pb-7">
+      {/* Compact Footer: single seamless full-width blurred official logo background */}
+      <footer className="relative overflow-hidden border-t border-[#FDE68A]/25 bg-[#0B3A2C] pt-8 pb-24 md:pb-8">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 overflow-hidden"
@@ -1477,22 +1467,12 @@ export default function App() {
           <img
             src="/logo-labyrinthe-kolda.png"
             alt=""
-            className="absolute -left-8 top-1/2 -translate-y-1/2 w-32 h-32 object-cover rounded-full opacity-[0.14] select-none"
+            className="w-full h-full object-cover object-[50%_46%] scale-125 blur-[4px] brightness-95 saturate-125 select-none"
           />
-          <img
-            src="/logo-labyrinthe-kolda.png"
-            alt=""
-            className="absolute left-1/2 -translate-x-1/2 top-1/2 -translate-y-1/2 w-40 h-40 object-cover rounded-full opacity-[0.16] select-none"
-          />
-          <img
-            src="/logo-labyrinthe-kolda.png"
-            alt=""
-            className="absolute -right-8 top-1/2 -translate-y-1/2 w-32 h-32 object-cover rounded-full opacity-[0.14] select-none"
-          />
-          <div className="absolute inset-0 bg-gradient-to-b from-[#F4EED6]/75 via-white/75 to-[#F4EED6]/80 backdrop-blur-[1px]" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#062118]/76 via-[#0F4C3A]/56 to-[#062118]/76" />
         </div>
 
-        <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs font-medium text-[#14171A]">
+        <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs font-medium text-white/95 drop-shadow-[0_1px_3px_rgba(0,0,0,0.45)]">
           <div>
             Le Labyrinthe Kolda · Kolda, Sénégal
           </div>
@@ -1501,28 +1481,28 @@ export default function App() {
               href={buildCoordinatorContactUrl()}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-[#0F4C3A] hover:underline font-mono font-semibold tabular-nums"
+              className="text-[#FDE68A] hover:text-white hover:underline font-mono font-semibold tabular-nums"
             >
               WhatsApp {COORDINATOR_WHATSAPP_DISPLAY}
             </a>
             <a
               href={buildTelHref(COORDINATOR_WHATSAPP_LOCAL)}
-              className="text-[#0F4C3A] hover:underline font-mono font-semibold tabular-nums"
+              className="text-[#FDE68A] hover:text-white hover:underline font-mono font-semibold tabular-nums"
             >
               Tél {COORDINATOR_WHATSAPP_DISPLAY}
             </a>
             <button
               type="button"
               onClick={() => setShowPrivacyModal(true)}
-              className="inline-flex items-center gap-1 hover:text-[#0F4C3A] underline underline-offset-4 cursor-pointer"
+              className="inline-flex items-center gap-1 text-white hover:text-[#FDE68A] underline underline-offset-4 cursor-pointer"
             >
-              <ShieldCheck className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
+              <ShieldCheck className="w-3.5 h-3.5 text-[#A7F3D0]" aria-hidden="true" />
               <span>Confidentialité</span>
             </button>
             <button
               type="button"
               onClick={() => openProfileTab('menu')}
-              className="hover:text-[#0F4C3A] underline underline-offset-4 cursor-pointer"
+              className="text-white hover:text-[#FDE68A] underline underline-offset-4 cursor-pointer"
             >
               Mon Profil
             </button>

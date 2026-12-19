@@ -650,20 +650,32 @@ export function WelcomeGate({
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F7F8F7] text-[#14171A]">
-      {/* Top Bar matching main site brand */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-[#E4E7E5]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 sm:h-[72px] flex items-center justify-between gap-4 sm:gap-8">
-          <div className="inline-flex items-center gap-2.5 font-display text-[1.2rem] sm:text-[1.45rem] font-bold tracking-[-0.025em] text-[#14171A] whitespace-nowrap shrink-0 animate-brand-brief">
-            <em className="italic font-semibold bg-gradient-to-r from-[#0F4C3A] via-[#15803D] to-[#B45309] bg-clip-text text-transparent">
+      {/* Top Bar: single seamless full-width blurred official logo background */}
+      <header className="sticky top-0 z-30 overflow-hidden bg-[#0B3A2C] border-b border-[#FDE68A]/25 shadow-sm">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 overflow-hidden"
+        >
+          <img
+            src="/logo-labyrinthe-kolda.png"
+            alt=""
+            className="w-full h-full object-cover object-[50%_42%] scale-125 blur-[4px] brightness-95 saturate-125 select-none"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#062118]/72 via-[#0F4C3A]/50 to-[#062118]/72" />
+        </div>
+
+        <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 h-16 sm:h-[72px] flex items-center justify-between gap-4 sm:gap-8">
+          <div className="inline-flex items-center gap-2.5 font-display text-[1.18rem] sm:text-[1.42rem] font-bold tracking-[-0.025em] text-white whitespace-nowrap shrink-0 drop-shadow-[0_1px_4px_rgba(0,0,0,0.55)] animate-brand-brief">
+            <em className="italic font-semibold text-[#FDE68A]">
               Le Labyrinthe
             </em>{' '}
-            <span className="text-[#0F4C3A]">Kolda</span>
+            <span>Kolda</span>
           </div>
 
-          <div className="hidden sm:flex items-center gap-5 text-xs font-medium text-[#525C58]">
+          <div className="hidden sm:flex items-center gap-4 text-xs font-medium text-white/90 drop-shadow-[0_1px_3px_rgba(0,0,0,0.45)]">
             <span>Kolda · Sénégal</span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono tabular-nums">
+            <span className="font-mono tabular-nums text-[#FDE68A]">
               {availableCount} logements disponibles
             </span>
           </div>
@@ -672,7 +684,7 @@ export function WelcomeGate({
             href={buildCoordinatorContactUrl()}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 bg-[#0F4C3A] text-white text-[11px] sm:text-xs font-medium rounded-lg hover:bg-[#0B3A2C] transition-colors whitespace-nowrap shrink-0 tabular-nums"
+            className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 bg-white/92 hover:bg-white text-[#0F4C3A] text-[11px] sm:text-xs font-semibold rounded-xl shadow-sm transition-colors whitespace-nowrap shrink-0 tabular-nums"
           >
             <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Liaison {COORDINATOR_WHATSAPP_DISPLAY}</span>
@@ -1640,6 +1652,45 @@ export function WelcomeGate({
           </div>
         </div>
       </main>
+
+      {/* Footer: single seamless full-width blurred official logo background */}
+      <footer className="relative overflow-hidden border-t border-[#FDE68A]/25 bg-[#0B3A2C] py-7">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 overflow-hidden"
+        >
+          <img
+            src="/logo-labyrinthe-kolda.png"
+            alt=""
+            className="w-full h-full object-cover object-[50%_46%] scale-125 blur-[4px] brightness-95 saturate-125 select-none"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#062118]/76 via-[#0F4C3A]/56 to-[#062118]/76" />
+        </div>
+
+        <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs font-medium text-white/95 drop-shadow-[0_1px_3px_rgba(0,0,0,0.45)]">
+          <div>
+            Le Labyrinthe Kolda · Kolda, Sénégal
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-4">
+            <a
+              href={buildCoordinatorContactUrl()}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[#FDE68A] hover:text-white hover:underline font-mono font-semibold tabular-nums"
+            >
+              WhatsApp {COORDINATOR_WHATSAPP_DISPLAY}
+            </a>
+            <button
+              type="button"
+              onClick={onOpenPrivacy}
+              className="inline-flex items-center gap-1 text-white hover:text-[#FDE68A] underline underline-offset-4 cursor-pointer"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-[#A7F3D0]" aria-hidden="true" />
+              <span>Confidentialité</span>
+            </button>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }
