@@ -20,6 +20,7 @@ import {
   Building2,
   Check,
   Copy,
+  Download,
   MessageCircle,
   Plus,
   Search,
@@ -908,29 +909,14 @@ export default function App() {
 
             <div className="relative flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-center gap-4 sm:gap-5">
-                {/* Custom Animated Geometric Labyrinth Emblem */}
-                <div className="animate-emblem-float shrink-0 w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-white/10 border border-[#F6D365]/35 flex items-center justify-center shadow-[0_0_24px_rgba(246,211,101,0.2)]">
-                  <svg
-                    viewBox="0 0 40 40"
-                    fill="none"
-                    className="w-7 h-7 sm:w-8 sm:h-8"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="M6 10H34V30H14V16H26V24H20"
-                      stroke="#F6D365"
-                      strokeWidth="2.4"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                    <path
-                      d="M6 18V34H34"
-                      stroke="#A7F3D0"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
+                {/* Official Labyrinth House Emblem */}
+                <div className="animate-emblem-float shrink-0 w-14 h-14 sm:w-16 sm:h-16 rounded-full overflow-hidden border-2 border-[#F6D365]/60 bg-[#F4EED6] shadow-[0_0_24px_rgba(246,211,101,0.28)]">
+                  <img
+                    src="/logo-labyrinthe-kolda.png"
+                    alt="Logo Le Labyrinthe Kolda"
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
                 </div>
 
                 <div>
@@ -1335,6 +1321,14 @@ export default function App() {
                   </>
                 )}
               </button>
+              <a
+                href="/logo-labyrinthe-kolda.png"
+                download="logo-le-labyrinthe-kolda.png"
+                className="inline-flex items-center gap-2 px-4 py-3 bg-white border border-[#E4E7E5] text-[#14171A] text-sm font-medium rounded-lg hover:bg-[#F1F3F2] transition-colors whitespace-nowrap"
+              >
+                <Download className="w-4 h-4 text-[#0F4C3A]" aria-hidden="true" />
+                <span>Télécharger le logo</span>
+              </a>
             </div>
           </div>
         </section>
