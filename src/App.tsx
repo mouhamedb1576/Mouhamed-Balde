@@ -901,16 +901,38 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F7F8F7] text-[#14171A]">
-      {/* Compact Sticky Header: Profile photo top-left · Desktop views · Menu button */}
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#E4E7E5]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      {/* Compact Sticky Header: subtle official logo watermark + crisp readability scrim */}
+      <header className="sticky top-0 z-40 overflow-hidden bg-[#F4EED6] border-b border-[#DCD4B5]">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 overflow-hidden"
+        >
+          <img
+            src="/logo-labyrinthe-kolda.png"
+            alt=""
+            className="absolute -left-6 top-1/2 -translate-y-1/2 w-28 h-28 object-cover rounded-full opacity-[0.16] select-none"
+          />
+          <img
+            src="/logo-labyrinthe-kolda.png"
+            alt=""
+            className="hidden sm:block absolute left-1/2 -translate-x-1/2 top-1/2 -translate-y-1/2 w-36 h-36 object-cover rounded-full opacity-[0.14] select-none"
+          />
+          <img
+            src="/logo-labyrinthe-kolda.png"
+            alt=""
+            className="absolute -right-6 top-1/2 -translate-y-1/2 w-28 h-28 object-cover rounded-full opacity-[0.16] select-none"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#F4EED6]/70 via-white/75 to-[#F4EED6]/70 backdrop-blur-[1px]" />
+        </div>
+
+        <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           {/* Left Zone: Profile Avatar + Brand Name */}
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => openProfileTab('menu')}
               aria-label="Ouvrir mon profil"
-              className="relative w-10 h-10 rounded-full overflow-hidden border border-[#0F4C3A]/30 bg-[#0F4C3A] text-white flex items-center justify-center shrink-0 hover:ring-2 hover:ring-[#0F4C3A]/25 transition-all cursor-pointer"
+              className="relative w-10 h-10 rounded-full overflow-hidden border-2 border-white shadow-sm ring-1 ring-[#0F4C3A]/30 bg-[#0F4C3A] text-white flex items-center justify-center shrink-0 hover:ring-2 hover:ring-[#0F4C3A]/45 transition-all cursor-pointer"
             >
               {userProfile?.photoUrl ? (
                 <img
@@ -939,7 +961,7 @@ export default function App() {
           {/* Center Zone: Clean Desktop Navigation */}
           <nav
             aria-label="Navigation principale"
-            className="hidden md:flex items-center gap-1 p-1 bg-[#F1F3F2] rounded-xl"
+            className="hidden md:flex items-center gap-1 p-1 bg-white/85 border border-[#E4E7E5]/90 shadow-xs rounded-xl"
           >
             <button
               type="button"
@@ -990,7 +1012,7 @@ export default function App() {
               type="button"
               onClick={() => setShowNavDrawer(true)}
               aria-label="Ouvrir le menu"
-              className="inline-flex items-center gap-2 min-h-[42px] px-3 sm:px-3.5 py-2 bg-[#F1F3F2] hover:bg-[#E4E7E5] text-[#14171A] text-xs font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-2 min-h-[42px] px-3 sm:px-3.5 py-2 bg-white/90 hover:bg-white border border-[#DCD4B5] text-[#14171A] text-xs font-semibold rounded-xl shadow-xs transition-colors cursor-pointer whitespace-nowrap"
             >
               <Menu className="w-4 h-4 text-[#0F4C3A]" aria-hidden="true" />
               <span className="hidden sm:inline">Menu</span>
@@ -1446,9 +1468,31 @@ export default function App() {
         )}
       </main>
 
-      {/* Quiet Compact Footer */}
-      <footer className="border-t border-[#E4E7E5] bg-white pt-6 pb-20 md:pb-6">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#525C58]">
+      {/* Quiet Compact Footer with subtle official logo watermark */}
+      <footer className="relative overflow-hidden border-t border-[#DCD4B5] bg-[#F4EED6] pt-7 pb-20 md:pb-7">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 overflow-hidden"
+        >
+          <img
+            src="/logo-labyrinthe-kolda.png"
+            alt=""
+            className="absolute -left-8 top-1/2 -translate-y-1/2 w-32 h-32 object-cover rounded-full opacity-[0.14] select-none"
+          />
+          <img
+            src="/logo-labyrinthe-kolda.png"
+            alt=""
+            className="absolute left-1/2 -translate-x-1/2 top-1/2 -translate-y-1/2 w-40 h-40 object-cover rounded-full opacity-[0.16] select-none"
+          />
+          <img
+            src="/logo-labyrinthe-kolda.png"
+            alt=""
+            className="absolute -right-8 top-1/2 -translate-y-1/2 w-32 h-32 object-cover rounded-full opacity-[0.14] select-none"
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-[#F4EED6]/75 via-white/75 to-[#F4EED6]/80 backdrop-blur-[1px]" />
+        </div>
+
+        <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs font-medium text-[#14171A]">
           <div>
             Le Labyrinthe Kolda · Kolda, Sénégal
           </div>
@@ -1457,20 +1501,20 @@ export default function App() {
               href={buildCoordinatorContactUrl()}
               target="_blank"
               rel="noopener noreferrer"
-              className="hover:text-[#14171A] font-mono tabular-nums"
+              className="text-[#0F4C3A] hover:underline font-mono font-semibold tabular-nums"
             >
               WhatsApp {COORDINATOR_WHATSAPP_DISPLAY}
             </a>
             <a
               href={buildTelHref(COORDINATOR_WHATSAPP_LOCAL)}
-              className="hover:text-[#14171A] font-mono tabular-nums"
+              className="text-[#0F4C3A] hover:underline font-mono font-semibold tabular-nums"
             >
               Tél {COORDINATOR_WHATSAPP_DISPLAY}
             </a>
             <button
               type="button"
               onClick={() => setShowPrivacyModal(true)}
-              className="inline-flex items-center gap-1 hover:text-[#14171A] underline underline-offset-4 cursor-pointer"
+              className="inline-flex items-center gap-1 hover:text-[#0F4C3A] underline underline-offset-4 cursor-pointer"
             >
               <ShieldCheck className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
               <span>Confidentialité</span>
@@ -1478,7 +1522,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => openProfileTab('menu')}
-              className="hover:text-[#14171A] underline underline-offset-4 cursor-pointer"
+              className="hover:text-[#0F4C3A] underline underline-offset-4 cursor-pointer"
             >
               Mon Profil
             </button>

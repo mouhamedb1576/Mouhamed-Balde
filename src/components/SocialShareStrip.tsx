@@ -128,7 +128,7 @@ export function SocialShareStrip({
       </div>
 
       {/* Primary Download on Phone trigger */}
-      <div className="[&>button]:w-full">
+      <div className="[&>button]:w-full [&>a]:w-full">
         <PWAInstallButton
           variant={isDark ? 'secondary' : 'primary'}
           showFallbackTrigger

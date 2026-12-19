@@ -16,8 +16,12 @@ interface PWAInstallButtonProps {
   label?: string;
 }
 
+const DEFAULT_APK_DOWNLOAD_URL =
+  'https://drive.usercontent.google.com/download?id=1EBBTqSWl842PRn2ecz1kLvXttKldI7j8&export=download&confirm=t';
 const RAW_APK_URL = (import.meta.env.VITE_APK_DOWNLOAD_URL as string | undefined)?.trim() || '';
-const APK_DOWNLOAD_URL = /^https:\/\//i.test(RAW_APK_URL) ? RAW_APK_URL : '';
+const APK_DOWNLOAD_URL = /^https:\/\//i.test(RAW_APK_URL)
+  ? RAW_APK_URL
+  : DEFAULT_APK_DOWNLOAD_URL;
 
 function isSocialInAppBrowser(): boolean {
   if (typeof navigator === 'undefined') return false;
@@ -78,33 +82,47 @@ export function PWAInstallButton({
     setShowGuideModal(true);
   };
 
+  const showDirectApkPrimary = Boolean(APK_DOWNLOAD_URL) && !isIOS && !inAppBrowser;
+
   const resolvedLabel = isInstalled
     ? APK_DOWNLOAD_URL
       ? 'Télécharger l’APK Android'
       : 'Application installée · Guide'
     : label ||
-      (isInstallable
-        ? 'Télécharger sur votre téléphone'
-        : isIOS
+      (isIOS
         ? 'Installer sur iPhone'
+        : showDirectApkPrimary
+        ? 'Télécharger sur votre téléphone (APK)'
         : 'Télécharger sur votre téléphone');
 
   return (
     <>
-      <button type="button" onClick={handleClick} className={buttonClasses}>
-        {isInstalled ? (
-          APK_DOWNLOAD_URL ? (
+      {showDirectApkPrimary ? (
+        <a
+          href={APK_DOWNLOAD_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={buttonClasses}
+        >
+          <Download className="w-4 h-4 text-current" aria-hidden="true" />
+          <span>{label || 'Télécharger l’APK Android (4,8 Mo)'}</span>
+        </a>
+      ) : (
+        <button type="button" onClick={handleClick} className={buttonClasses}>
+          {isInstalled ? (
+            APK_DOWNLOAD_URL ? (
+              <Download className="w-4 h-4 text-current" aria-hidden="true" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 text-[#15803D]" aria-hidden="true" />
+            )
+          ) : isInstallable ? (
             <Download className="w-4 h-4 text-current" aria-hidden="true" />
           ) : (
-            <CheckCircle2 className="w-4 h-4 text-[#15803D]" aria-hidden="true" />
-          )
-        ) : isInstallable ? (
-          <Download className="w-4 h-4 text-current" aria-hidden="true" />
-        ) : (
-          <Smartphone className="w-4 h-4 text-current" aria-hidden="true" />
-        )}
-        <span>{resolvedLabel}</span>
-      </button>
+            <Smartphone className="w-4 h-4 text-current" aria-hidden="true" />
+          )}
+          <span>{resolvedLabel}</span>
+        </button>
+      )}
 
       {showGuideModal && (
         <div
