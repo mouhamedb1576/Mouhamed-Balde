@@ -230,12 +230,21 @@ export function buildReplyToRenterUrl(inquiry: RentalInquiry): string {
   return `https://wa.me/${targetIntl}?text=${encodeURIComponent(text)}`;
 }
 
-export function buildCatalogShareUrl(appUrl: string, availableRoomsCount: number): string {
-  const text = [
-    `*Le Labyrinthe Kolda — Chambres & Maisons à louer*`,
-    `${availableRoomsCount} logement${availableRoomsCount > 1 ? 's' : ''} disponible${availableRoomsCount > 1 ? 's' : ''} à Kolda (chambres, studios meublés et maisons).`,
-    `Contact WhatsApp direct : +221 ${COORDINATOR_WHATSAPP_DISPLAY}`,
-    `Voir les annonces : ${appUrl}`,
+export function buildAppPromoShareText(appUrl: string, availableRoomsCount: number): string {
+  return [
+    `Le Labyrinthe Kolda — Chambres & Maisons à louer`,
+    `${availableRoomsCount} logement${availableRoomsCount > 1 ? 's' : ''} disponible${availableRoomsCount > 1 ? 's' : ''} à Kolda (chambres, studios meublés et maisons vérifiées).`,
+    `Installer / ouvrir l'application : ${appUrl}`,
+    `Liaison & visites WhatsApp : +221 ${COORDINATOR_WHATSAPP_DISPLAY}`,
   ].join('\n');
+}
+
+export function buildCatalogShareUrl(appUrl: string, availableRoomsCount: number): string {
+  const text = buildAppPromoShareText(appUrl, availableRoomsCount);
   return `https://wa.me/?text=${encodeURIComponent(text)}`;
+}
+
+export function buildFacebookShareUrl(appUrl: string, availableRoomsCount: number): string {
+  const quote = buildAppPromoShareText(appUrl, availableRoomsCount);
+  return `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(appUrl)}&quote=${encodeURIComponent(quote)}`;
 }

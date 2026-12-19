@@ -18,13 +18,9 @@ import {
 } from 'firebase/firestore';
 import {
   Building2,
-  Check,
-  Copy,
-  Download,
   MessageCircle,
   Plus,
   Search,
-  Share2,
   ShieldCheck,
   User as UserIcon,
   WifiOff,
@@ -36,6 +32,7 @@ import { PWAInstallButton } from './components/PWAInstallButton';
 import { RentersDirectorySection } from './components/RentersDirectorySection';
 import { RoomCard } from './components/RoomCard';
 import { RoomDetailModal } from './components/RoomDetailModal';
+import { ShareAppSection } from './components/ShareAppSection';
 import { UserSpaceModal } from './components/UserSpaceModal';
 import {
   WelcomeGate,
@@ -74,7 +71,6 @@ import {
   type UserRole,
 } from './types';
 import {
-  buildCatalogShareUrl,
   buildCoordinatorContactUrl,
   buildTelHref,
   formatFcfa,
@@ -134,7 +130,6 @@ export default function App() {
     typeof window !== 'undefined' && window.location.hash === '#confidentialite'
   );
   const [heroImgFailed, setHeroImgFailed] = useState(false);
-  const [copiedLink, setCopiedLink] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
   const appUrl = useMemo(() => {
@@ -768,18 +763,6 @@ export default function App() {
     }
   };
 
-  const handleCopyAppLink = async () => {
-    try {
-      await navigator.clipboard.writeText(appUrl);
-      setCopiedLink(true);
-      setTimeout(() => setCopiedLink(false), 2000);
-    } catch {
-      setCopiedLink(false);
-    }
-  };
-
-  const catalogShareUrl = buildCatalogShareUrl(appUrl, availableCount);
-
   const needsProfileCompletion = Boolean(
     user && isUserVerified(user) && profileLoaded && !userProfile && !isAdmin
   );
@@ -1281,57 +1264,8 @@ export default function App() {
           onAddManualRenter={handleSubmitInquiry}
         />
 
-        {/* Global WhatsApp Share & Mobile App Install Banner */}
-        <section id="partager" className="py-14 border-t border-[#E4E7E5] bg-[#F7F8F7]">
-          <div className="max-w-6xl mx-auto px-6 flex flex-col md:flex-row md:items-center justify-between gap-6">
-            <div className="max-w-xl">
-              <h2 className="font-display text-2xl font-semibold text-[#14171A] tracking-[-0.02em]">
-                Emportez <em className="italic font-medium text-[#0F4C3A]">Le Labyrinthe Kolda</em> sur votre téléphone
-              </h2>
-              <p className="mt-2 text-sm text-[#525C58] leading-relaxed">
-                Installez l’application mobile sur Android ou iPhone et partagez les chambres disponibles avec vos proches sur WhatsApp en un clic.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3 shrink-0">
-              <PWAInstallButton variant="primary" showFallbackTrigger />
-              <a
-                href={catalogShareUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 px-5 py-3 bg-[#15803D] text-white text-sm font-medium rounded-lg hover:bg-[#116430] transition-colors whitespace-nowrap"
-              >
-                <Share2 className="w-4 h-4" aria-hidden="true" />
-                <span>Partager sur WhatsApp</span>
-              </a>
-              <button
-                type="button"
-                onClick={handleCopyAppLink}
-                className="inline-flex items-center gap-2 px-4 py-3 bg-white border border-[#E4E7E5] text-[#14171A] text-sm font-medium rounded-lg hover:bg-[#F1F3F2] transition-colors cursor-pointer whitespace-nowrap"
-              >
-                {copiedLink ? (
-                  <>
-                    <Check className="w-4 h-4 text-[#0F4C3A]" aria-hidden="true" />
-                    <span>Lien copié</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-4 h-4 text-[#525C58]" aria-hidden="true" />
-                    <span>Copier le lien</span>
-                  </>
-                )}
-              </button>
-              <a
-                href="/logo-labyrinthe-kolda.png"
-                download="logo-le-labyrinthe-kolda.png"
-                className="inline-flex items-center gap-2 px-4 py-3 bg-white border border-[#E4E7E5] text-[#14171A] text-sm font-medium rounded-lg hover:bg-[#F1F3F2] transition-colors whitespace-nowrap"
-              >
-                <Download className="w-4 h-4 text-[#0F4C3A]" aria-hidden="true" />
-                <span>Télécharger le logo</span>
-              </a>
-            </div>
-          </div>
-        </section>
+        {/* Global App Download & Social Share Section (WhatsApp, Facebook, TikTok, Instagram) */}
+        <ShareAppSection appUrl={appUrl} availableCount={availableCount} />
       </main>
 
       {/* Quiet Footer */}

@@ -5,11 +5,13 @@ import { usePWAInstall } from '../hooks/usePWAInstall';
 interface PWAInstallButtonProps {
   variant?: 'primary' | 'secondary';
   showFallbackTrigger?: boolean;
+  label?: string;
 }
 
 export function PWAInstallButton({
   variant = 'secondary',
   showFallbackTrigger = false,
+  label,
 }: PWAInstallButtonProps) {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showGuideModal, setShowGuideModal] = useState(false);
@@ -20,8 +22,8 @@ export function PWAInstallButton({
 
   const buttonClasses =
     variant === 'primary'
-      ? 'inline-flex items-center gap-2 px-5 py-3 bg-[#0F4C3A] text-white text-sm font-medium rounded-lg hover:bg-[#0B3A2C] transition-colors whitespace-nowrap shrink-0 cursor-pointer'
-      : 'inline-flex items-center gap-2 px-4 py-3 bg-white border border-[#E4E7E5] text-[#14171A] text-sm font-medium rounded-lg hover:bg-[#F1F3F2] transition-colors whitespace-nowrap shrink-0 cursor-pointer';
+      ? 'inline-flex items-center justify-center gap-2 px-5 py-3 bg-[#0F4C3A] text-white text-sm font-medium rounded-lg hover:bg-[#0B3A2C] transition-colors whitespace-nowrap shrink-0 cursor-pointer'
+      : 'inline-flex items-center justify-center gap-2 px-4 py-3 bg-white border border-[#E4E7E5] text-[#14171A] text-sm font-medium rounded-lg hover:bg-[#F1F3F2] transition-colors whitespace-nowrap shrink-0 cursor-pointer';
 
   const handleClick = async () => {
     if (isInstallable) {
@@ -35,21 +37,23 @@ export function PWAInstallButton({
     return null;
   }
 
+  const resolvedLabel =
+    label ||
+    (isInstallable
+      ? 'Télécharger sur votre téléphone'
+      : isIOS
+      ? 'Installer sur iPhone'
+      : 'Télécharger sur votre téléphone');
+
   return (
     <>
       <button type="button" onClick={handleClick} className={buttonClasses}>
         {isInstallable ? (
           <Download className="w-4 h-4 text-current" aria-hidden="true" />
         ) : (
-          <Smartphone className="w-4 h-4 text-[#0F4C3A]" aria-hidden="true" />
+          <Smartphone className="w-4 h-4 text-current" aria-hidden="true" />
         )}
-        <span>
-          {isInstallable
-            ? 'Installer l’application'
-            : isIOS
-            ? 'Installer sur iPhone'
-            : 'Installer sur téléphone'}
-        </span>
+        <span>{resolvedLabel}</span>
       </button>
 
       {showGuideModal && (
