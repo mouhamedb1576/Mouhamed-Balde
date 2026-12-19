@@ -3,15 +3,18 @@ import type { User } from 'firebase/auth';
 import {
   ArrowLeft,
   Bell,
+  BellRing,
   Building2,
   Camera,
   Check,
+  CheckCheck,
   CheckCircle2,
   ChevronRight,
   ExternalLink,
   ImagePlus,
   LogOut,
   MessageCircle,
+  MessageSquare,
   Plus,
   Share2,
   ShieldCheck,
@@ -65,12 +68,15 @@ interface UserSpaceModalProps {
     role: UserRole;
   }) => Promise<void>;
   onMarkNotificationRead: (notifId: string) => Promise<void>;
+  onMarkAllNotificationsRead?: () => Promise<void>;
   onDeleteNotification: (notifId: string) => Promise<void>;
   onToggleRoomAvailability: (room: Room) => Promise<void>;
   onDeleteRoom: (room: Room) => Promise<void>;
   onOpenPublishRoom: () => void;
   onOpenShare?: () => void;
   onOpenPrivacy?: () => void;
+  chatUnreadCount?: number;
+  onOpenChat?: () => void;
   onInspectRoom: (room: Room) => void;
   onSignOut: () => Promise<void>;
 }
@@ -86,12 +92,15 @@ export function UserSpaceModal({
   onClose,
   onUpdateProfile,
   onMarkNotificationRead,
+  onMarkAllNotificationsRead,
   onDeleteNotification,
   onToggleRoomAvailability,
   onDeleteRoom,
   onOpenPublishRoom,
   onOpenShare,
   onOpenPrivacy,
+  chatUnreadCount = 0,
+  onOpenChat,
   onInspectRoom,
   onSignOut,
 }: UserSpaceModalProps) {
@@ -117,6 +126,13 @@ export function UserSpaceModal({
   const [profileMsg, setProfileMsg] = useState<string | null>(null);
   const [profileErr, setProfileErr] = useState<string | null>(null);
 
+  const [notifPermission, setNotifPermission] = useState<NotificationPermission | 'unsupported'>(() =>
+    typeof window !== 'undefined' && typeof Notification !== 'undefined'
+      ? Notification.permission
+      : 'unsupported'
+  );
+  const [markingAllRead, setMarkingAllRead] = useState(false);
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -124,6 +140,9 @@ export function UserSpaceModal({
   useEffect(() => {
     if (open) {
       setActiveTab(initialTab);
+      if (typeof window !== 'undefined' && typeof Notification !== 'undefined') {
+        setNotifPermission(Notification.permission);
+      }
     }
   }, [open, initialTab]);
 
@@ -420,9 +439,9 @@ export function UserSpaceModal({
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  {unreadCount > 0 ? (
+                  {unreadCount + chatUnreadCount > 0 ? (
                     <span className="font-mono text-xs font-semibold text-[#0F4C3A] tabular-nums">
-                      {unreadCount} non lu{unreadCount > 1 ? 's' : ''}
+                      {unreadCount + chatUnreadCount} non lu{unreadCount + chatUnreadCount > 1 ? 's' : ''}
                     </span>
                   ) : (
                     <span className="font-mono text-xs text-[#525C58] tabular-nums">
@@ -852,6 +871,81 @@ export function UserSpaceModal({
             </form>
           ) : activeTab === 'messages' ? (
             <div className="space-y-4">
+              {chatUnreadCount > 0 && onOpenChat && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenChat();
+                  }}
+                  className="w-full p-3.5 bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white rounded-xl flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <MessageSquare className="w-4 h-4 text-[#FDE68A] shrink-0" aria-hidden="true" />
+                    <span className="text-xs font-semibold truncate">
+                      {chatUnreadCount} message{chatUnreadCount > 1 ? 's' : ''} non lu{chatUnreadCount > 1 ? 's' : ''} dans le Chat direct
+                    </span>
+                  </div>
+                  <span className="text-xs font-semibold text-[#FDE68A] shrink-0 whitespace-nowrap">
+                    Ouvrir le chat →
+                  </span>
+                </button>
+              )}
+
+              {(notifPermission !== 'unsupported' || (unreadCount > 1 && onMarkAllNotificationsRead)) && (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    {notifPermission === 'default' && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            const res = await Notification.requestPermission();
+                            setNotifPermission(res);
+                          } catch {
+                            setNotifPermission('denied');
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0F4C3A]/10 hover:bg-[#0F4C3A]/15 text-[#0F4C3A] text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                      >
+                        <BellRing className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Activer les alertes téléphone</span>
+                      </button>
+                    )}
+                    {notifPermission === 'granted' && (
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#15803D]">
+                        <BellRing className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Alertes téléphone activées</span>
+                      </span>
+                    )}
+                    {notifPermission === 'denied' && (
+                      <span className="text-[11px] text-[#525C58]">
+                        Alertes bloquées : autorisez-les dans les réglages du navigateur.
+                      </span>
+                    )}
+                  </div>
+
+                  {unreadCount > 1 && onMarkAllNotificationsRead && (
+                    <button
+                      type="button"
+                      disabled={markingAllRead}
+                      onClick={async () => {
+                        setMarkingAllRead(true);
+                        try {
+                          await onMarkAllNotificationsRead();
+                        } finally {
+                          setMarkingAllRead(false);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#F1F3F2] hover:bg-[#E4E7E5] text-[#14171A] text-xs font-medium rounded-lg transition-colors disabled:opacity-60 cursor-pointer"
+                    >
+                      <CheckCheck className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
+                      <span>{markingAllRead ? 'Mise à jour...' : 'Tout marquer comme lu'}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+
               <div className="p-3.5 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl text-xs text-[#525C58] leading-relaxed">
                 <strong className="text-[#14171A]">Mise en relation sécurisée :</strong> lorsqu’un locataire s’intéresse à l’une de vos chambres, vous recevez ici son prénom et son besoin sans divulgation de numéros personnels. Répondez uniquement via la liaison{' '}
                 <span className="font-mono font-semibold text-[#14171A]">{COORDINATOR_WHATSAPP_DISPLAY}</span>.

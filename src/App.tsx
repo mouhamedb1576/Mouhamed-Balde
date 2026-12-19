@@ -74,7 +74,6 @@ import { DEFAULT_ROOMS } from './data/defaultRooms';
 import {
   auth,
   db,
-  deleteRoomVideoFromStorage,
   formatFirebaseAuthError,
   getPublicDisplayEmail,
   handleFirestoreError,
@@ -138,6 +137,34 @@ function saveLocalInquiries(list: RentalInquiry[]): void {
   }
 }
 
+function sendDeviceNotification(title: string, body: string, tag: string): void {
+  if (typeof window === 'undefined' || typeof Notification === 'undefined') return;
+  if (Notification.permission !== 'granted') return;
+  const options: NotificationOptions = {
+    body,
+    icon: '/logo-labyrinthe-kolda.png',
+    badge: '/logo-labyrinthe-kolda.png',
+    tag,
+  };
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.ready
+      .then((reg) => reg.showNotification(title, options))
+      .catch(() => {
+        try {
+          new Notification(title, options);
+        } catch {
+          // Ignore browser restrictions
+        }
+      });
+    return;
+  }
+  try {
+    new Notification(title, options);
+  } catch {
+    // Ignore browser restrictions
+  }
+}
+
 export default function App() {
   const isOnline = useOnlineStatus();
   const [user, setUser] = useState<User | null>(null);
@@ -184,15 +211,53 @@ export default function App() {
     id: number;
     label: string;
   } | null>(null);
+  const [liveToast, setLiveToast] = useState<{
+    id: number;
+    title: string;
+    body: string;
+    target: 'notifications' | 'chat';
+  } | null>(null);
   const previewTimerRef = useRef<number | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const activeViewRef = useRef<AppView>(activeView);
+  const notifInitForUidRef = useRef<string | null>(null);
+  const seenNotifIdsRef = useRef<Set<string>>(new Set());
+  const chatInitForKeyRef = useRef<string | null>(null);
+  const prevChatMaxAtRef = useRef<number>(0);
+
+  useEffect(() => {
+    activeViewRef.current = activeView;
+  }, [activeView]);
 
   useEffect(() => {
     return () => {
       if (previewTimerRef.current !== null) {
         window.clearTimeout(previewTimerRef.current);
       }
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
     };
   }, []);
+
+  const showLiveAlert = (
+    title: string,
+    body: string,
+    target: 'notifications' | 'chat',
+    tag: string,
+    showInAppBanner = true
+  ) => {
+    sendDeviceNotification(title, body, tag);
+    if (!showInAppBanner || typeof window === 'undefined') return;
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setLiveToast({ id: Date.now(), title, body, target });
+    toastTimerRef.current = window.setTimeout(() => {
+      setLiveToast(null);
+      toastTimerRef.current = null;
+    }, 6500);
+  };
 
   const showActionPreview = (label: string) => {
     if (typeof window === 'undefined') return;
@@ -315,11 +380,14 @@ export default function App() {
   useEffect(() => {
     if (!authReady || !user) {
       setNotifications([]);
+      notifInitForUidRef.current = null;
+      seenNotifIdsRef.current = new Set();
       return;
     }
+    const uid = user.uid;
     const q = query(
       collection(db, 'userNotifications'),
-      where('targetUid', '==', user.uid),
+      where('targetUid', '==', uid),
       limit(50)
     );
     const unsubscribe = onSnapshot(
@@ -344,6 +412,24 @@ export default function App() {
             };
           })
           .sort((a, b) => b.createdAtMs - a.createdAtMs);
+
+        if (notifInitForUidRef.current !== uid) {
+          seenNotifIdsRef.current = new Set(list.map((n) => n.id));
+          notifInitForUidRef.current = uid;
+        } else {
+          const newestUnread = list.find(
+            (n) => !n.read && !seenNotifIdsRef.current.has(n.id)
+          );
+          list.forEach((n) => seenNotifIdsRef.current.add(n.id));
+          if (newestUnread) {
+            showLiveAlert(
+              newestUnread.roomTitle || 'Nouvelle notification',
+              newestUnread.message,
+              'notifications',
+              `notif-${newestUnread.id}`
+            );
+          }
+        }
         setNotifications(list);
       },
       (error) => {
@@ -358,8 +444,12 @@ export default function App() {
     if (!authReady || !user) {
       setConversations([]);
       setUserConversation(null);
+      chatInitForKeyRef.current = null;
+      prevChatMaxAtRef.current = 0;
       return;
     }
+
+    const listenerKey = `${user.uid}:${isAdmin ? 'admin' : 'user'}`;
 
     const toConversation = (id: string, data: Record<string, unknown>): ChatConversation => {
       const createdTs = data.createdAt as Timestamp | undefined;
@@ -391,7 +481,34 @@ export default function App() {
       const unsubscribe = onSnapshot(
         q,
         (snap) => {
-          setConversations(snap.docs.map((d) => toConversation(d.id, d.data())));
+          const list = snap.docs.map((d) => toConversation(d.id, d.data()));
+          const maxAt = list.reduce((m, c) => Math.max(m, c.lastMessageAtMs), 0);
+          if (chatInitForKeyRef.current !== listenerKey) {
+            chatInitForKeyRef.current = listenerKey;
+            prevChatMaxAtRef.current = maxAt;
+          } else if (maxAt > prevChatMaxAtRef.current) {
+            const incoming = list.find(
+              (c) =>
+                c.lastMessageAtMs > prevChatMaxAtRef.current &&
+                c.lastSenderRole === 'user' &&
+                c.unreadForAdmin > 0
+            );
+            prevChatMaxAtRef.current = maxAt;
+            if (incoming) {
+              const notOnChat = activeViewRef.current !== 'chat';
+              const isHidden = typeof document !== 'undefined' && document.hidden;
+              if (notOnChat || isHidden) {
+                showLiveAlert(
+                  `Chat — ${incoming.userName}`,
+                  incoming.lastMessageText || 'Nouveau message reçu.',
+                  'chat',
+                  `chat-${incoming.id}-${incoming.lastMessageAtMs}`,
+                  notOnChat
+                );
+              }
+            }
+          }
+          setConversations(list);
         },
         (error) => {
           console.error('Erreur chargement discussions chat:', error);
@@ -404,9 +521,34 @@ export default function App() {
       doc(db, 'conversations', user.uid),
       (snap) => {
         if (!snap.exists()) {
+          if (chatInitForKeyRef.current !== listenerKey) {
+            chatInitForKeyRef.current = listenerKey;
+            prevChatMaxAtRef.current = 0;
+          }
           setUserConversation(null);
         } else {
-          setUserConversation(toConversation(snap.id, snap.data()));
+          const conv = toConversation(snap.id, snap.data());
+          if (chatInitForKeyRef.current !== listenerKey) {
+            chatInitForKeyRef.current = listenerKey;
+            prevChatMaxAtRef.current = conv.lastMessageAtMs;
+          } else if (conv.lastMessageAtMs > prevChatMaxAtRef.current) {
+            const isIncoming = conv.lastSenderRole === 'admin' && conv.unreadForUser > 0;
+            prevChatMaxAtRef.current = conv.lastMessageAtMs;
+            if (isIncoming) {
+              const notOnChat = activeViewRef.current !== 'chat';
+              const isHidden = typeof document !== 'undefined' && document.hidden;
+              if (notOnChat || isHidden) {
+                showLiveAlert(
+                  'Réponse du gestionnaire',
+                  conv.lastMessageText || 'Nouveau message dans le Chat direct.',
+                  'chat',
+                  `chat-admin-${conv.lastMessageAtMs}`,
+                  notOnChat
+                );
+              }
+            }
+          }
+          setUserConversation(conv);
         }
       },
       (error) => {
@@ -456,11 +598,6 @@ export default function App() {
             amenities: Array.isArray(data.amenities) ? data.amenities.map(String) : [],
             imageUrl: String(data.imageUrl ?? ''),
             galleryUrls: Array.isArray(data.galleryUrls) ? data.galleryUrls.map(String) : [],
-            videoUrl: typeof data.videoUrl === 'string' ? data.videoUrl : '',
-            videoDurationSec:
-              typeof data.videoDurationSec === 'number' && Number.isFinite(data.videoDurationSec)
-                ? Math.max(0, Math.min(300, Math.round(data.videoDurationSec)))
-                : 0,
             available: Boolean(data.available),
             verifiedOnSite: Boolean(data.verifiedOnSite),
             contactName: String(data.contactName ?? ''),
@@ -868,6 +1005,24 @@ export default function App() {
     }
   };
 
+  const handleMarkAllNotificationsRead = async () => {
+    if (!user) return;
+    const unread = notifications.filter((n) => !n.read);
+    if (unread.length === 0) return;
+    try {
+      const batch = writeBatch(db);
+      unread.forEach((n) => {
+        batch.update(doc(db, 'userNotifications', n.id), {
+          read: true,
+          updatedAt: serverTimestamp(),
+        });
+      });
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, 'userNotifications');
+    }
+  };
+
   const handleDeleteNotification = async (notifId: string) => {
     if (!user) return;
     try {
@@ -915,9 +1070,7 @@ export default function App() {
         description: roomInput.description,
         amenities: roomInput.amenities,
         imageUrl: roomInput.imageUrl,
-        galleryUrls: roomInput.galleryUrls.slice(0, 4),
-        videoUrl: (roomInput.videoUrl ?? '').trim().slice(0, 500),
-        videoDurationSec: Math.max(0, Math.min(300, Math.round(roomInput.videoDurationSec ?? 0))),
+        galleryUrls: roomInput.galleryUrls.slice(0, 9),
         available: roomInput.available,
         verifiedOnSite: isAdmin ? Boolean(roomInput.verifiedOnSite) : false,
         ownerUid: user.uid,
@@ -993,9 +1146,6 @@ export default function App() {
       if (privateContacts[room.id]) {
         await deleteDoc(doc(db, 'roomPrivateContacts', room.id));
       }
-      if (room.videoUrl) {
-        void deleteRoomVideoFromStorage(room.videoUrl);
-      }
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, path);
     }
@@ -1045,20 +1195,44 @@ export default function App() {
       setLocalInquiries(nextLocal);
       saveLocalInquiries(nextLocal);
 
+      const renterFirstName = (
+        payload.renterName.trim().split(/\s+/)[0] || 'Client'
+      ).slice(0, 60);
+      const safeRoomId = /^[a-zA-Z0-9_-]{1,128}$/.test(payload.roomId)
+        ? payload.roomId
+        : 'general';
+      const safeRoomTitle = (payload.roomTitle || 'Demande de visite').trim().slice(0, 120);
+
+      // Confirm request inside the renter's own notification bell
+      try {
+        await addDoc(collection(db, 'userNotifications'), {
+          targetUid: authorUid,
+          roomId: safeRoomId,
+          roomTitle: safeRoomTitle,
+          renterFirstName,
+          rentalDuration: payload.rentalDuration,
+          message: `Votre demande pour « ${safeRoomTitle} » est bien enregistrée. Le responsable (${COORDINATOR_WHATSAPP_DISPLAY}) vous contactera rapidement pour organiser la visite.`.slice(0, 400),
+          type: 'account_notice',
+          read: false,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } catch {
+        // Do not block inquiry confirmation if notification fails
+      }
+
       // Notify the room provider inside their Personal Space WITHOUT exposing renter phone PII
       if (user && payload.roomId !== 'general') {
         const matchedRoom = rooms.find((r) => r.id === payload.roomId);
-        if (matchedRoom?.inFirestore && matchedRoom.ownerUid) {
-          const renterFirstName =
-            payload.renterName.trim().split(/\s+/)[0] || 'Client';
+        if (matchedRoom?.inFirestore && matchedRoom.ownerUid && matchedRoom.ownerUid !== authorUid) {
           try {
             await addDoc(collection(db, 'userNotifications'), {
               targetUid: matchedRoom.ownerUid,
               roomId: matchedRoom.id,
               roomTitle: matchedRoom.title.slice(0, 120),
-              renterFirstName: renterFirstName.slice(0, 60),
+              renterFirstName,
               rentalDuration: payload.rentalDuration,
-              message: `${renterFirstName} est intéressé(e) par « ${matchedRoom.title} ». Répondez via la liaison Le Labyrinthe Kolda (${COORDINATOR_WHATSAPP_DISPLAY}) — aucun contact direct n’est partagé.`,
+              message: `${renterFirstName} est intéressé(e) par « ${matchedRoom.title} ». Répondez via la liaison Le Labyrinthe Kolda (${COORDINATOR_WHATSAPP_DISPLAY}) — aucun contact direct n’est partagé.`.slice(0, 400),
               type: 'inquiry_interest',
               read: false,
               createdAt: serverTimestamp(),
@@ -1087,6 +1261,38 @@ export default function App() {
         status,
         updatedAt: serverTimestamp(),
       });
+
+      const targetInquiry = inquiries.find((inq) => inq.id === inquiryId);
+      const statusMessages: Partial<Record<InquiryStatus, string>> = {
+        contacte: `Votre demande pour « ${targetInquiry?.roomTitle || 'le logement'} » a été prise en charge. Notre équipe (${COORDINATOR_WHATSAPP_DISPLAY}) vous accompagne.`,
+        visite_prevue: `Bonne nouvelle ! Une visite est en cours de planification pour « ${targetInquiry?.roomTitle || 'le logement'} ». Restez joignable au ${COORDINATOR_WHATSAPP_DISPLAY}.`,
+        loue: `Mise à jour : la demande pour « ${targetInquiry?.roomTitle || 'le logement'} » est marquée comme louée. Merci d’avoir utilisé Le Labyrinthe Kolda !`,
+      };
+      const noticeBody = statusMessages[status];
+      if (targetInquiry?.authorUid && noticeBody) {
+        const safeRoomId = /^[a-zA-Z0-9_-]{1,128}$/.test(targetInquiry.roomId)
+          ? targetInquiry.roomId
+          : 'general';
+        const renterFirstName = (
+          targetInquiry.renterName.trim().split(/\s+/)[0] || 'Membre'
+        ).slice(0, 60);
+        try {
+          await addDoc(collection(db, 'userNotifications'), {
+            targetUid: targetInquiry.authorUid,
+            roomId: safeRoomId,
+            roomTitle: (targetInquiry.roomTitle || 'Suivi de demande').slice(0, 120),
+            renterFirstName,
+            rentalDuration: targetInquiry.rentalDuration || 'info',
+            message: noticeBody.slice(0, 400),
+            type: 'account_notice',
+            read: false,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } catch {
+          // Do not block status update if renter notification fails
+        }
+      }
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, path);
     }
@@ -1277,17 +1483,17 @@ export default function App() {
               type="button"
               onClick={() => openProfileTab('messages')}
               aria-label={
-                unreadNotificationsCount > 0
-                  ? `Notifications (${unreadNotificationsCount} non lues)`
+                totalUnreadBadge > 0
+                  ? `Notifications (${totalUnreadBadge} non lues)`
                   : 'Notifications'
               }
               title="Notifications"
               className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer"
             >
               <Bell className="w-4 h-4 text-[#FDE68A]" aria-hidden="true" />
-              {unreadNotificationsCount > 0 && (
+              {totalUnreadBadge > 0 && (
                 <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#B91C1C] text-white text-[10px] font-mono font-bold flex items-center justify-center tabular-nums shadow-sm">
-                  {unreadNotificationsCount > 9 ? '9+' : unreadNotificationsCount}
+                  {totalUnreadBadge > 9 ? '9+' : totalUnreadBadge}
                 </span>
               )}
             </button>
@@ -2190,6 +2396,54 @@ export default function App() {
         </div>
       )}
 
+      {/* Real-time clickable notification toast */}
+      {liveToast && (
+        <div
+          key={liveToast.id}
+          role="alert"
+          aria-live="polite"
+          className="fixed top-20 right-4 z-50 max-w-sm w-[calc(100vw-2rem)] bg-[#082B20] text-white border border-[#FDE68A]/40 rounded-2xl shadow-2xl p-3.5 flex items-start gap-3"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              const target = liveToast.target;
+              setLiveToast(null);
+              if (target === 'chat') {
+                openDirectChat();
+              } else {
+                openProfileTab('messages');
+              }
+            }}
+            className="flex-1 flex items-start gap-2.5 text-left min-w-0 cursor-pointer"
+          >
+            <div className="w-8 h-8 rounded-xl bg-[#FDE68A]/15 text-[#FDE68A] flex items-center justify-center shrink-0 mt-0.5">
+              {liveToast.target === 'chat' ? (
+                <MessageSquare className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <Bell className="w-4 h-4" aria-hidden="true" />
+              )}
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-[#FDE68A] truncate">
+                {liveToast.title}
+              </div>
+              <p className="text-xs text-white/90 line-clamp-2 mt-0.5 leading-snug">
+                {liveToast.body}
+              </p>
+            </div>
+          </button>
+          <button
+            type="button"
+            onClick={() => setLiveToast(null)}
+            aria-label="Fermer la notification"
+            className="p-1 text-white/65 hover:text-white rounded-lg shrink-0 cursor-pointer"
+          >
+            <X className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
       {/* Non-disruptive App Update Banner */}
       {swUpdateBanner}
 
@@ -2235,6 +2489,7 @@ export default function App() {
             onClose={() => setShowUserSpace(false)}
             onUpdateProfile={handleUpdateProfile}
             onMarkNotificationRead={handleMarkNotificationRead}
+            onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
             onDeleteNotification={handleDeleteNotification}
             onToggleRoomAvailability={handleToggleRoomAvailability}
             onDeleteRoom={handleDeleteRoom}
@@ -2244,6 +2499,8 @@ export default function App() {
               showActionPreview('Confidentialité');
               setShowPrivacyModal(true);
             }}
+            chatUnreadCount={chatUnreadCount}
+            onOpenChat={() => openDirectChat()}
             onInspectRoom={setInspectedRoom}
             onSignOut={handleSignOut}
           />

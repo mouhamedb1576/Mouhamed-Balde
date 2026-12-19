@@ -154,7 +154,7 @@ service cloud.firestore {
       isValidImageUri(data.imageUrl, 230000) &&
       (!('galleryUrls' in data) || (
         data.galleryUrls is list &&
-        data.galleryUrls.size() <= 4 &&
+        data.galleryUrls.size() <= 9 &&
         (data.galleryUrls.size() == 0 || isValidImageUri(data.galleryUrls[0], 200000)) &&
         (data.galleryUrls.size() < 2 || isValidImageUri(data.galleryUrls[data.galleryUrls.size() - 1], 200000))
       )) &&

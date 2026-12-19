@@ -251,7 +251,7 @@
         },
         "galleryUrls": {
           "type": "array",
-          "description": "Photos supplémentaires HD compressées (max 4 en plus de la photo principale, soit 5 photos au total)"
+          "description": "Photos supplémentaires HD compressées (max 9 en plus de la photo principale, soit 10 photos au total)"
         },
         "videoUrl": {
           "type": "string",

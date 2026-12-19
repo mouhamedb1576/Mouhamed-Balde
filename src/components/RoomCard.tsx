@@ -10,7 +10,6 @@ import {
   Share2,
   ShieldCheck,
   Trash2,
-  Video,
 } from 'lucide-react';
 import {
   COORDINATOR_WHATSAPP_DISPLAY,
@@ -18,7 +17,6 @@ import {
   ROOM_CATEGORY_LABELS,
   type Room,
 } from '../types';
-import { formatVideoDuration } from '../utils/media';
 import {
   buildAdminToLandlordWhatsappUrl,
   buildCoordinatorContactUrl,
@@ -67,7 +65,6 @@ export function RoomCard({
   const mapsUrl = buildMapsUrl(room);
   const hasLandlordPhone = Boolean(room.contactPhone && room.contactPhone.trim().length >= 8);
   const totalPhotos = 1 + (room.galleryUrls ? room.galleryUrls.length : 0);
-  const hasVideo = Boolean(room.videoUrl && room.videoUrl.trim().startsWith('https://'));
 
   const handleCopyShareText = async () => {
     try {
@@ -98,24 +95,10 @@ export function RoomCard({
               onError={() => setImgFailed(true)}
               className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
             />
-            {(totalPhotos > 1 || hasVideo) && (
-              <div className="absolute bottom-2.5 right-2.5 flex items-center gap-1.5">
-                {hasVideo && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#0F4C3A]/90 text-white text-[11px] font-mono tabular-nums">
-                    <Video className="w-3 h-3" aria-hidden="true" />
-                    <span>
-                      {room.videoDurationSec && room.videoDurationSec > 0
-                        ? formatVideoDuration(room.videoDurationSec)
-                        : 'Vidéo'}
-                    </span>
-                  </span>
-                )}
-                {totalPhotos > 1 && (
-                  <span className="px-2 py-0.5 rounded bg-black/70 text-white text-[11px] font-mono tabular-nums">
-                    {totalPhotos} photos
-                  </span>
-                )}
-              </div>
+            {totalPhotos > 1 && (
+              <span className="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded bg-black/70 text-white text-[11px] font-mono tabular-nums">
+                {totalPhotos} photos
+              </span>
             )}
           </>
         ) : (
