@@ -45,6 +45,7 @@ import {
   formatPhoneDisplay,
   isValidPhone,
 } from '../utils/whatsapp';
+import { SocialShareStrip } from './SocialShareStrip';
 
 export interface ProfileRegistrationPayload {
   uid: string;
@@ -67,6 +68,7 @@ interface WelcomeGateProps {
   needsProfileCompletion: boolean;
   availableCount: number;
   minPriceFcfa: number;
+  appUrl?: string;
   authError: string | null;
   onSignInGoogle: (intent?: UserRole) => Promise<void>;
   onCompleteRegistration: (
@@ -97,6 +99,7 @@ export function WelcomeGate({
   needsProfileCompletion,
   availableCount,
   minPriceFcfa,
+  appUrl,
   authError,
   onSignInGoogle,
   onCompleteRegistration,
@@ -104,6 +107,11 @@ export function WelcomeGate({
   onSignOut,
   onOpenPrivacy,
 }: WelcomeGateProps) {
+  const resolvedAppUrl =
+    appUrl ||
+    (typeof window !== 'undefined'
+      ? window.location.origin
+      : 'https://le-labyrinthe-kolda.vercel.app');
   const [mode, setMode] = useState<'login' | 'signup' | 'forgot'>('login');
   const [method, setMethod] = useState<'whatsapp' | 'email'>('whatsapp');
   const [recoveryMethod, setRecoveryMethod] = useState<'email' | 'whatsapp'>('email');
@@ -782,10 +790,13 @@ export function WelcomeGate({
                   )}
                 </div>
 
-                <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-white/80">
-                  <span>Vérification sur votre WhatsApp ou Gmail</span>
-                  <span aria-hidden="true">·</span>
-                  <span>Liaison {COORDINATOR_WHATSAPP_DISPLAY}</span>
+                <div className="hidden lg:block mt-5 pt-5 border-t border-white/15">
+                  <SocialShareStrip
+                    appUrl={resolvedAppUrl}
+                    availableCount={availableCount}
+                    variant="dark"
+                    showLogoDownload
+                  />
                 </div>
               </div>
             </section>
@@ -1614,6 +1625,16 @@ export function WelcomeGate({
                     <span>Télécharger le logo</span>
                   </a>
                 </div>
+              </div>
+
+              {/* Mobile download & social share strip below login/signup form */}
+              <div className="lg:hidden mt-4 bg-white border border-[#E4E7E5] rounded-2xl p-5 shadow-[0_6px_20px_rgba(20,23,26,0.04)]">
+                <SocialShareStrip
+                  appUrl={resolvedAppUrl}
+                  availableCount={availableCount}
+                  variant="card"
+                  showLogoDownload
+                />
               </div>
             </section>
           </div>

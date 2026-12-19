@@ -11,17 +11,19 @@ export default defineConfig(() => {
       react(),
       tailwindcss(),
       VitePWA({
-        registerType: 'autoUpdate',
+        registerType: 'prompt',
         includeAssets: ['favicon.ico', 'logo-labyrinthe-kolda.png', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
           name: 'Le Labyrinthe Kolda',
-          short_name: 'KoldaImmo',
+          short_name: 'Labyrinthe',
           description:
             'Chambres et maisons à louer à Kolda avec photos, localisation, prix et partage WhatsApp direct.',
           theme_color: '#0F4C3A',
-          background_color: '#ffffff',
+          background_color: '#F4EED6',
           display: 'standalone',
+          orientation: 'portrait',
+          categories: ['lifestyle', 'business'],
           start_url: '/',
           scope: '/',
           lang: 'fr',
@@ -47,11 +49,9 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          skipWaiting: true,
-          clientsClaim: true,
           cleanupOutdatedCaches: true,
-          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-          navigateFallbackDenylist: [/^\/\.well-known\//],
+          maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
+          navigateFallbackDenylist: [/^\/\.well-known\//, /^\/og-image\.jpg$/],
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           runtimeCaching: [
             {

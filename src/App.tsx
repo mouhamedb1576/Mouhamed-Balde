@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   addDoc,
@@ -17,27 +17,50 @@ import {
   type Timestamp,
 } from 'firebase/firestore';
 import {
+  ArrowRight,
   Building2,
+  Home,
+  Menu,
   MessageCircle,
   Plus,
+  RefreshCw,
   Search,
+  Share2,
   ShieldCheck,
-  User as UserIcon,
   WifiOff,
+  X,
 } from 'lucide-react';
-import { AdminRoomModal } from './components/AdminRoomModal';
-import { InquiryFormSection } from './components/InquiryFormSection';
-import { PrivacyPolicyModal } from './components/PrivacyPolicyModal';
-import { PWAInstallButton } from './components/PWAInstallButton';
-import { RentersDirectorySection } from './components/RentersDirectorySection';
+import { NavigationDrawer, type AppView } from './components/NavigationDrawer';
 import { RoomCard } from './components/RoomCard';
-import { RoomDetailModal } from './components/RoomDetailModal';
-import { ShareAppSection } from './components/ShareAppSection';
-import { UserSpaceModal } from './components/UserSpaceModal';
+import type { UserSpaceTab } from './components/UserSpaceModal';
 import {
   WelcomeGate,
   type ProfileRegistrationPayload,
 } from './components/WelcomeGate';
+
+const AdminRoomModal = lazy(() =>
+  import('./components/AdminRoomModal').then((m) => ({ default: m.AdminRoomModal }))
+);
+const InquiryFormSection = lazy(() =>
+  import('./components/InquiryFormSection').then((m) => ({ default: m.InquiryFormSection }))
+);
+const PrivacyPolicyModal = lazy(() =>
+  import('./components/PrivacyPolicyModal').then((m) => ({ default: m.PrivacyPolicyModal }))
+);
+const RentersDirectorySection = lazy(() =>
+  import('./components/RentersDirectorySection').then((m) => ({
+    default: m.RentersDirectorySection,
+  }))
+);
+const RoomDetailModal = lazy(() =>
+  import('./components/RoomDetailModal').then((m) => ({ default: m.RoomDetailModal }))
+);
+const ShareAppSection = lazy(() =>
+  import('./components/ShareAppSection').then((m) => ({ default: m.ShareAppSection }))
+);
+const UserSpaceModal = lazy(() =>
+  import('./components/UserSpaceModal').then((m) => ({ default: m.UserSpaceModal }))
+);
 import { DEFAULT_ROOMS } from './data/defaultRooms';
 import {
   auth,
@@ -115,13 +138,14 @@ export default function App() {
   const [priceSort, setPriceSort] = useState<'recent' | 'price_asc' | 'price_desc'>('recent');
   const [onlyAvailable, setOnlyAvailable] = useState(false);
 
+  const [activeView, setActiveView] = useState<AppView>('home');
+  const [showNavDrawer, setShowNavDrawer] = useState(false);
+
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [notifications, setNotifications] = useState<UserNotification[]>([]);
   const [showUserSpace, setShowUserSpace] = useState(false);
-  const [userSpaceTab, setUserSpaceTab] = useState<'profile' | 'messages' | 'listings'>(
-    'profile'
-  );
+  const [userSpaceTab, setUserSpaceTab] = useState<UserSpaceTab>('menu');
 
   const [inspectedRoom, setInspectedRoom] = useState<Room | null>(null);
   const [selectedRoomForForm, setSelectedRoomForForm] = useState<Room | null>(null);
@@ -131,6 +155,18 @@ export default function App() {
   );
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [pendingSwUpdate, setPendingSwUpdate] = useState<(() => void) | null>(null);
+
+  useEffect(() => {
+    const onSwUpdate = (event: Event) => {
+      const detail = (event as CustomEvent<{ applyUpdate?: () => void }>).detail;
+      if (detail && typeof detail.applyUpdate === 'function') {
+        setPendingSwUpdate(() => detail.applyUpdate!);
+      }
+    };
+    window.addEventListener('sw-update-available', onSwUpdate);
+    return () => window.removeEventListener('sw-update-available', onSwUpdate);
+  }, []);
 
   const appUrl = useMemo(() => {
     if (typeof window !== 'undefined') {
@@ -443,9 +479,26 @@ export default function App() {
     [notifications]
   );
 
+  const featuredRooms = useMemo(() => {
+    const avail = rooms.filter((r) => r.available);
+    return (avail.length > 0 ? avail : rooms).slice(0, 3);
+  }, [rooms]);
+
+  const navigateToView = (view: AppView) => {
+    setActiveView(view);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
   const handleOpenEntryPage = () => {
+    setUserSpaceTab('menu');
     setShowUserSpace(true);
-    setUserSpaceTab('profile');
+  };
+
+  const openProfileTab = (tab: UserSpaceTab = 'menu') => {
+    setUserSpaceTab(tab);
+    setShowUserSpace(true);
   };
 
   const handleSignIn = async (intent?: UserRole) => {
@@ -757,10 +810,17 @@ export default function App() {
 
   const scrollToInquiryForm = (room: Room) => {
     setSelectedRoomForForm(room);
-    const el = document.getElementById('louer');
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth' });
-    }
+    setActiveView('demandes');
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        const el = document.getElementById('louer');
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth' });
+        } else if (typeof window !== 'undefined') {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      }, 60);
+    });
   };
 
   const needsProfileCompletion = Boolean(
@@ -791,6 +851,7 @@ export default function App() {
           needsProfileCompletion={needsProfileCompletion}
           availableCount={availableCount}
           minPriceFcfa={minPriceFcfa}
+          appUrl={appUrl}
           authError={authError}
           onSignInGoogle={handleSignIn}
           onCompleteRegistration={handleCompleteRegistration}
@@ -798,425 +859,321 @@ export default function App() {
           onSignOut={handleSignOut}
           onOpenPrivacy={() => setShowPrivacyModal(true)}
         />
-        <PrivacyPolicyModal
-          open={showPrivacyModal}
-          onClose={() => {
-            setShowPrivacyModal(false);
-            if (typeof window !== 'undefined' && window.location.hash === '#confidentialite') {
-              window.history.replaceState(null, '', window.location.pathname + window.location.search);
-            }
-          }}
-        />
+        <Suspense fallback={null}>
+          {showPrivacyModal && (
+            <PrivacyPolicyModal
+              open={showPrivacyModal}
+              onClose={() => {
+                setShowPrivacyModal(false);
+                if (
+                  typeof window !== 'undefined' &&
+                  window.location.hash === '#confidentialite'
+                ) {
+                  window.history.replaceState(
+                    null,
+                    '',
+                    window.location.pathname + window.location.search
+                  );
+                }
+              }}
+            />
+          )}
+        </Suspense>
       </>
     );
   }
 
-  return (
-    <div className="min-h-screen flex flex-col bg-white text-[#14171A]">
-      {/* Top Bar Contract: 3 zones separated by gap-8 */}
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-sm border-b border-[#E4E7E5]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 sm:h-[72px] flex items-center justify-between gap-3 sm:gap-8">
-          <a
-            href="#top"
-            className="inline-block font-display text-[1.15rem] sm:text-[1.45rem] font-bold tracking-[-0.025em] text-[#14171A] whitespace-nowrap shrink-0 animate-brand-brief"
-          >
-            <em className="italic font-semibold bg-gradient-to-r from-[#0F4C3A] via-[#15803D] to-[#B45309] bg-clip-text text-transparent">
-              Le Labyrinthe
-            </em>{' '}
-            <span className="text-[#0F4C3A]">Kolda</span>
-          </a>
+  const profileDisplayName =
+    [userProfile?.firstName, userProfile?.lastName].filter(Boolean).join(' ').trim() ||
+    user.displayName ||
+    'Mon profil';
 
+  const profileInitials =
+    profileDisplayName
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part.charAt(0).toUpperCase())
+      .join('') || 'LK';
+
+  const profileSubtitle = userProfile?.phone
+    ? userProfile.phone
+    : getPublicDisplayEmail(user) || 'Compte vérifié';
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#F7F8F7] text-[#14171A]">
+      {/* Compact Sticky Header: Profile photo top-left · Desktop views · Menu button */}
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#E4E7E5]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          {/* Left Zone: Profile Avatar + Brand Name */}
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => openProfileTab('menu')}
+              aria-label="Ouvrir mon profil"
+              className="relative w-10 h-10 rounded-full overflow-hidden border border-[#0F4C3A]/30 bg-[#0F4C3A] text-white flex items-center justify-center shrink-0 hover:ring-2 hover:ring-[#0F4C3A]/25 transition-all cursor-pointer"
+            >
+              {userProfile?.photoUrl ? (
+                <img
+                  src={userProfile.photoUrl}
+                  alt={profileDisplayName}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <span className="font-display text-xs font-semibold">{profileInitials}</span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigateToView('home')}
+              className="text-left min-w-0 cursor-pointer"
+            >
+              <span className="block font-display text-[1.08rem] sm:text-[1.28rem] font-bold tracking-[-0.025em] text-[#14171A] leading-tight whitespace-nowrap truncate">
+                <em className="italic font-semibold text-[#0F4C3A]">Le Labyrinthe</em>{' '}
+                <span>Kolda</span>
+              </span>
+            </button>
+          </div>
+
+          {/* Center Zone: Clean Desktop Navigation */}
           <nav
             aria-label="Navigation principale"
-            className="hidden md:flex items-center gap-6 text-sm font-medium text-[#525C58]"
+            className="hidden md:flex items-center gap-1 p-1 bg-[#F1F3F2] rounded-xl"
           >
-            <a
-              href="#chambres"
-              className="hover:text-[#14171A] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+            <button
+              type="button"
+              onClick={() => navigateToView('home')}
+              className={`px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                activeView === 'home'
+                  ? 'bg-white text-[#14171A] shadow-sm'
+                  : 'text-[#525C58] hover:text-[#14171A]'
+              }`}
             >
-              Chambres & Maisons
-            </a>
-            <a
-              href="#louer"
-              className="hover:text-[#14171A] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+              Accueil
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateToView('search')}
+              className={`px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                activeView === 'search'
+                  ? 'bg-white text-[#14171A] shadow-sm'
+                  : 'text-[#525C58] hover:text-[#14171A]'
+              }`}
             >
-              Louer
-            </a>
-            <a
-              href="#demandeurs"
-              className="hover:text-[#14171A] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+              Chercher
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowAddRoomModal(true)}
+              className="inline-flex items-center gap-1 px-3.5 py-1.5 text-xs font-medium rounded-lg text-[#0F4C3A] hover:bg-white transition-colors whitespace-nowrap cursor-pointer"
             >
-              Demandeurs
-            </a>
-            <a
-              href="#partager"
-              className="hover:text-[#14171A] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Publier</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateToView('share')}
+              className={`px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                activeView === 'share'
+                  ? 'bg-white text-[#14171A] shadow-sm'
+                  : 'text-[#525C58] hover:text-[#14171A]'
+              }`}
             >
-              Installer & Partager
-            </a>
+              Partager
+            </button>
           </nav>
 
+          {/* Right Zone: Single Menu Button */}
           <div className="shrink-0">
-            <a
-              href={buildCoordinatorContactUrl()}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 bg-[#0F4C3A] text-white text-[11px] sm:text-xs font-medium rounded-lg hover:bg-[#0B3A2C] transition-colors whitespace-nowrap shrink-0 tabular-nums"
+            <button
+              type="button"
+              onClick={() => setShowNavDrawer(true)}
+              aria-label="Ouvrir le menu"
+              className="inline-flex items-center gap-2 min-h-[42px] px-3 sm:px-3.5 py-2 bg-[#F1F3F2] hover:bg-[#E4E7E5] text-[#14171A] text-xs font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
             >
-              <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>WhatsApp {COORDINATOR_WHATSAPP_DISPLAY}</span>
-            </a>
+              <Menu className="w-4 h-4 text-[#0F4C3A]" aria-hidden="true" />
+              <span className="hidden sm:inline">Menu</span>
+              {unreadNotificationsCount > 0 && (
+                <span className="font-mono text-[11px] font-bold text-[#0F4C3A] tabular-nums">
+                  ({unreadNotificationsCount})
+                </span>
+              )}
+            </button>
           </div>
         </div>
       </header>
 
       <main id="top" className="flex-1">
-        {/* Hero Section */}
-        <section className="max-w-6xl mx-auto px-5 sm:px-6 pt-6 sm:pt-8 pb-12">
-          {/* Luminous Animated Brand Signature Banner */}
-          <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#0A3327] via-[#0F4C3A] to-[#135E48] border border-[#1E6E56] px-5 py-5 sm:px-8 sm:py-6 mb-8 shadow-[0_14px_38px_rgba(15,76,58,0.18)]">
-            {/* Soft ambient radial light behind title */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -top-12 left-10 w-64 h-64 rounded-full bg-[#F6D365]/20 blur-3xl animate-labyrinth-glow"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -bottom-16 right-8 w-72 h-72 rounded-full bg-[#34D399]/15 blur-3xl animate-labyrinth-glow"
-            />
-            {/* Smooth light beam sweep */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/14 to-transparent animate-brand-sheen"
-            />
+        {activeView === 'home' && (
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-8 space-y-6">
+            {/* Compact Editorial Hero Card */}
+            <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#082B20] via-[#0F4C3A] to-[#135E48] border border-[#1E6E56] text-white p-5 sm:p-7 shadow-[0_14px_34px_rgba(15,76,58,0.16)]">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-16 -right-10 w-64 h-64 rounded-full bg-[#F6D365]/18 blur-3xl"
+              />
+              <div className="relative grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-7 items-center">
+                <div className="lg:col-span-7 space-y-4">
+                  <div className="flex items-center gap-3.5">
+                    <div className="shrink-0 w-12 h-12 sm:w-14 sm:h-14 rounded-full overflow-hidden border-2 border-[#F6D365]/65 bg-[#F4EED6] shadow-md">
+                      <img
+                        src="/logo-labyrinthe-kolda.png"
+                        alt="Logo Le Labyrinthe Kolda"
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <div>
+                      <p className="text-[11px] font-medium tracking-[0.04em] text-[#A7F3D0]">
+                        Bonjour {userProfile?.firstName || 'bienvenue'} · Kolda
+                      </p>
+                      <h1 className="font-display text-[1.45rem] sm:text-[1.95rem] font-semibold leading-[1.12] tracking-[-0.02em] text-white text-balance">
+                        Trouvez ou publiez un logement à{' '}
+                        <em className="italic font-medium text-[#FDE68A]">Kolda</em>
+                      </h1>
+                    </div>
+                  </div>
 
-            <div className="relative flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex items-center gap-4 sm:gap-5">
-                {/* Official Labyrinth House Emblem */}
-                <div className="animate-emblem-float shrink-0 w-14 h-14 sm:w-16 sm:h-16 rounded-full overflow-hidden border-2 border-[#F6D365]/60 bg-[#F4EED6] shadow-[0_0_24px_rgba(246,211,101,0.28)]">
-                  <img
-                    src="/logo-labyrinthe-kolda.png"
-                    alt="Logo Le Labyrinthe Kolda"
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
-                  />
+                  {/* Quick Inline Search */}
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      navigateToView('search');
+                    }}
+                    className="flex items-center gap-2 bg-white rounded-xl p-1.5 shadow-sm"
+                  >
+                    <div className="relative flex-1 min-w-0">
+                      <Search
+                        className="w-4 h-4 text-[#8A9490] absolute left-3 top-1/2 -translate-y-1/2"
+                        aria-hidden="true"
+                      />
+                      <input
+                        type="search"
+                        value={searchRoomQuery}
+                        onChange={(e) => setSearchRoomQuery(e.target.value)}
+                        placeholder="Quartier (Sikilo, Doumassou...) ou type"
+                        className="w-full pl-9 pr-2 py-2 bg-transparent text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      className="min-h-[40px] px-4 py-2 bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      Chercher
+                    </button>
+                  </form>
+
+                  {/* 2 Primary Actions */}
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowAddRoomModal(true)}
+                      className="inline-flex items-center gap-1.5 min-h-[42px] px-4 py-2 bg-[#FDE68A] hover:bg-[#F6D365] text-[#082B20] text-xs font-semibold rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      <Plus className="w-4 h-4" aria-hidden="true" />
+                      <span>Publier un logement</span>
+                    </button>
+                    <a
+                      href={buildCoordinatorContactUrl()}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 min-h-[42px] px-4 py-2 bg-white/12 hover:bg-white/20 border border-white/20 text-white text-xs font-medium rounded-xl transition-colors whitespace-nowrap tabular-nums"
+                    >
+                      <MessageCircle className="w-4 h-4 text-[#A7F3D0]" aria-hidden="true" />
+                      <span>Liaison {COORDINATOR_WHATSAPP_DISPLAY}</span>
+                    </a>
+                  </div>
                 </div>
 
-                <div>
-                  <p className="text-xs font-medium tracking-[0.04em] text-[#A7F3D0] mb-1">
-                    Plateforme immobilière · Kolda, Sénégal
-                  </p>
-                  <div className="inline-block font-display text-[1.9rem] sm:text-[2.6rem] lg:text-[3rem] font-bold leading-[1.04] tracking-[-0.025em] brand-luminous-text animate-brand-brief">
-                    <em className="italic font-semibold bg-gradient-to-r from-[#FDE68A] via-[#F6D365] to-[#FFFFFF] bg-clip-text text-transparent">
-                      Le Labyrinthe
-                    </em>{' '}
-                    <span className="text-white">Kolda</span>
+                {/* Compact Residence Visual (desktop & tablet) */}
+                <div className="hidden lg:block lg:col-span-5">
+                  <div className="relative h-52 rounded-xl overflow-hidden border border-white/20 bg-[#0A3327]">
+                    {!heroImgFailed ? (
+                      <>
+                        <img
+                          src={HERO_IMAGE_PATH}
+                          alt="Résidence Le Labyrinthe Kolda"
+                          referrerPolicy="no-referrer"
+                          onError={() => setHeroImgFailed(true)}
+                          className="w-full h-full object-cover"
+                        />
+                        <div className="absolute inset-x-0 bottom-0 p-3.5 bg-gradient-to-t from-black/80 via-black/35 to-transparent">
+                          <div className="text-[11px] text-[#A7F3D0]">
+                            Sikilo · Doumassou · Gadapara · Saré Kémo
+                          </div>
+                          <div className="text-xs font-medium text-white">
+                            Visites organisées · Paiement cash sur place
+                          </div>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="w-full h-full flex flex-col items-center justify-center p-6 text-white/80">
+                        <Building2 className="w-8 h-8 mb-2 text-[#FDE68A]" />
+                        <span className="font-display text-base">Le Labyrinthe Kolda</span>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
+            </section>
 
-              <div className="text-left sm:text-right shrink-0">
-                <div className="text-xs text-[#A7F3D0]">Visites & mises en relation</div>
+            {/* Tight 4-Column KPI Strip */}
+            <section className="grid grid-cols-2 lg:grid-cols-4 border border-[#E4E7E5] rounded-2xl divide-y sm:divide-y-0 sm:divide-x divide-[#E4E7E5] bg-white overflow-hidden">
+              <div className="px-4 py-3.5">
+                <div className="text-[11px] text-[#525C58]">Disponibles</div>
+                <div className="mt-0.5 font-mono text-lg font-semibold text-[#14171A] tabular-nums">
+                  {availableCount} / {rooms.length}
+                </div>
+              </div>
+              <div className="px-4 py-3.5">
+                <div className="text-[11px] text-[#525C58]">Loyer dès</div>
+                <div className="mt-0.5 font-mono text-lg font-semibold text-[#14171A] tabular-nums">
+                  {formatFcfa(minPriceFcfa)}
+                </div>
+              </div>
+              <div className="px-4 py-3.5">
+                <div className="text-[11px] text-[#525C58]">Zone</div>
+                <div className="mt-0.5 text-sm font-semibold text-[#14171A]">
+                  Kolda · Casamance
+                </div>
+              </div>
+              <div className="px-4 py-3.5">
+                <div className="text-[11px] text-[#525C58]">Liaison WhatsApp</div>
                 <a
                   href={buildCoordinatorContactUrl()}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="mt-0.5 inline-block font-mono text-lg sm:text-xl font-semibold text-[#FDE68A] hover:text-white transition-colors tabular-nums"
+                  className="mt-0.5 inline-block font-mono text-sm sm:text-base font-semibold text-[#0F4C3A] hover:underline tabular-nums"
                 >
                   {COORDINATOR_WHATSAPP_DISPLAY}
                 </a>
               </div>
-            </div>
-          </div>
+            </section>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-            <div className="lg:col-span-6 flex flex-col justify-between py-1 sm:py-2">
-              <div>
-                <p className="text-xs font-medium tracking-[0.01em] text-[#0F4C3A] mb-3">
-                  Kolda · Location vérifiée sans détour
-                </p>
-                <h1 className="font-display text-[2rem] sm:text-[2.65rem] lg:text-[2.85rem] font-semibold text-[#14171A] leading-[1.08] tracking-[-0.02em] text-balance">
-                  Ne tournez plus en rond dans Kolda :{' '}
-                  <em className="italic font-medium text-[#0F4C3A]">
-                    trouvez votre toit fiable
-                  </em>{' '}
-                  dès aujourd’hui.
-                </h1>
-                <p className="mt-4 text-[15px] sm:text-base text-[#525C58] leading-[1.65] max-w-xl">
-                  Chercher un logement à Kolda devient vite un casse-tête : marches inutiles sous la chaleur, chambres déjà prises et loyers flous.{' '}
-                  <strong className="font-semibold text-[#14171A]">Le Labyrinthe Kolda</strong>{' '}
-                  réunit des chambres vérifiées en photo, avec quartier exact et prix clair — un message au{' '}
-                  <span className="font-mono font-semibold text-[#14171A] tabular-nums">
-                    {COORDINATOR_WHATSAPP_DISPLAY}
-                  </span>{' '}
-                  suffit pour organiser votre visite.
-                </p>
-              </div>
-
-              <div className="mt-7 flex flex-wrap items-center gap-3">
-                <a
-                  href="#chambres"
-                  className="px-5 py-3 bg-[#0F4C3A] text-white text-sm font-medium rounded-lg hover:bg-[#0B3A2C] transition-colors whitespace-nowrap shrink-0"
-                >
-                  Trouver ma chambre
-                </a>
-                <button
-                  type="button"
-                  onClick={() => setShowAddRoomModal(true)}
-                  className="inline-flex items-center gap-2 px-5 py-3 bg-[#F1F3F2] text-[#14171A] text-sm font-medium rounded-lg hover:bg-[#E4E7E5] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <Plus className="w-4 h-4 text-[#0F4C3A]" aria-hidden="true" />
-                  <span>Publier une chambre</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setUserSpaceTab(unreadNotificationsCount > 0 ? 'messages' : 'profile');
-                    setShowUserSpace(true);
-                  }}
-                  className="inline-flex items-center gap-2 px-4 py-3 bg-white border border-[#E4E7E5] text-[#14171A] text-sm font-medium rounded-lg hover:bg-[#F7F8F7] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  {userProfile?.photoUrl ? (
-                    <img
-                      src={userProfile.photoUrl}
-                      alt=""
-                      referrerPolicy="no-referrer"
-                      className="w-5 h-5 rounded-full object-cover"
-                    />
-                  ) : (
-                    <UserIcon className="w-4 h-4 text-[#0F4C3A]" aria-hidden="true" />
-                  )}
-                  <span>
-                    Mon Espace{unreadNotificationsCount > 0 ? ` (${unreadNotificationsCount})` : ''}
-                  </span>
-                </button>
-                <PWAInstallButton variant="secondary" showFallbackTrigger />
-              </div>
-            </div>
-
-            <div className="lg:col-span-6">
-              <div className="relative h-full min-h-[260px] lg:min-h-[390px] rounded-xl overflow-hidden border border-[#E4E7E5] bg-[#F1F3F2]">
-                {!heroImgFailed ? (
-                  <>
-                    <img
-                      src={HERO_IMAGE_PATH}
-                      alt="Cour intérieure et véranda de la résidence Le Labyrinthe Kolda"
-                      referrerPolicy="no-referrer"
-                      onError={() => setHeroImgFailed(true)}
-                      className="w-full h-full object-cover"
-                    />
-                    <div className="absolute inset-x-0 bottom-0 p-5 bg-gradient-to-t from-black/80 via-black/40 to-transparent text-white">
-                      <p className="text-xs text-white/85">
-                        Sikilo · Doumassou · Gadapara · Saré Kémo
-                      </p>
-                      <p className="mt-0.5 font-display text-base sm:text-lg font-medium leading-snug">
-                        Chaque chambre est présentée en photo avant votre visite.
-                      </p>
-                    </div>
-                  </>
-                ) : (
-                  <div className="w-full h-full flex flex-col items-center justify-center p-8 text-[#525C58]">
-                    <Building2 className="w-10 h-10 mb-2 text-[#0F4C3A]" />
-                    <span className="font-display text-lg text-[#14171A]">
-                      Le Labyrinthe Kolda
-                    </span>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* 4-column Strip below hero split */}
-          <div className="mt-9 grid grid-cols-2 lg:grid-cols-4 border border-[#E4E7E5] rounded-xl divide-y sm:divide-y-0 sm:divide-x divide-[#E4E7E5] bg-[#F7F8F7]">
-            <div className="p-4 sm:p-5">
-              <div className="text-xs text-[#525C58]">Logements disponibles</div>
-              <div className="mt-1 font-mono text-xl font-semibold text-[#14171A] tabular-nums">
-                {availableCount} / {rooms.length}
-              </div>
-            </div>
-            <div className="p-4 sm:p-5">
-              <div className="text-xs text-[#525C58]">Loyer mensuel dès</div>
-              <div className="mt-1 font-mono text-xl font-semibold text-[#14171A] tabular-nums">
-                {formatFcfa(minPriceFcfa)}
-              </div>
-            </div>
-            <div className="p-4 sm:p-5">
-              <div className="text-xs text-[#525C58]">Zone couverte</div>
-              <div className="mt-1 text-base font-semibold text-[#14171A]">
-                Kolda · Casamance
-              </div>
-            </div>
-            <div className="p-4 sm:p-5">
-              <div className="text-xs text-[#525C58]">Accueil WhatsApp & Tél</div>
-              <a
-                href={buildCoordinatorContactUrl()}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-1 inline-block font-mono text-lg sm:text-xl font-semibold text-[#0F4C3A] hover:underline tabular-nums"
-              >
-                {COORDINATOR_WHATSAPP_DISPLAY}
-              </a>
-            </div>
-          </div>
-
-          {/* Why Le Labyrinthe Kolda: 3-column Problem -> Solution Strip */}
-          <div className="mt-6 grid grid-cols-1 md:grid-cols-3 border border-[#E4E7E5] rounded-xl divide-y md:divide-y-0 md:divide-x divide-[#E4E7E5] bg-white">
-            <div className="p-5">
-              <h2 className="font-display text-base font-semibold text-[#14171A]">
-                <span className="font-mono text-xs font-medium text-[#0F4C3A] mr-2">01.</span>
-                Fini les visites à l’aveugle
-              </h2>
-              <p className="mt-1.5 text-sm text-[#525C58] leading-relaxed">
-                Voyez la vraie photo du logement, son quartier exact et le loyer en FCFA avant même de quitter chez vous.
-              </p>
-            </div>
-            <div className="p-5">
-              <h2 className="font-display text-base font-semibold text-[#14171A]">
-                <span className="font-mono text-xs font-medium text-[#0F4C3A] mr-2">02.</span>
-                Un seul interlocuteur fiable
-              </h2>
-              <p className="mt-1.5 text-sm text-[#525C58] leading-relaxed">
-                Plus besoin d’appeler des inconnus : contactez le{' '}
-                <span className="font-mono font-medium text-[#14171A] tabular-nums">
-                  {COORDINATOR_WHATSAPP_DISPLAY}
-                </span>{' '}
-                pour vérifier la disponibilité et visiter vite.
-              </p>
-            </div>
-            <div className="p-5">
-              <h2 className="font-display text-base font-semibold text-[#14171A]">
-                <span className="font-mono text-xs font-medium text-[#0F4C3A] mr-2">03.</span>
-                Louez votre bien sans effort
-              </h2>
-              <p className="mt-1.5 text-sm text-[#525C58] leading-relaxed">
-                Propriétaire à Kolda ? Photographiez votre chambre en 30 secondes et recevez uniquement des demandes qualifiées.
-              </p>
-            </div>
-          </div>
-        </section>
-
-        {/* Room & House Catalog Section */}
-        <section id="chambres" className="py-14 border-t border-[#E4E7E5]">
-          <div className="max-w-6xl mx-auto px-5 sm:px-6">
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-              <div>
-                <p className="text-xs font-medium text-[#0F4C3A] mb-1.5">
-                  Annonces en Temps Réel à Kolda
-                </p>
-                <h2 className="font-display text-3xl font-semibold text-[#14171A] tracking-[-0.02em]">
-                  Chambres et maisons <em className="italic font-medium text-[#0F4C3A]">à louer</em>
-                </h2>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setShowAddRoomModal(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C] transition-colors cursor-pointer whitespace-nowrap self-start md:self-auto"
-              >
-                <Plus className="w-4 h-4" aria-hidden="true" />
-                <span>Publier ma chambre / maison</span>
-              </button>
-            </div>
-
-            {authError && (
-              <p className="mt-3 text-xs text-[#8C3B2B]" role="alert">
-                {authError}
-              </p>
-            )}
-
-            {/* Dynamic Filter, Search & Sort Controls */}
-            <div className="mt-6 space-y-3">
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                <div className="flex items-center gap-1 p-1 bg-[#F1F3F2] rounded-lg overflow-x-auto">
-                  <button
-                    type="button"
-                    onClick={() => setCategoryFilter('all')}
-                    className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      categoryFilter === 'all'
-                        ? 'bg-white text-[#14171A] shadow-sm'
-                        : 'text-[#525C58] hover:text-[#14171A]'
-                    }`}
-                  >
-                    Tous les biens
-                  </button>
-                  {(Object.keys(ROOM_CATEGORY_LABELS) as RoomCategory[]).map((cat) => (
-                    <button
-                      key={cat}
-                      type="button"
-                      onClick={() => setCategoryFilter(cat)}
-                      className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                        categoryFilter === cat
-                          ? 'bg-white text-[#14171A] shadow-sm'
-                          : 'text-[#525C58] hover:text-[#14171A]'
-                      }`}
-                    >
-                      {ROOM_CATEGORY_LABELS[cat]}
-                    </button>
-                  ))}
+            {/* Short Home Catalog Preview: Top 3 Available Rooms */}
+            <section>
+              <div className="flex items-end justify-between gap-3 mb-4">
+                <div>
+                  <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#14171A] tracking-[-0.02em]">
+                    Sélection <em className="italic font-medium text-[#0F4C3A]">du moment</em>
+                  </h2>
+                  <p className="text-xs text-[#525C58] mt-0.5">
+                    Les 3 premières chambres prêtes à visiter à Kolda.
+                  </p>
                 </div>
-
-                <label className="inline-flex items-center gap-2 text-xs font-medium text-[#525C58] cursor-pointer select-none whitespace-nowrap">
-                  <input
-                    type="checkbox"
-                    checked={onlyAvailable}
-                    onChange={(e) => setOnlyAvailable(e.target.checked)}
-                    className="w-4 h-4 accent-[#0F4C3A] rounded"
-                  />
-                  <span>Disponibles uniquement</span>
-                </label>
-              </div>
-
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-                <div className="relative flex-1">
-                  <Search
-                    className="w-4 h-4 text-[#8A9490] absolute left-3 top-1/2 -translate-y-1/2"
-                    aria-hidden="true"
-                  />
-                  <input
-                    type="search"
-                    value={searchRoomQuery}
-                    onChange={(e) => setSearchRoomQuery(e.target.value)}
-                    placeholder="Rechercher un quartier (Sikilo, Doumassou...), un type ou un prix..."
-                    className="w-full pl-9 pr-3 py-2.5 bg-white border border-[#E4E7E5] rounded-lg text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
-                  />
-                </div>
-
-                <select
-                  aria-label="Trier les annonces"
-                  value={priceSort}
-                  onChange={(e) =>
-                    setPriceSort(e.target.value as 'recent' | 'price_asc' | 'price_desc')
-                  }
-                  className="px-3.5 py-2.5 bg-white border border-[#E4E7E5] rounded-lg text-sm text-[#14171A] focus:outline-none focus:border-[#0F4C3A]"
-                >
-                  <option value="recent">Plus récentes</option>
-                  <option value="price_asc">Prix croissant</option>
-                  <option value="price_desc">Prix décroissant</option>
-                </select>
-              </div>
-            </div>
-
-            {/* 3-Column Grid */}
-            {filteredRooms.length === 0 ? (
-              <div className="mt-8 p-10 text-center border border-[#E4E7E5] rounded-xl bg-[#F7F8F7]">
-                <p className="text-sm font-medium text-[#14171A]">
-                  Aucun logement ne correspond à votre recherche
-                </p>
                 <button
                   type="button"
-                  onClick={() => {
-                    setCategoryFilter('all');
-                    setSearchRoomQuery('');
-                    setOnlyAvailable(false);
-                  }}
-                  className="mt-3 px-4 py-2 bg-white border border-[#E4E7E5] text-xs font-medium rounded-lg hover:bg-[#F1F3F2] cursor-pointer"
+                  onClick={() => navigateToView('search')}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F4C3A] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  Réinitialiser les filtres
+                  <span>Tout voir ({rooms.length})</span>
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               </div>
-            ) : (
-              <div className="mt-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {filteredRooms.map((room) => {
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                {featuredRooms.map((room) => {
                   const canManage = Boolean(
                     user && room.inFirestore && (isAdmin || room.ownerUid === user.uid)
                   );
@@ -1236,58 +1193,279 @@ export default function App() {
                   );
                 })}
               </div>
-            )}
+
+              <div className="mt-5 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => navigateToView('search')}
+                  className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 bg-white border border-[#E4E7E5] hover:border-[#0F4C3A] text-[#14171A] text-xs font-semibold rounded-xl transition-colors cursor-pointer"
+                >
+                  <Search className="w-4 h-4 text-[#0F4C3A]" aria-hidden="true" />
+                  <span>Voir tout le catalogue ({rooms.length} logements)</span>
+                </button>
+              </div>
+            </section>
+
+            {/* Quick 2-Card Shortcut Strip */}
+            <section className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <button
+                type="button"
+                onClick={() => navigateToView('demandes')}
+                className="p-4 sm:p-5 bg-white border border-[#E4E7E5] hover:border-[#0F4C3A]/45 rounded-2xl text-left flex items-center justify-between gap-4 transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-[#0F4C3A]/10 text-[#0F4C3A] flex items-center justify-center shrink-0">
+                    <MessageCircle className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-[#14171A]">
+                      Faire une demande de visite
+                    </div>
+                    <div className="text-xs text-[#525C58] truncate">
+                      Laissez votre numéro ou consultez le suivi
+                    </div>
+                  </div>
+                </div>
+                <ArrowRight className="w-4 h-4 text-[#8A9490] shrink-0" aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => navigateToView('share')}
+                className="p-4 sm:p-5 bg-white border border-[#E4E7E5] hover:border-[#0F4C3A]/45 rounded-2xl text-left flex items-center justify-between gap-4 transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-[#0F4C3A]/10 text-[#0F4C3A] flex items-center justify-center shrink-0">
+                    <Share2 className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-[#14171A]">
+                      Télécharger & Partager l’appli
+                    </div>
+                    <div className="text-xs text-[#525C58] truncate">
+                      WhatsApp, Facebook, TikTok, Instagram
+                    </div>
+                  </div>
+                </div>
+                <ArrowRight className="w-4 h-4 text-[#8A9490] shrink-0" aria-hidden="true" />
+              </button>
+            </section>
           </div>
-        </section>
+        )}
 
-        {/* Inquiry Form Section: Renter submits their phone number */}
-        <InquiryFormSection
-          rooms={rooms}
-          selectedRoom={selectedRoomForForm}
-          onClearSelectedRoom={() => setSelectedRoomForForm(null)}
-          onSubmitInquiry={handleSubmitInquiry}
-        />
+        {activeView === 'search' && (
+          <section id="chambres" className="py-6 sm:py-10 bg-white min-h-[60vh]">
+            <div className="max-w-6xl mx-auto px-4 sm:px-6">
+              <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+                <div>
+                  <p className="text-xs font-medium text-[#0F4C3A] mb-1">
+                    Catalogue complet à Kolda
+                  </p>
+                  <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#14171A] tracking-[-0.02em]">
+                    Chercher un <em className="italic font-medium text-[#0F4C3A]">logement</em>
+                  </h1>
+                </div>
 
-        {/* Renters Phone Directory Section */}
-        <RentersDirectorySection
-          user={user}
-          isAdmin={isAdmin}
-          authReady={authReady}
-          inquiries={inquiries}
-          localInquiries={localInquiries}
-          rooms={rooms}
-          loading={inquiriesLoading}
-          onSignIn={handleSignIn}
-          onSignOut={handleSignOut}
-          onUpdateStatus={handleUpdateInquiryStatus}
-          onDeleteInquiry={handleDeleteInquiry}
-          onAddManualRenter={handleSubmitInquiry}
-        />
+                <button
+                  type="button"
+                  onClick={() => setShowAddRoomModal(true)}
+                  className="inline-flex items-center gap-1.5 min-h-[42px] px-4 py-2 bg-[#0F4C3A] text-white text-xs font-medium rounded-xl hover:bg-[#0B3A2C] transition-colors cursor-pointer whitespace-nowrap self-start md:self-auto"
+                >
+                  <Plus className="w-4 h-4" aria-hidden="true" />
+                  <span>Publier un logement</span>
+                </button>
+              </div>
 
-        {/* Global App Download & Social Share Section (WhatsApp, Facebook, TikTok, Instagram) */}
-        <ShareAppSection appUrl={appUrl} availableCount={availableCount} />
+              {authError && (
+                <p className="mt-3 text-xs text-[#8C3B2B]" role="alert">
+                  {authError}
+                </p>
+              )}
+
+              {/* Dynamic Filter, Search & Sort Controls */}
+              <div className="mt-5 space-y-3">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                  <div className="flex items-center gap-1 p-1 bg-[#F1F3F2] rounded-xl overflow-x-auto">
+                    <button
+                      type="button"
+                      onClick={() => setCategoryFilter('all')}
+                      className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        categoryFilter === 'all'
+                          ? 'bg-white text-[#14171A] shadow-sm'
+                          : 'text-[#525C58] hover:text-[#14171A]'
+                      }`}
+                    >
+                      Tous ({rooms.length})
+                    </button>
+                    {(Object.keys(ROOM_CATEGORY_LABELS) as RoomCategory[]).map((cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setCategoryFilter(cat)}
+                        className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                          categoryFilter === cat
+                            ? 'bg-white text-[#14171A] shadow-sm'
+                            : 'text-[#525C58] hover:text-[#14171A]'
+                        }`}
+                      >
+                        {ROOM_CATEGORY_LABELS[cat]}
+                      </button>
+                    ))}
+                  </div>
+
+                  <label className="inline-flex items-center gap-2 text-xs font-medium text-[#525C58] cursor-pointer select-none whitespace-nowrap">
+                    <input
+                      type="checkbox"
+                      checked={onlyAvailable}
+                      onChange={(e) => setOnlyAvailable(e.target.checked)}
+                      className="w-4 h-4 accent-[#0F4C3A] rounded"
+                    />
+                    <span>Disponibles uniquement</span>
+                  </label>
+                </div>
+
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                  <div className="relative flex-1">
+                    <Search
+                      className="w-4 h-4 text-[#8A9490] absolute left-3 top-1/2 -translate-y-1/2"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="search"
+                      value={searchRoomQuery}
+                      onChange={(e) => setSearchRoomQuery(e.target.value)}
+                      placeholder="Rechercher un quartier (Sikilo, Doumassou...), un type ou un prix..."
+                      className="w-full pl-9 pr-3 py-2.5 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+                    />
+                  </div>
+
+                  <select
+                    aria-label="Trier les annonces"
+                    value={priceSort}
+                    onChange={(e) =>
+                      setPriceSort(e.target.value as 'recent' | 'price_asc' | 'price_desc')
+                    }
+                    className="px-3.5 py-2.5 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] focus:outline-none focus:border-[#0F4C3A]"
+                  >
+                    <option value="recent">Plus récentes</option>
+                    <option value="price_asc">Prix croissant</option>
+                    <option value="price_desc">Prix décroissant</option>
+                  </select>
+                </div>
+              </div>
+
+              {filteredRooms.length === 0 ? (
+                <div className="mt-8 p-10 text-center border border-[#E4E7E5] rounded-2xl bg-[#F7F8F7]">
+                  <p className="text-sm font-medium text-[#14171A]">
+                    Aucun logement ne correspond à votre recherche
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCategoryFilter('all');
+                      setSearchRoomQuery('');
+                      setOnlyAvailable(false);
+                    }}
+                    className="mt-3 px-4 py-2 bg-white border border-[#E4E7E5] text-xs font-medium rounded-lg hover:bg-[#F1F3F2] cursor-pointer"
+                  >
+                    Réinitialiser les filtres
+                  </button>
+                </div>
+              ) : (
+                <div className="mt-7 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {filteredRooms.map((room) => {
+                    const canManage = Boolean(
+                      user && room.inFirestore && (isAdmin || room.ownerUid === user.uid)
+                    );
+                    return (
+                      <RoomCard
+                        key={room.id}
+                        room={room}
+                        appUrl={appUrl}
+                        isAdmin={isAdmin}
+                        canManage={canManage}
+                        onInspect={setInspectedRoom}
+                        onRentRequest={scrollToInquiryForm}
+                        onToggleAvailability={handleToggleRoomAvailability}
+                        onToggleVerified={isAdmin ? handleToggleRoomVerified : undefined}
+                        onDelete={handleDeleteRoom}
+                      />
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+
+        {activeView === 'demandes' && (
+          <Suspense
+            fallback={
+              <div className="max-w-4xl mx-auto px-4 py-12 text-center text-xs text-[#525C58]">
+                Chargement de l’espace demandes...
+              </div>
+            }
+          >
+            <div>
+              <InquiryFormSection
+                rooms={rooms}
+                selectedRoom={selectedRoomForForm}
+                onClearSelectedRoom={() => setSelectedRoomForForm(null)}
+                onSubmitInquiry={handleSubmitInquiry}
+              />
+              <RentersDirectorySection
+                user={user}
+                isAdmin={isAdmin}
+                authReady={authReady}
+                inquiries={inquiries}
+                localInquiries={localInquiries}
+                rooms={rooms}
+                loading={inquiriesLoading}
+                onSignIn={handleSignIn}
+                onSignOut={handleSignOut}
+                onUpdateStatus={handleUpdateInquiryStatus}
+                onDeleteInquiry={handleDeleteInquiry}
+                onAddManualRenter={handleSubmitInquiry}
+              />
+            </div>
+          </Suspense>
+        )}
+
+        {activeView === 'share' && (
+          <Suspense
+            fallback={
+              <div className="max-w-4xl mx-auto px-4 py-12 text-center text-xs text-[#525C58]">
+                Chargement du module de partage...
+              </div>
+            }
+          >
+            <div className="min-h-[60vh] bg-white">
+              <ShareAppSection appUrl={appUrl} availableCount={availableCount} />
+            </div>
+          </Suspense>
+        )}
       </main>
 
-      {/* Quiet Footer */}
-      <footer className="border-t border-[#E4E7E5] bg-white py-8">
-        <div className="max-w-6xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#525C58]">
+      {/* Quiet Compact Footer */}
+      <footer className="border-t border-[#E4E7E5] bg-white pt-6 pb-20 md:pb-6">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#525C58]">
           <div>
-            Le Labyrinthe Kolda — Chambres et maisons à louer à Kolda, Sénégal
+            Le Labyrinthe Kolda · Kolda, Sénégal
           </div>
-          <div className="flex flex-wrap items-center gap-4">
+          <div className="flex flex-wrap items-center justify-center gap-4">
             <a
               href={buildCoordinatorContactUrl()}
               target="_blank"
               rel="noopener noreferrer"
               className="hover:text-[#14171A] font-mono tabular-nums"
             >
-              WhatsApp : {COORDINATOR_WHATSAPP_DISPLAY}
+              WhatsApp {COORDINATOR_WHATSAPP_DISPLAY}
             </a>
             <a
               href={buildTelHref(COORDINATOR_WHATSAPP_LOCAL)}
               className="hover:text-[#14171A] font-mono tabular-nums"
             >
-              Tél : {COORDINATOR_WHATSAPP_DISPLAY}
+              Tél {COORDINATOR_WHATSAPP_DISPLAY}
             </a>
             <button
               type="button"
@@ -1295,94 +1473,193 @@ export default function App() {
               className="inline-flex items-center gap-1 hover:text-[#14171A] underline underline-offset-4 cursor-pointer"
             >
               <ShieldCheck className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
-              <span>Confidentialité & Conditions</span>
+              <span>Confidentialité</span>
             </button>
             <button
               type="button"
-              onClick={() => {
-                setUserSpaceTab('profile');
-                setShowUserSpace(true);
-              }}
+              onClick={() => openProfileTab('menu')}
               className="hover:text-[#14171A] underline underline-offset-4 cursor-pointer"
             >
-              Mon Espace{unreadNotificationsCount > 0 ? ` (${unreadNotificationsCount})` : ''}
-            </button>
-            <button
-              type="button"
-              onClick={handleSignOut}
-              className="hover:text-[#14171A] underline underline-offset-4 cursor-pointer"
-            >
-              Se déconnecter
+              Mon Profil
             </button>
           </div>
         </div>
       </footer>
 
+      {/* Mobile Bottom Thumb Bar (4 clean slots, compact height) */}
+      <nav
+        aria-label="Navigation mobile"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 h-14 bg-white/95 backdrop-blur-md border-t border-[#E4E7E5] grid grid-cols-4"
+      >
+        <button
+          type="button"
+          onClick={() => navigateToView('home')}
+          className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium cursor-pointer ${
+            activeView === 'home' ? 'text-[#0F4C3A]' : 'text-[#525C58]'
+          }`}
+        >
+          <Home className="w-4 h-4" aria-hidden="true" />
+          <span>Accueil</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => navigateToView('search')}
+          className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium cursor-pointer ${
+            activeView === 'search' ? 'text-[#0F4C3A]' : 'text-[#525C58]'
+          }`}
+        >
+          <Search className="w-4 h-4" aria-hidden="true" />
+          <span>Chercher</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowAddRoomModal(true)}
+          className="flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-[#525C58] cursor-pointer"
+        >
+          <Plus className="w-4 h-4 text-[#0F4C3A]" aria-hidden="true" />
+          <span>Publier</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => navigateToView('share')}
+          className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium cursor-pointer ${
+            activeView === 'share' ? 'text-[#0F4C3A]' : 'text-[#525C58]'
+          }`}
+        >
+          <Share2 className="w-4 h-4" aria-hidden="true" />
+          <span>Partager</span>
+        </button>
+      </nav>
+
       {/* Offline Connectivity Banner */}
       {!isOnline && (
         <div
           role="status"
-          className="fixed bottom-4 left-4 z-50 flex items-center gap-2 rounded-lg bg-[#14171A] px-3.5 py-2 text-xs font-medium text-white shadow-lg"
+          className="fixed bottom-16 md:bottom-4 left-4 z-50 flex items-center gap-2 rounded-lg bg-[#14171A] px-3.5 py-2 text-xs font-medium text-white shadow-lg"
         >
           <WifiOff className="w-3.5 h-3.5" aria-hidden="true" />
           <span>Mode hors ligne — Données en cache affichées</span>
         </div>
       )}
 
-      {/* Modals */}
-      <RoomDetailModal
-        room={activeInspectedRoom}
-        appUrl={appUrl}
-        isAdmin={isAdmin}
-        onClose={() => setInspectedRoom(null)}
-        onRentRequest={scrollToInquiryForm}
+      {/* Organized Slide-Over Navigation Drawer */}
+      <NavigationDrawer
+        open={showNavDrawer}
+        activeView={activeView}
+        displayName={profileDisplayName}
+        subtitle={profileSubtitle}
+        photoUrl={userProfile?.photoUrl || ''}
+        initials={profileInitials}
+        unreadCount={unreadNotificationsCount}
+        onClose={() => setShowNavDrawer(false)}
+        onNavigate={navigateToView}
+        onOpenPublish={() => setShowAddRoomModal(true)}
+        onOpenProfile={openProfileTab}
+        onOpenPrivacy={() => setShowPrivacyModal(true)}
+        onSignOut={handleSignOut}
       />
 
-      <AdminRoomModal
-        open={showAddRoomModal}
-        user={user}
-        userProfile={userProfile}
-        myRooms={myRooms}
-        onClose={() => setShowAddRoomModal(false)}
-        onSignIn={handleSignIn}
-        onOpenAuthPage={handleOpenEntryPage}
-        onReloadUser={handleReloadUser}
-        onResendVerification={resendCurrentUserVerificationEmail}
-        onCreateRoom={handleCreateRoom}
-        onToggleAvailability={handleToggleRoomAvailability}
-        onDeleteRoom={handleDeleteRoom}
-      />
-
-      {user && (
-        <UserSpaceModal
-          open={showUserSpace}
-          initialTab={userSpaceTab}
-          user={user}
-          profile={userProfile}
-          notifications={notifications}
-          myRooms={myRooms}
-          isAdmin={isAdmin}
-          onClose={() => setShowUserSpace(false)}
-          onUpdateProfile={handleUpdateProfile}
-          onMarkNotificationRead={handleMarkNotificationRead}
-          onDeleteNotification={handleDeleteNotification}
-          onToggleRoomAvailability={handleToggleRoomAvailability}
-          onDeleteRoom={handleDeleteRoom}
-          onOpenPublishRoom={() => setShowAddRoomModal(true)}
-          onInspectRoom={setInspectedRoom}
-          onSignOut={handleSignOut}
-        />
+      {/* Non-disruptive App Update Banner */}
+      {pendingSwUpdate && (
+        <div
+          role="status"
+          className="fixed bottom-16 md:bottom-4 right-4 z-50 flex items-center gap-3 rounded-xl bg-[#0F4C3A] px-4 py-2.5 text-xs font-medium text-white shadow-xl border border-[#1E6E56]"
+        >
+          <span>Nouvelle version disponible</span>
+          <button
+            type="button"
+            onClick={() => {
+              const fn = pendingSwUpdate;
+              setPendingSwUpdate(null);
+              fn();
+            }}
+            className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#FDE68A] text-[#082B20] font-semibold rounded-lg hover:bg-[#F6D365] cursor-pointer whitespace-nowrap"
+          >
+            <RefreshCw className="w-3 h-3" aria-hidden="true" />
+            <span>Actualiser</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setPendingSwUpdate(null)}
+            aria-label="Ignorer la mise à jour pour le moment"
+            className="p-0.5 text-white/75 hover:text-white cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        </div>
       )}
 
-      <PrivacyPolicyModal
-        open={showPrivacyModal}
-        onClose={() => {
-          setShowPrivacyModal(false);
-          if (typeof window !== 'undefined' && window.location.hash === '#confidentialite') {
-            window.history.replaceState(null, '', window.location.pathname + window.location.search);
-          }
-        }}
-      />
+      {/* Lazy-Loaded Modals */}
+      <Suspense fallback={null}>
+        {activeInspectedRoom && (
+          <RoomDetailModal
+            room={activeInspectedRoom}
+            appUrl={appUrl}
+            isAdmin={isAdmin}
+            onClose={() => setInspectedRoom(null)}
+            onRentRequest={scrollToInquiryForm}
+          />
+        )}
+
+        {showAddRoomModal && (
+          <AdminRoomModal
+            open={showAddRoomModal}
+            user={user}
+            userProfile={userProfile}
+            myRooms={myRooms}
+            onClose={() => setShowAddRoomModal(false)}
+            onSignIn={handleSignIn}
+            onOpenAuthPage={handleOpenEntryPage}
+            onReloadUser={handleReloadUser}
+            onResendVerification={resendCurrentUserVerificationEmail}
+            onCreateRoom={handleCreateRoom}
+            onToggleAvailability={handleToggleRoomAvailability}
+            onDeleteRoom={handleDeleteRoom}
+          />
+        )}
+
+        {user && showUserSpace && (
+          <UserSpaceModal
+            open={showUserSpace}
+            initialTab={userSpaceTab}
+            user={user}
+            profile={userProfile}
+            notifications={notifications}
+            myRooms={myRooms}
+            isAdmin={isAdmin}
+            onClose={() => setShowUserSpace(false)}
+            onUpdateProfile={handleUpdateProfile}
+            onMarkNotificationRead={handleMarkNotificationRead}
+            onDeleteNotification={handleDeleteNotification}
+            onToggleRoomAvailability={handleToggleRoomAvailability}
+            onDeleteRoom={handleDeleteRoom}
+            onOpenPublishRoom={() => setShowAddRoomModal(true)}
+            onOpenShare={() => navigateToView('share')}
+            onOpenPrivacy={() => setShowPrivacyModal(true)}
+            onInspectRoom={setInspectedRoom}
+            onSignOut={handleSignOut}
+          />
+        )}
+
+        {showPrivacyModal && (
+          <PrivacyPolicyModal
+            open={showPrivacyModal}
+            onClose={() => {
+              setShowPrivacyModal(false);
+              if (
+                typeof window !== 'undefined' &&
+                window.location.hash === '#confidentialite'
+              ) {
+                window.history.replaceState(
+                  null,
+                  '',
+                  window.location.pathname + window.location.search
+                );
+              }
+            }}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

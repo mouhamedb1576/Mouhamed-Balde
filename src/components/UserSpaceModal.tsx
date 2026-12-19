@@ -1,16 +1,20 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import type { User } from 'firebase/auth';
 import {
+  ArrowLeft,
   Bell,
   Building2,
   Camera,
   Check,
   CheckCircle2,
+  ChevronRight,
   ExternalLink,
   ImagePlus,
   LogOut,
   MessageCircle,
   Plus,
+  Share2,
+  ShieldCheck,
   Trash2,
   User as UserIcon,
   X,
@@ -28,6 +32,7 @@ import {
 } from '../types';
 import { captureVideoFrame, compressImageFile } from '../utils/media';
 import {
+  buildCoordinatorContactUrl,
   buildCoordinatorInterestResponseUrl,
   buildOwnWhatsappAlertCopyUrl,
   buildOwnWhatsappVerificationUrl,
@@ -36,9 +41,11 @@ import {
   isValidPhone,
 } from '../utils/whatsapp';
 
+export type UserSpaceTab = 'menu' | 'profile' | 'messages' | 'listings';
+
 interface UserSpaceModalProps {
   open: boolean;
-  initialTab?: 'profile' | 'messages' | 'listings';
+  initialTab?: UserSpaceTab;
   user: User;
   profile: UserProfile | null;
   notifications: UserNotification[];
@@ -63,13 +70,15 @@ interface UserSpaceModalProps {
   onToggleRoomAvailability: (room: Room) => Promise<void>;
   onDeleteRoom: (room: Room) => Promise<void>;
   onOpenPublishRoom: () => void;
+  onOpenShare?: () => void;
+  onOpenPrivacy?: () => void;
   onInspectRoom: (room: Room) => void;
   onSignOut: () => Promise<void>;
 }
 
 export function UserSpaceModal({
   open,
-  initialTab = 'profile',
+  initialTab = 'menu',
   user,
   profile,
   notifications,
@@ -82,12 +91,12 @@ export function UserSpaceModal({
   onToggleRoomAvailability,
   onDeleteRoom,
   onOpenPublishRoom,
+  onOpenShare,
+  onOpenPrivacy,
   onInspectRoom,
   onSignOut,
 }: UserSpaceModalProps) {
-  const [activeTab, setActiveTab] = useState<'profile' | 'messages' | 'listings'>(
-    initialTab
-  );
+  const [activeTab, setActiveTab] = useState<UserSpaceTab>(initialTab);
 
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -376,63 +385,201 @@ export function UserSpaceModal({
           </button>
         </div>
 
-        {/* Navigation Tabs */}
-        <div className="px-5 sm:px-6 pt-3 pb-2 border-b border-[#E4E7E5] bg-white flex items-center justify-between gap-2 overflow-x-auto">
-          <div className="flex items-center gap-1 p-1 bg-[#F1F3F2] rounded-xl">
+        {/* Sub-view Back Header when inside a detail section */}
+        {activeTab !== 'menu' && (
+          <div className="px-4 sm:px-6 py-2.5 border-b border-[#E4E7E5] bg-white flex items-center justify-between gap-2">
             <button
               type="button"
-              onClick={() => setActiveTab('profile')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
-                activeTab === 'profile'
-                  ? 'bg-white text-[#14171A] shadow-sm'
-                  : 'text-[#525C58] hover:text-[#14171A]'
-              }`}
+              onClick={() => setActiveTab('menu')}
+              className="inline-flex items-center gap-1.5 min-h-[38px] px-2 text-xs font-semibold text-[#0F4C3A] hover:bg-[#F7F8F7] rounded-lg transition-colors cursor-pointer"
             >
-              <UserIcon className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
-              <span>Mon Profil</span>
+              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+              <span>Retour au profil</span>
             </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('messages')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
-                activeTab === 'messages'
-                  ? 'bg-white text-[#14171A] shadow-sm'
-                  : 'text-[#525C58] hover:text-[#14171A]'
-              }`}
-            >
-              <Bell className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
-              <span>
-                Messages & Alertes ({notifications.length}
-                {unreadCount > 0 ? ` · ${unreadCount} non lu${unreadCount > 1 ? 's' : ''}` : ''})
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('listings')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
-                activeTab === 'listings'
-                  ? 'bg-white text-[#14171A] shadow-sm'
-                  : 'text-[#525C58] hover:text-[#14171A]'
-              }`}
-            >
-              <Building2 className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
-              <span>Mes Publications ({myRooms.length})</span>
-            </button>
+            <span className="text-xs font-medium text-[#525C58]">
+              {activeTab === 'profile'
+                ? 'Mon Profil & Photo'
+                : activeTab === 'messages'
+                ? 'Messages & Alertes'
+                : 'Mes Publications'}
+            </span>
           </div>
-
-          <button
-            type="button"
-            onClick={onSignOut}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs text-[#525C58] hover:text-[#8C3B2B] rounded-lg hover:bg-[#F7F8F7] whitespace-nowrap cursor-pointer"
-          >
-            <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Déconnexion</span>
-          </button>
-        </div>
+        )}
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-5 sm:p-6">
-          {activeTab === 'profile' ? (
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+          {activeTab === 'menu' ? (
+            <div className="divide-y divide-[#F1F3F2] border border-[#E4E7E5] rounded-2xl bg-white overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setActiveTab('profile')}
+                className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F7F8F7] transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-[#0F4C3A]/10 text-[#0F4C3A] flex items-center justify-center shrink-0">
+                    <UserIcon className="w-4 h-4" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-[#14171A]">Mon Profil & Photo</div>
+                    <div className="text-xs text-[#525C58] truncate">
+                      Modifier identité, quartier, photo et WhatsApp
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-[#8A9490] shrink-0" aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('messages')}
+                className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F7F8F7] transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-[#0F4C3A]/10 text-[#0F4C3A] flex items-center justify-center shrink-0">
+                    <Bell className="w-4 h-4" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-[#14171A]">Messages & Alertes</div>
+                    <div className="text-xs text-[#525C58] truncate">
+                      Notifications et suivis de visites
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {unreadCount > 0 ? (
+                    <span className="font-mono text-xs font-semibold text-[#0F4C3A] tabular-nums">
+                      {unreadCount} non lu{unreadCount > 1 ? 's' : ''}
+                    </span>
+                  ) : (
+                    <span className="font-mono text-xs text-[#525C58] tabular-nums">
+                      {notifications.length}
+                    </span>
+                  )}
+                  <ChevronRight className="w-4 h-4 text-[#8A9490]" aria-hidden="true" />
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('listings')}
+                className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F7F8F7] transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-[#0F4C3A]/10 text-[#0F4C3A] flex items-center justify-center shrink-0">
+                    <Building2 className="w-4 h-4" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-[#14171A]">Mes Publications</div>
+                    <div className="text-xs text-[#525C58] truncate">
+                      Gérer mes chambres et maisons publiées
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="font-mono text-xs font-medium text-[#525C58] tabular-nums">
+                    {myRooms.length}
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-[#8A9490]" aria-hidden="true" />
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenPublishRoom();
+                }}
+                className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F7F8F7] transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-[#F1F3F2] text-[#0F4C3A] flex items-center justify-center shrink-0">
+                    <Plus className="w-4 h-4" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-[#14171A]">Publier un logement</div>
+                    <div className="text-xs text-[#525C58] truncate">
+                      Ajouter une chambre ou maison gratuitement
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-[#8A9490] shrink-0" aria-hidden="true" />
+              </button>
+
+              {onOpenShare && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenShare();
+                  }}
+                  className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F7F8F7] transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-[#F1F3F2] text-[#0F4C3A] flex items-center justify-center shrink-0">
+                      <Share2 className="w-4 h-4" aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-[#14171A]">
+                        Télécharger & Partager l’appli
+                      </div>
+                      <div className="text-xs text-[#525C58] truncate">
+                        WhatsApp, Facebook, TikTok, Instagram
+                      </div>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-[#8A9490] shrink-0" aria-hidden="true" />
+                </button>
+              )}
+
+              <a
+                href={buildCoordinatorContactUrl()}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F7F8F7] transition-colors"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-[#15803D]/12 text-[#15803D] flex items-center justify-center shrink-0">
+                    <MessageCircle className="w-4 h-4" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-[#14171A]">
+                      Liaison WhatsApp ({COORDINATOR_WHATSAPP_DISPLAY})
+                    </div>
+                    <div className="text-xs text-[#525C58] truncate">
+                      Assistance visites et mise en relation
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-[#8A9490] shrink-0" aria-hidden="true" />
+              </a>
+
+              {onOpenPrivacy && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenPrivacy();
+                  }}
+                  className="w-full min-h-[58px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F7F8F7] transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-[#F1F3F2] text-[#525C58] flex items-center justify-center shrink-0">
+                      <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-[#14171A]">
+                        Confidentialité & Conditions
+                      </div>
+                      <div className="text-xs text-[#525C58] truncate">
+                        Protection des contacts et règles
+                      </div>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-[#8A9490] shrink-0" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          ) : activeTab === 'profile' ? (
             <form onSubmit={handleSaveProfile} className="space-y-5">
               {/* Photo Editor */}
               <div className="p-4 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl flex flex-col sm:flex-row sm:items-center gap-4">
@@ -974,6 +1121,18 @@ export function UserSpaceModal({
               )}
             </div>
           )}
+        </div>
+
+        {/* Pinned Bottom Red Sign Out Bar */}
+        <div className="p-4 border-t border-[#E4E7E5] bg-white shrink-0">
+          <button
+            type="button"
+            onClick={onSignOut}
+            className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FECACA] text-[#B91C1C] text-sm font-semibold rounded-xl transition-colors cursor-pointer"
+          >
+            <LogOut className="w-4 h-4" aria-hidden="true" />
+            <span>Se déconnecter</span>
+          </button>
         </div>
       </div>
     </div>

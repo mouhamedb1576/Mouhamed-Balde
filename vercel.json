@@ -1,6 +1,14 @@
 {
   "headers": [
     {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+        { "key": "Permissions-Policy", "value": "camera=(self), geolocation=(self), microphone=()" }
+      ]
+    },
+    {
       "source": "/.well-known/assetlinks.json",
       "headers": [
         { "key": "Content-Type", "value": "application/json; charset=utf-8" },
@@ -18,6 +26,12 @@
       "headers": [
         { "key": "Cache-Control", "value": "no-cache, must-revalidate" }
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/((?!\\.well-known/|assets/|src/|sw\\.js|workbox-.*\\.js|manifest\\.webmanifest|favicon\\.ico|robots\\.txt|og-image\\.jpg|logo-labyrinthe-kolda\\.png|pwa-.*\\.png|apple-touch-icon\\.png).*)",
+      "destination": "/index.html"
     }
   ]
 }

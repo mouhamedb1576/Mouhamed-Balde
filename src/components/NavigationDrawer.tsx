@@ -1,0 +1,295 @@
+import {
+  Bell,
+  ChevronRight,
+  Home,
+  LogOut,
+  MessageCircle,
+  Plus,
+  Search,
+  Share2,
+  ShieldCheck,
+  User as UserIcon,
+  X,
+} from 'lucide-react';
+import { COORDINATOR_WHATSAPP_DISPLAY } from '../types';
+import { buildCoordinatorContactUrl } from '../utils/whatsapp';
+
+export type AppView = 'home' | 'search' | 'demandes' | 'share';
+
+interface NavigationDrawerProps {
+  open: boolean;
+  activeView: AppView;
+  displayName: string;
+  subtitle: string;
+  photoUrl: string;
+  initials: string;
+  unreadCount: number;
+  onClose: () => void;
+  onNavigate: (view: AppView) => void;
+  onOpenPublish: () => void;
+  onOpenProfile: (tab?: 'menu' | 'profile' | 'messages' | 'listings') => void;
+  onOpenPrivacy: () => void;
+  onSignOut: () => Promise<void>;
+}
+
+export function NavigationDrawer({
+  open,
+  activeView,
+  displayName,
+  subtitle,
+  photoUrl,
+  initials,
+  unreadCount,
+  onClose,
+  onNavigate,
+  onOpenPublish,
+  onOpenProfile,
+  onOpenPrivacy,
+  onSignOut,
+}: NavigationDrawerProps) {
+  if (!open) return null;
+
+  const menuItems: Array<{
+    key: string;
+    label: string;
+    hint: string;
+    icon: typeof Home;
+    active?: boolean;
+    badge?: string;
+    onClick: () => void;
+  }> = [
+    {
+      key: 'home',
+      label: 'Accueil',
+      hint: 'Vue rapide et sélection du moment',
+      icon: Home,
+      active: activeView === 'home',
+      onClick: () => {
+        onNavigate('home');
+        onClose();
+      },
+    },
+    {
+      key: 'search',
+      label: 'Chercher un logement',
+      hint: 'Chambres, studios et maisons à Kolda',
+      icon: Search,
+      active: activeView === 'search',
+      onClick: () => {
+        onNavigate('search');
+        onClose();
+      },
+    },
+    {
+      key: 'publish',
+      label: 'Publier un logement',
+      hint: 'Ajouter des photos et un prix',
+      icon: Plus,
+      onClick: () => {
+        onClose();
+        onOpenPublish();
+      },
+    },
+    {
+      key: 'demandes',
+      label: 'Demandes & Contact',
+      hint: 'Laisser son numéro ou suivre les visites',
+      icon: MessageCircle,
+      active: activeView === 'demandes',
+      onClick: () => {
+        onNavigate('demandes');
+        onClose();
+      },
+    },
+    {
+      key: 'messages',
+      label: 'Messages & Alertes',
+      hint: 'Notifications reçues sur votre espace',
+      icon: Bell,
+      badge: unreadCount > 0 ? `${unreadCount}` : undefined,
+      onClick: () => {
+        onClose();
+        onOpenProfile('messages');
+      },
+    },
+    {
+      key: 'share',
+      label: 'Télécharger & Partager l’appli',
+      hint: 'WhatsApp, Facebook, TikTok, Instagram',
+      icon: Share2,
+      active: activeView === 'share',
+      onClick: () => {
+        onNavigate('share');
+        onClose();
+      },
+    },
+  ];
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-[2px]"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Menu de navigation"
+      onClick={onClose}
+    >
+      <aside
+        className="w-full max-w-xs sm:max-w-sm bg-white h-full flex flex-col shadow-2xl border-l border-[#E4E7E5]"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Drawer Header with Profile shortcut */}
+        <div className="px-5 py-4 border-b border-[#E4E7E5] flex items-center justify-between gap-3 bg-[#F7F8F7]">
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onOpenProfile('menu');
+            }}
+            className="flex items-center gap-3 min-w-0 text-left cursor-pointer"
+          >
+            <div className="w-11 h-11 rounded-full overflow-hidden border border-[#0F4C3A]/30 bg-[#0F4C3A] text-white flex items-center justify-center shrink-0">
+              {photoUrl ? (
+                <img
+                  src={photoUrl}
+                  alt={displayName}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <span className="font-display text-sm font-semibold">{initials}</span>
+              )}
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm font-semibold text-[#14171A] truncate">
+                {displayName}
+              </div>
+              <div className="text-xs text-[#525C58] truncate">{subtitle}</div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fermer le menu"
+            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#525C58] hover:text-[#14171A] rounded-lg hover:bg-white cursor-pointer shrink-0"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Organized Navigation List */}
+        <nav className="flex-1 overflow-y-auto divide-y divide-[#F1F3F2] px-2 py-2">
+          {menuItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={item.onClick}
+                className={`w-full min-h-[58px] px-3 py-2.5 flex items-center justify-between gap-3 rounded-xl text-left transition-colors cursor-pointer ${
+                  item.active
+                    ? 'bg-[#0F4C3A]/8 text-[#0F4C3A]'
+                    : 'text-[#14171A] hover:bg-[#F7F8F7]'
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div
+                    className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
+                      item.active
+                        ? 'bg-[#0F4C3A] text-white'
+                        : 'bg-[#F1F3F2] text-[#0F4C3A]'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium truncate">{item.label}</div>
+                    <div className="text-[11px] text-[#525C58] truncate">{item.hint}</div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {item.badge && (
+                    <span className="text-xs font-mono font-semibold text-[#0F4C3A] tabular-nums">
+                      {item.badge}
+                    </span>
+                  )}
+                  <ChevronRight className="w-4 h-4 text-[#8A9490]" aria-hidden="true" />
+                </div>
+              </button>
+            );
+          })}
+
+          {/* Profile & Liaison utility rows */}
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onOpenProfile('menu');
+            }}
+            className="w-full min-h-[54px] px-3 py-2.5 flex items-center justify-between gap-3 rounded-xl text-left text-[#14171A] hover:bg-[#F7F8F7] transition-colors cursor-pointer"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-lg bg-[#F1F3F2] text-[#0F4C3A] flex items-center justify-center shrink-0">
+                <UserIcon className="w-4 h-4" aria-hidden="true" />
+              </div>
+              <span className="text-sm font-medium">Mon Profil & Publications</span>
+            </div>
+            <ChevronRight className="w-4 h-4 text-[#8A9490]" aria-hidden="true" />
+          </button>
+
+          <a
+            href={buildCoordinatorContactUrl()}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full min-h-[54px] px-3 py-2.5 flex items-center justify-between gap-3 rounded-xl text-left text-[#14171A] hover:bg-[#F7F8F7] transition-colors"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-lg bg-[#15803D]/12 text-[#15803D] flex items-center justify-center shrink-0">
+                <MessageCircle className="w-4 h-4" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-medium">Liaison WhatsApp</div>
+                <div className="text-[11px] font-mono text-[#525C58] tabular-nums">
+                  {COORDINATOR_WHATSAPP_DISPLAY}
+                </div>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-[#8A9490]" aria-hidden="true" />
+          </a>
+
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onOpenPrivacy();
+            }}
+            className="w-full min-h-[52px] px-3 py-2.5 flex items-center justify-between gap-3 rounded-xl text-left text-[#525C58] hover:text-[#14171A] hover:bg-[#F7F8F7] transition-colors cursor-pointer"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-lg bg-[#F1F3F2] text-[#525C58] flex items-center justify-center shrink-0">
+                <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+              </div>
+              <span className="text-sm font-medium">Confidentialité & Conditions</span>
+            </div>
+            <ChevronRight className="w-4 h-4 text-[#8A9490]" aria-hidden="true" />
+          </button>
+        </nav>
+
+        {/* Bottom Red Sign Out */}
+        <div className="p-4 border-t border-[#E4E7E5] bg-white">
+          <button
+            type="button"
+            onClick={async () => {
+              onClose();
+              await onSignOut();
+            }}
+            className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FECACA] text-[#B91C1C] text-sm font-semibold rounded-xl transition-colors cursor-pointer"
+          >
+            <LogOut className="w-4 h-4" aria-hidden="true" />
+            <span>Se déconnecter</span>
+          </button>
+        </div>
+      </aside>
+    </div>
+  );
+}
