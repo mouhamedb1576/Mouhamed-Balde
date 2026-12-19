@@ -5,6 +5,7 @@ import {
   Camera,
   Download,
   ImagePlus,
+  Link2,
   Lock,
   Mail,
   MapPin,
@@ -12,11 +13,14 @@ import {
   Navigation,
   RefreshCw,
   ShieldCheck,
+  Square,
   Star,
   Trash2,
+  Upload,
+  Video,
   X,
 } from 'lucide-react';
-import { isUserVerified } from '../firebase';
+import { isUserVerified, uploadRoomVideoToStorage } from '../firebase';
 import {
   COORDINATOR_WHATSAPP_DISPLAY,
   KOLDA_QUARTIERS,
@@ -28,7 +32,15 @@ import {
 import {
   captureVideoFrame,
   compressImageFile,
+  formatVideoDuration,
+  isValidVideoHttpsUrl,
+  MAX_ROOM_PHOTOS,
+  MAX_ROOM_VIDEO_BYTES,
+  MAX_ROOM_VIDEO_DURATION_SEC,
+  pickSupportedVideoMimeType,
+  probeVideoFileDuration,
   triggerPhotoDownload,
+  triggerVideoDownload,
 } from '../utils/media';
 import {
   buildLandlordToCoordinatorUrl,
@@ -69,7 +81,7 @@ const IMAGE_PRESETS = [
   },
 ];
 
-const MAX_PHOTOS = 4;
+const MAX_PHOTOS = MAX_ROOM_PHOTOS;
 
 export function AdminRoomModal({
   open,
@@ -114,6 +126,28 @@ export function AdminRoomModal({
   const cameraFileInputRef = useRef<HTMLInputElement | null>(null);
   const galleryFileInputRef = useRef<HTMLInputElement | null>(null);
 
+  // Room tour video state (max 5 minutes)
+  const [videoBlob, setVideoBlob] = useState<Blob | null>(null);
+  const [videoExt, setVideoExt] = useState('mp4');
+  const [videoPreviewUrl, setVideoPreviewUrl] = useState<string>('');
+  const [videoDurationSec, setVideoDurationSec] = useState(0);
+  const [videoLinkInput, setVideoLinkInput] = useState('');
+  const [recordingVideo, setRecordingVideo] = useState(false);
+  const [videoRecorderOpen, setVideoRecorderOpen] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [videoUploadProgress, setVideoUploadProgress] = useState<number | null>(null);
+  const [videoStorageWarning, setVideoStorageWarning] = useState<string | null>(null);
+  const [processingVideo, setProcessingVideo] = useState(false);
+
+  const recorderVideoRef = useRef<HTMLVideoElement | null>(null);
+  const recorderStreamRef = useRef<MediaStream | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recordedChunksRef = useRef<Blob[]>([]);
+  const recordTimerRef = useRef<number | null>(null);
+  const recordStartMsRef = useRef<number>(0);
+  const videoCameraFileInputRef = useRef<HTMLInputElement | null>(null);
+  const videoGalleryFileInputRef = useRef<HTMLInputElement | null>(null);
+
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -125,18 +159,64 @@ export function AdminRoomModal({
     setCameraOpen(false);
   };
 
+  const stopVideoTimer = () => {
+    if (recordTimerRef.current !== null) {
+      window.clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+  };
+
+  const stopVideoRecorderStream = () => {
+    stopVideoTimer();
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      try {
+        mediaRecorderRef.current.stop();
+      } catch {
+        // Ignore already-stopped recorder
+      }
+    }
+    mediaRecorderRef.current = null;
+    if (recorderStreamRef.current) {
+      recorderStreamRef.current.getTracks().forEach((track) => track.stop());
+      recorderStreamRef.current = null;
+    }
+    setRecordingVideo(false);
+    setVideoRecorderOpen(false);
+  };
+
+  const clearSelectedVideo = () => {
+    if (videoPreviewUrl) {
+      URL.revokeObjectURL(videoPreviewUrl);
+    }
+    setVideoBlob(null);
+    setVideoPreviewUrl('');
+    setVideoDurationSec(0);
+    setVideoStorageWarning(null);
+    setVideoUploadProgress(null);
+  };
+
   useEffect(() => {
     if (open && user && userProfile?.neighborhood && KOLDA_QUARTIERS.includes(userProfile.neighborhood)) {
       setNeighborhood(userProfile.neighborhood);
     }
     if (!open) {
       stopCameraStream();
+      stopVideoRecorderStream();
       setActiveTab('publish');
     }
     return () => {
       stopCameraStream();
+      stopVideoRecorderStream();
     };
   }, [open, user, userProfile]);
+
+  useEffect(() => {
+    return () => {
+      if (videoPreviewUrl) {
+        URL.revokeObjectURL(videoPreviewUrl);
+      }
+    };
+  }, [videoPreviewUrl]);
 
   if (!open) return null;
 
@@ -238,6 +318,160 @@ export function AdminRoomModal({
     });
   };
 
+  const applyLocalVideo = (blob: Blob, durationSec: number, ext: string) => {
+    if (videoPreviewUrl) {
+      URL.revokeObjectURL(videoPreviewUrl);
+    }
+    const nextUrl = URL.createObjectURL(blob);
+    setVideoBlob(blob);
+    setVideoExt(ext);
+    setVideoPreviewUrl(nextUrl);
+    setVideoDurationSec(Math.min(MAX_ROOM_VIDEO_DURATION_SEC, Math.max(0, Math.round(durationSec))));
+    setVideoStorageWarning(null);
+    setVideoLinkInput('');
+  };
+
+  const handleOpenVideoRecorder = async () => {
+    setErrorMsg(null);
+    setVideoStorageWarning(null);
+    stopCameraStream();
+
+    if (
+      typeof navigator === 'undefined' ||
+      !navigator.mediaDevices ||
+      !navigator.mediaDevices.getUserMedia ||
+      typeof MediaRecorder === 'undefined'
+    ) {
+      videoCameraFileInputRef.current?.click();
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' } },
+        audio: true,
+      });
+      recorderStreamRef.current = stream;
+      setVideoRecorderOpen(true);
+      setRecordingSeconds(0);
+      requestAnimationFrame(() => {
+        if (recorderVideoRef.current) {
+          recorderVideoRef.current.srcObject = stream;
+        }
+      });
+    } catch {
+      // Fallback to native phone camera app (video mode)
+      videoCameraFileInputRef.current?.click();
+    }
+  };
+
+  const handleStartVideoRecording = () => {
+    const stream = recorderStreamRef.current;
+    if (!stream || recordingVideo) return;
+    setErrorMsg(null);
+    recordedChunksRef.current = [];
+    const chosen = pickSupportedVideoMimeType();
+    try {
+      const recorder = new MediaRecorder(
+        stream,
+        chosen ? { mimeType: chosen.mimeType, videoBitsPerSecond: 900_000 } : undefined
+      );
+      const ext = chosen?.ext || 'webm';
+      mediaRecorderRef.current = recorder;
+      recordStartMsRef.current = Date.now();
+      setRecordingSeconds(0);
+
+      recorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          recordedChunksRef.current.push(event.data);
+        }
+      };
+
+      recorder.onstop = () => {
+        stopVideoTimer();
+        const elapsedSec = Math.max(1, Math.round((Date.now() - recordStartMsRef.current) / 1000));
+        const blobType = chosen?.mimeType.split(';')[0] || 'video/webm';
+        const blob = new Blob(recordedChunksRef.current, { type: blobType });
+        recordedChunksRef.current = [];
+
+        if (recorderStreamRef.current) {
+          recorderStreamRef.current.getTracks().forEach((t) => t.stop());
+          recorderStreamRef.current = null;
+        }
+        setRecordingVideo(false);
+        setVideoRecorderOpen(false);
+
+        if (blob.size === 0) {
+          setErrorMsg('Aucune vidéo enregistrée. Réessayez.');
+          return;
+        }
+        if (blob.size > MAX_ROOM_VIDEO_BYTES) {
+          setErrorMsg('La vidéo dépasse 50 Mo. Enregistrez une séquence plus courte.');
+          return;
+        }
+        applyLocalVideo(blob, Math.min(elapsedSec, MAX_ROOM_VIDEO_DURATION_SEC), ext);
+      };
+
+      recorder.start(500);
+      setRecordingVideo(true);
+      recordTimerRef.current = window.setInterval(() => {
+        const secs = Math.floor((Date.now() - recordStartMsRef.current) / 1000);
+        setRecordingSeconds(secs);
+        if (secs >= MAX_ROOM_VIDEO_DURATION_SEC) {
+          if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+            mediaRecorderRef.current.stop();
+          }
+        }
+      }, 250);
+    } catch {
+      stopVideoRecorderStream();
+      videoCameraFileInputRef.current?.click();
+    }
+  };
+
+  const handleStopVideoRecording = () => {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      mediaRecorderRef.current.stop();
+    } else {
+      stopVideoRecorderStream();
+    }
+  };
+
+  const handleVideoFileSelected = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setErrorMsg(null);
+    setVideoStorageWarning(null);
+    if (!file.type.startsWith('video/')) {
+      setErrorMsg('Veuillez sélectionner un fichier vidéo valide (MP4, WebM, MOV).');
+      return;
+    }
+    if (file.size > MAX_ROOM_VIDEO_BYTES) {
+      setErrorMsg('Cette vidéo dépasse 50 Mo. Choisissez une vidéo plus légère (5 min max).');
+      return;
+    }
+
+    setProcessingVideo(true);
+    try {
+      const durationSec = await probeVideoFileDuration(file);
+      if (durationSec > MAX_ROOM_VIDEO_DURATION_SEC + 1) {
+        setErrorMsg(
+          `Cette vidéo dure ${formatVideoDuration(durationSec)}. La limite maximale est de 5 minutes (05:00).`
+        );
+        return;
+      }
+      const extMatch = file.name.match(/\.([a-z0-9]+)$/i);
+      const ext = extMatch?.[1]?.toLowerCase() || (file.type.includes('webm') ? 'webm' : 'mp4');
+      applyLocalVideo(file, durationSec, ext);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Impossible de lire cette vidéo.');
+    } finally {
+      setProcessingVideo(false);
+    }
+  };
+
   const handleDetectGps = () => {
     setErrorMsg(null);
     if (!navigator.geolocation) {
@@ -293,11 +527,55 @@ export function AdminRoomModal({
     }. Pour visiter ou louer, contactez uniquement Le Labyrinthe Kolda au ${COORDINATOR_WHATSAPP_DISPLAY}.`;
     const finalDescription = (trimmedDesc.length >= 10 ? trimmedDesc : fallbackDesc).slice(0, 800);
 
+    const trimmedVideoLink = videoLinkInput.trim();
+    if (!videoBlob && trimmedVideoLink && !isValidVideoHttpsUrl(trimmedVideoLink)) {
+      setErrorMsg('Le lien vidéo doit commencer par https:// (YouTube, Google Drive, TikTok, etc.).');
+      return;
+    }
+
     const primaryImage = photos[0] || IMAGE_PRESETS[0].url;
     const galleryUrls = photos.slice(1, MAX_PHOTOS);
 
     setSaving(true);
+    setVideoStorageWarning(null);
+    let finalVideoUrl = trimmedVideoLink;
+    let finalVideoDuration = videoDurationSec;
+
     try {
+      if (videoBlob && user) {
+        setVideoUploadProgress(0);
+        try {
+          finalVideoUrl = await uploadRoomVideoToStorage(
+            videoBlob,
+            user.uid,
+            videoExt,
+            (pct) => setVideoUploadProgress(pct)
+          );
+        } catch (uploadErr) {
+          setVideoUploadProgress(null);
+          setSaving(false);
+          const errCode =
+            typeof uploadErr === 'object' && uploadErr !== null && 'code' in uploadErr
+              ? String((uploadErr as { code: unknown }).code)
+              : uploadErr instanceof Error
+                ? uploadErr.message
+                : '';
+          const storageHint =
+            errCode.includes('storage/unauthorized') ||
+            errCode.includes('storage/bucket-not-found') ||
+            errCode.includes('storage/retry-limit-exceeded') ||
+            errCode === 'STORAGE_TIMEOUT'
+              ? 'Le stockage vidéo direct Firebase Storage n’est pas encore activé ou autorisé sur ce projet.'
+              : 'L’envoi direct de la vidéo a échoué (connexion lente ou stockage indisponible).';
+          setVideoStorageWarning(
+            `${storageHint} Vous pouvez télécharger votre vidéo pour la mettre sur YouTube/Google Drive et coller son lien HTTPS ci-dessous, ou la retirer pour publier les 5 photos tout de suite.`
+          );
+          return;
+        }
+      } else if (!videoBlob) {
+        finalVideoDuration = 0;
+      }
+
       await onCreateRoom({
         title: title.trim().slice(0, 100),
         category,
@@ -312,6 +590,8 @@ export function AdminRoomModal({
         amenities,
         imageUrl: primaryImage,
         galleryUrls,
+        videoUrl: finalVideoUrl.slice(0, 500),
+        videoDurationSec: Math.max(0, Math.min(MAX_ROOM_VIDEO_DURATION_SEC, Math.round(finalVideoDuration))),
         available: true,
         verifiedOnSite: false,
         contactName: '',
@@ -324,11 +604,14 @@ export function AdminRoomModal({
       setAmenitiesText('');
       setPhotos([IMAGE_PRESETS[0].url]);
       setHasCustomPhoto(false);
+      clearSelectedVideo();
+      setVideoLinkInput('');
       setAcceptedTerms(false);
       onClose();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Erreur lors de la publication.');
     } finally {
+      setVideoUploadProgress(null);
       setSaving(false);
     }
   };
@@ -351,7 +634,7 @@ export function AdminRoomModal({
               Espace Bailleur — Le Labyrinthe Kolda
             </h2>
             <p className="text-xs text-[#525C58] mt-0.5">
-              Publiez jusqu’à 4 photos HD et gérez vos chambres en toute confidentialité ({COORDINATOR_WHATSAPP_DISPLAY}).
+              Publiez jusqu’à 5 photos HD et une vidéo (5 min max) en toute confidentialité ({COORDINATOR_WHATSAPP_DISPLAY}).
             </p>
           </div>
           <button
@@ -579,11 +862,11 @@ export function AdminRoomModal({
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-5">
-                {/* 1. Multi-Photo Capture & Upload Section (up to 4 photos) */}
+                {/* 1. Multi-Photo Capture & Upload Section (up to 5 photos) */}
                 <div className="p-4 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-[#14171A]">
-                      1. Photos de la chambre ou maison ({hasCustomPhoto ? photos.length : 0} / {MAX_PHOTOS})
+                      1. Photos de la chambre, studio ou maison ({hasCustomPhoto ? photos.length : 0} / {MAX_PHOTOS})
                     </span>
                     {hasCustomPhoto && photos[0] && (
                       <button
@@ -641,7 +924,9 @@ export function AdminRoomModal({
                           className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C] cursor-pointer"
                         >
                           <Camera className="w-4 h-4" aria-hidden="true" />
-                          <span>Capturer ({photos.length + (hasCustomPhoto ? 1 : 0)}/{MAX_PHOTOS})</span>
+                          <span>
+                            Capturer ({hasCustomPhoto ? Math.min(MAX_PHOTOS, photos.length + 1) : 1}/{MAX_PHOTOS})
+                          </span>
                         </button>
                       </div>
                     </div>
@@ -679,7 +964,7 @@ export function AdminRoomModal({
                             className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white border border-[#E4E7E5] text-[#14171A] text-xs font-medium rounded-lg hover:bg-[#F1F3F2] transition-colors cursor-pointer"
                           >
                             <ImagePlus className="w-4 h-4 text-[#0F4C3A]" aria-hidden="true" />
-                            <span>Importer jusqu’à 4 photos du téléphone</span>
+                            <span>Importer jusqu’à {MAX_PHOTOS} photos du téléphone</span>
                           </button>
 
                           <select
@@ -708,7 +993,7 @@ export function AdminRoomModal({
                       </div>
 
                       {hasCustomPhoto && photos.length > 0 && (
-                        <div className="grid grid-cols-4 gap-2 pt-1">
+                        <div className="grid grid-cols-5 gap-2 pt-1">
                           {photos.map((photo, idx) => (
                             <div
                               key={`upload-thumb-${idx}`}
@@ -748,6 +1033,208 @@ export function AdminRoomModal({
                           ))}
                         </div>
                       )}
+                    </div>
+                  )}
+                </div>
+
+                {/* 2. Short Tour Video Section (optional, up to 5 minutes) */}
+                <div className="p-4 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#14171A]">
+                      <Video className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
+                      <span>2. Vidéo de visite (facultative · 5 min max)</span>
+                    </span>
+                    {videoBlob && (
+                      <span className="font-mono text-[11px] font-semibold text-[#0F4C3A] tabular-nums">
+                        {videoDurationSec > 0 ? `${formatVideoDuration(videoDurationSec)} · ` : ''}
+                        {(videoBlob.size / (1024 * 1024)).toFixed(1)} Mo
+                      </span>
+                    )}
+                  </div>
+
+                  <input
+                    ref={videoCameraFileInputRef}
+                    type="file"
+                    accept="video/*"
+                    capture="environment"
+                    onChange={handleVideoFileSelected}
+                    className="hidden"
+                  />
+                  <input
+                    ref={videoGalleryFileInputRef}
+                    type="file"
+                    accept="video/*"
+                    onChange={handleVideoFileSelected}
+                    className="hidden"
+                  />
+
+                  {videoRecorderOpen ? (
+                    <div className="space-y-3">
+                      <div className="relative aspect-video w-full bg-black rounded-lg overflow-hidden">
+                        <video
+                          ref={recorderVideoRef}
+                          autoPlay
+                          playsInline
+                          muted
+                          className="w-full h-full object-cover"
+                        />
+                        <div className="absolute top-2.5 left-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/70 text-white text-[11px] font-mono tabular-nums">
+                          <span
+                            className={`w-2 h-2 rounded-full ${
+                              recordingVideo ? 'bg-[#DC2626] animate-pulse' : 'bg-white/60'
+                            }`}
+                          />
+                          <span>
+                            {formatVideoDuration(recordingSeconds)} / 05:00
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between gap-3">
+                        <button
+                          type="button"
+                          onClick={stopVideoRecorderStream}
+                          className="px-4 py-2 bg-white border border-[#E4E7E5] text-xs font-medium rounded-lg hover:bg-[#F1F3F2] cursor-pointer"
+                        >
+                          Fermer
+                        </button>
+                        {!recordingVideo ? (
+                          <button
+                            type="button"
+                            onClick={handleStartVideoRecording}
+                            className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs font-semibold rounded-lg cursor-pointer"
+                          >
+                            <Video className="w-4 h-4" aria-hidden="true" />
+                            <span>Démarrer l’enregistrement</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={handleStopVideoRecording}
+                            className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-xs font-semibold rounded-lg cursor-pointer"
+                          >
+                            <Square className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                            <span>Terminer ({formatVideoDuration(recordingSeconds)})</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ) : videoPreviewUrl ? (
+                    <div className="space-y-2.5">
+                      <div className="aspect-video w-full bg-black rounded-lg overflow-hidden border border-[#E4E7E5]">
+                        <video
+                          src={videoPreviewUrl}
+                          controls
+                          playsInline
+                          className="w-full h-full object-contain"
+                        />
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            triggerVideoDownload(
+                              videoBlob || videoPreviewUrl,
+                              `${title.trim() || 'visite-logement-kolda'}.${videoExt}`
+                            )
+                          }
+                          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0F4C3A] hover:underline cursor-pointer"
+                        >
+                          <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Télécharger la vidéo</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={clearSelectedVideo}
+                          className="inline-flex items-center gap-1 text-xs font-medium text-[#8C3B2B] hover:underline cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Retirer la vidéo</span>
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        disabled={processingVideo}
+                        onClick={handleOpenVideoRecorder}
+                        className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C] transition-colors cursor-pointer disabled:opacity-60"
+                      >
+                        <Video className="w-4 h-4" aria-hidden="true" />
+                        <span>{processingVideo ? 'Vérification...' : 'Filmer une vidéo (5 min max)'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={processingVideo}
+                        onClick={() => videoGalleryFileInputRef.current?.click()}
+                        className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white border border-[#E4E7E5] text-[#14171A] text-xs font-medium rounded-lg hover:bg-[#F1F3F2] transition-colors cursor-pointer disabled:opacity-60"
+                      >
+                        <Upload className="w-4 h-4 text-[#0F4C3A]" aria-hidden="true" />
+                        <span>Importer une vidéo (5 min max)</span>
+                      </button>
+                    </div>
+                  )}
+
+                  {!videoBlob && (
+                    <div className="pt-1 space-y-1">
+                      <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#525C58]">
+                        <Link2 className="w-3 h-3 text-[#0F4C3A]" aria-hidden="true" />
+                        <span>Ou coller un lien vidéo (YouTube, Google Drive, TikTok, Facebook)</span>
+                      </label>
+                      <input
+                        type="url"
+                        value={videoLinkInput}
+                        onChange={(e) => setVideoLinkInput(e.target.value)}
+                        placeholder="https://youtu.be/... ou https://drive.google.com/..."
+                        className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-lg text-xs text-[#14171A]"
+                      />
+                    </div>
+                  )}
+
+                  {videoUploadProgress !== null && (
+                    <div className="space-y-1 pt-1">
+                      <div className="flex items-center justify-between text-[11px] font-medium text-[#0F4C3A] tabular-nums">
+                        <span>Envoi de la vidéo en cours...</span>
+                        <span>{videoUploadProgress}%</span>
+                      </div>
+                      <div className="h-2 w-full rounded-full bg-[#DCE4E0] overflow-hidden">
+                        <div
+                          className="h-full bg-[#0F4C3A] transition-all duration-150"
+                          style={{ width: `${videoUploadProgress}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {videoStorageWarning && (
+                    <div
+                      role="alert"
+                      className="p-3 rounded-lg bg-[#FEF3C7] border border-[#F59E0B]/40 text-xs text-[#78350F] space-y-2"
+                    >
+                      <p className="leading-relaxed">{videoStorageWarning}</p>
+                      <div className="flex flex-wrap items-center gap-3">
+                        {videoBlob && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              triggerVideoDownload(
+                                videoBlob,
+                                `${title.trim() || 'visite-logement-kolda'}.${videoExt}`
+                              )
+                            }
+                            className="font-semibold underline cursor-pointer"
+                          >
+                            Télécharger la vidéo
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={clearSelectedVideo}
+                          className="font-semibold text-[#0F4C3A] underline cursor-pointer"
+                        >
+                          Retirer et publier les photos
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -806,7 +1293,7 @@ export function AdminRoomModal({
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#14171A]">
                       <MapPin className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
-                      <span>2. Localisation</span>
+                      <span>3. Localisation</span>
                     </span>
                     <button
                       type="button"
@@ -990,10 +1477,14 @@ export function AdminRoomModal({
                   </button>
                   <button
                     type="submit"
-                    disabled={saving || processingPhoto}
+                    disabled={saving || processingPhoto || processingVideo || recordingVideo}
                     className="px-5 py-2.5 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C] disabled:opacity-60 cursor-pointer"
                   >
-                    {saving ? 'Publication...' : 'Publier sur l’application'}
+                    {videoUploadProgress !== null
+                      ? `Envoi vidéo ${videoUploadProgress}%...`
+                      : saving
+                        ? 'Publication...'
+                        : 'Publier sur l’application'}
                   </button>
                 </div>
               </form>

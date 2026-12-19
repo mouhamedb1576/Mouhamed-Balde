@@ -1,0 +1,38 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Global default deny
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    // Room tour videos (5 min max, <= 50 MB, video/* only)
+    match /rooms/{ownerUid}/{fileName} {
+      // Public catalog viewers can play listing tour videos
+      allow read: if true;
+
+      // Only the verified owner can upload a video into their own folder
+      allow create, update: if request.auth != null &&
+        request.auth.uid == ownerUid &&
+        (
+          request.auth.token.email_verified == true ||
+          (
+            'email' in request.auth.token &&
+            request.auth.token.email.matches('^phone\\.[0-9]{8,15}@labyrinthe-kolda\\.app$')
+          )
+        ) &&
+        request.resource.size > 0 &&
+        request.resource.size <= 50 * 1024 * 1024 &&
+        request.resource.contentType.matches('video/(mp4|webm|quicktime|x-m4v|ogg)');
+
+      // Only the owner or primary admin can delete
+      allow delete: if request.auth != null && (
+        request.auth.uid == ownerUid ||
+        (
+          request.auth.token.email_verified == true &&
+          request.auth.token.email == 'medzaa98@gmail.com'
+        )
+      );
+    }
+  }
+}

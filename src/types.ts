@@ -70,6 +70,8 @@ export interface Room {
   amenities: string[];
   imageUrl: string;
   galleryUrls: string[];
+  videoUrl?: string;
+  videoDurationSec?: number;
   available: boolean;
   verifiedOnSite: boolean;
   contactName: string;

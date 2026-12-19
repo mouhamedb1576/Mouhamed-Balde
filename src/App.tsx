@@ -74,6 +74,7 @@ import { DEFAULT_ROOMS } from './data/defaultRooms';
 import {
   auth,
   db,
+  deleteRoomVideoFromStorage,
   formatFirebaseAuthError,
   getPublicDisplayEmail,
   handleFirestoreError,
@@ -455,6 +456,11 @@ export default function App() {
             amenities: Array.isArray(data.amenities) ? data.amenities.map(String) : [],
             imageUrl: String(data.imageUrl ?? ''),
             galleryUrls: Array.isArray(data.galleryUrls) ? data.galleryUrls.map(String) : [],
+            videoUrl: typeof data.videoUrl === 'string' ? data.videoUrl : '',
+            videoDurationSec:
+              typeof data.videoDurationSec === 'number' && Number.isFinite(data.videoDurationSec)
+                ? Math.max(0, Math.min(300, Math.round(data.videoDurationSec)))
+                : 0,
             available: Boolean(data.available),
             verifiedOnSite: Boolean(data.verifiedOnSite),
             contactName: String(data.contactName ?? ''),
@@ -909,7 +915,9 @@ export default function App() {
         description: roomInput.description,
         amenities: roomInput.amenities,
         imageUrl: roomInput.imageUrl,
-        galleryUrls: roomInput.galleryUrls.slice(0, 3),
+        galleryUrls: roomInput.galleryUrls.slice(0, 4),
+        videoUrl: (roomInput.videoUrl ?? '').trim().slice(0, 500),
+        videoDurationSec: Math.max(0, Math.min(300, Math.round(roomInput.videoDurationSec ?? 0))),
         available: roomInput.available,
         verifiedOnSite: isAdmin ? Boolean(roomInput.verifiedOnSite) : false,
         ownerUid: user.uid,
@@ -984,6 +992,9 @@ export default function App() {
       await deleteDoc(doc(db, 'rooms', room.id));
       if (privateContacts[room.id]) {
         await deleteDoc(doc(db, 'roomPrivateContacts', room.id));
+      }
+      if (room.videoUrl) {
+        void deleteRoomVideoFromStorage(room.videoUrl);
       }
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, path);

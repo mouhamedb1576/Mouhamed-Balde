@@ -6,12 +6,15 @@ import {
   ChevronRight,
   Copy,
   Download,
+  ExternalLink,
   MapPin,
   MessageCircle,
   MessageSquare,
   Phone,
+  Play,
   Share2,
   ShieldCheck,
+  Video,
   X,
 } from 'lucide-react';
 import {
@@ -20,7 +23,11 @@ import {
   ROOM_CATEGORY_LABELS,
   type Room,
 } from '../types';
-import { triggerPhotoDownload } from '../utils/media';
+import {
+  formatVideoDuration,
+  parseRoomVideo,
+  triggerPhotoDownload,
+} from '../utils/media';
 import {
   buildAdminToLandlordWhatsappUrl,
   buildCoordinatorContactUrl,
@@ -51,10 +58,12 @@ export function RoomDetailModal({
 }: RoomDetailModalProps) {
   const [imgFailed, setImgFailed] = useState(false);
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
+  const [showVideo, setShowVideo] = useState(false);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     setActivePhotoIdx(0);
+    setShowVideo(false);
     setImgFailed(false);
   }, [room?.id]);
 
@@ -62,6 +71,8 @@ export function RoomDetailModal({
 
   const allPhotos = [room.imageUrl, ...(room.galleryUrls || [])].filter(Boolean);
   const currentPhoto = allPhotos[activePhotoIdx] || room.imageUrl;
+  const parsedVideo = parseRoomVideo(room.videoUrl);
+  const hasVideo = parsedVideo.kind !== 'none';
 
   const shareText = buildRoomShareText(room, appUrl);
   const shareUrl = buildRoomShareUrl(room, appUrl);
@@ -128,8 +139,40 @@ export function RoomDetailModal({
 
         <div className="grid grid-cols-1 md:grid-cols-2">
           <div className="bg-[#F1F3F2] flex flex-col">
-            <div className="relative aspect-[4/3] md:flex-1 bg-[#E4E7E5]">
-              {!imgFailed && currentPhoto ? (
+            <div className="relative aspect-[4/3] md:flex-1 bg-[#14171A]">
+              {showVideo && hasVideo ? (
+                parsedVideo.kind === 'direct' ? (
+                  <video
+                    src={parsedVideo.src}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    className="w-full h-full object-contain bg-black"
+                  />
+                ) : parsedVideo.kind === 'youtube' || parsedVideo.kind === 'gdrive' ? (
+                  <iframe
+                    src={parsedVideo.embedUrl}
+                    title={`Vidéo de visite — ${room.title}`}
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                    className="w-full h-full border-0 bg-black"
+                  />
+                ) : (
+                  <div className="w-full h-full min-h-[240px] flex flex-col items-center justify-center p-6 text-center bg-gradient-to-br from-[#082B20] to-[#0F4C3A] text-white gap-3">
+                    <Video className="w-10 h-10 text-[#FDE68A]" aria-hidden="true" />
+                    <div className="text-sm font-semibold">Vidéo de visite disponible</div>
+                    <a
+                      href={parsedVideo.watchUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#FDE68A] hover:bg-[#F6D365] text-[#082B20] text-xs font-semibold transition-colors"
+                    >
+                      <ExternalLink className="w-4 h-4" aria-hidden="true" />
+                      <span>{parsedVideo.label}</span>
+                    </a>
+                  </div>
+                )
+              ) : !imgFailed && currentPhoto ? (
                 <img
                   src={currentPhoto}
                   alt={`${room.title} — photo ${activePhotoIdx + 1}`}
@@ -138,13 +181,13 @@ export function RoomDetailModal({
                   className="w-full h-full object-cover"
                 />
               ) : (
-                <div className="w-full h-full min-h-[240px] flex flex-col items-center justify-center p-6 text-[#525C58]">
+                <div className="w-full h-full min-h-[240px] flex flex-col items-center justify-center p-6 bg-[#E4E7E5] text-[#525C58]">
                   <BedDouble className="w-10 h-10 mb-2 text-[#0F4C3A]" />
                   <span className="text-sm font-medium">{room.title}</span>
                 </div>
               )}
 
-              {allPhotos.length > 1 && (
+              {!showVideo && allPhotos.length > 1 && (
                 <>
                   <button
                     type="button"
@@ -167,20 +210,37 @@ export function RoomDetailModal({
                   </span>
                 </>
               )}
+
+              {!showVideo && hasVideo && (
+                <button
+                  type="button"
+                  onClick={() => setShowVideo(true)}
+                  className="absolute bottom-2.5 left-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0F4C3A]/95 hover:bg-[#0B3A2C] text-white text-[11px] font-semibold shadow-md cursor-pointer"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                  <span>
+                    Voir la vidéo
+                    {room.videoDurationSec && room.videoDurationSec > 0
+                      ? ` (${formatVideoDuration(room.videoDurationSec)})`
+                      : ''}
+                  </span>
+                </button>
+              )}
             </div>
 
-            {allPhotos.length > 1 && (
-              <div className="px-3 pt-2.5 pb-1 bg-[#F7F8F7] grid grid-cols-4 gap-2">
+            {(allPhotos.length > 1 || hasVideo) && (
+              <div className="px-3 pt-2.5 pb-2 bg-[#F7F8F7] grid grid-cols-5 sm:grid-cols-6 gap-1.5">
                 {allPhotos.map((photo, idx) => (
                   <button
                     key={`${room.id}-thumb-${idx}`}
                     type="button"
                     onClick={() => {
+                      setShowVideo(false);
                       setImgFailed(false);
                       setActivePhotoIdx(idx);
                     }}
                     className={`aspect-[4/3] rounded overflow-hidden border-2 cursor-pointer transition-opacity ${
-                      idx === activePhotoIdx
+                      !showVideo && idx === activePhotoIdx
                         ? 'border-[#0F4C3A] opacity-100'
                         : 'border-transparent opacity-70 hover:opacity-100'
                     }`}
@@ -195,32 +255,63 @@ export function RoomDetailModal({
                     />
                   </button>
                 ))}
+                {hasVideo && (
+                  <button
+                    type="button"
+                    onClick={() => setShowVideo(true)}
+                    className={`aspect-[4/3] rounded overflow-hidden border-2 cursor-pointer flex flex-col items-center justify-center bg-[#082B20] text-white transition-opacity ${
+                      showVideo
+                        ? 'border-[#FDE68A] opacity-100'
+                        : 'border-transparent opacity-80 hover:opacity-100'
+                    }`}
+                    aria-label="Afficher la vidéo de visite"
+                  >
+                    <Play className="w-3.5 h-3.5 fill-current text-[#FDE68A]" aria-hidden="true" />
+                    <span className="text-[9px] font-medium mt-0.5 leading-none">
+                      {room.videoDurationSec && room.videoDurationSec > 0
+                        ? formatVideoDuration(room.videoDurationSec)
+                        : 'Vidéo'}
+                    </span>
+                  </button>
+                )}
               </div>
             )}
 
-            {!imgFailed && currentPhoto && (
-              <div className="p-3 border-t border-[#E4E7E5] bg-[#F7F8F7] flex items-center justify-between">
+            <div className="p-3 border-t border-[#E4E7E5] bg-[#F7F8F7] flex items-center justify-between gap-2">
+              <a
+                href={mapsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0F4C3A] hover:underline"
+              >
+                <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Voir la localisation</span>
+              </a>
+              {showVideo && hasVideo ? (
                 <a
-                  href={mapsUrl}
+                  href={parsedVideo.kind === 'direct' ? parsedVideo.src : parsedVideo.watchUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0F4C3A] hover:underline"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#525C58] hover:text-[#14171A]"
                 >
-                  <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Voir la localisation</span>
+                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Ouvrir la vidéo</span>
                 </a>
-                <button
-                  type="button"
-                  onClick={() =>
-                    triggerPhotoDownload(currentPhoto, `${room.title}-${activePhotoIdx + 1}.jpg`)
-                  }
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#525C58] hover:text-[#14171A] cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Télécharger la photo</span>
-                </button>
-              </div>
-            )}
+              ) : (
+                !imgFailed && currentPhoto && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      triggerPhotoDownload(currentPhoto, `${room.title}-${activePhotoIdx + 1}.jpg`)
+                    }
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#525C58] hover:text-[#14171A] cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Télécharger la photo</span>
+                  </button>
+                )
+              )}
+            </div>
           </div>
 
           <div className="p-6 flex flex-col justify-between gap-5">

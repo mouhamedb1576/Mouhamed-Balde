@@ -21,6 +21,13 @@ import {
   setLogLevel,
   type Firestore,
 } from 'firebase/firestore';
+import {
+  deleteObject,
+  getDownloadURL,
+  getStorage,
+  ref as storageRef,
+  uploadBytesResumable,
+} from 'firebase/storage';
 import firebaseConfig from '../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
@@ -48,9 +55,81 @@ function initDb(): Firestore {
 }
 
 export const db = initDb();
+export const storage = getStorage(app);
 export const auth = getAuth(app);
 auth.languageCode = 'fr';
 export const googleProvider = new GoogleAuthProvider();
+
+export async function uploadRoomVideoToStorage(
+  blob: Blob,
+  ownerUid: string,
+  extension: string,
+  onProgress?: (percent: number) => void
+): Promise<string> {
+  const safeExt = extension.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'mp4';
+  const randBytes = new Uint8Array(6);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(randBytes);
+  }
+  const suffix = Array.from(randBytes)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+  const path = `rooms/${ownerUid}/${Date.now()}_${suffix}.${safeExt}`;
+  const videoRef = storageRef(storage, path);
+
+  const contentType = blob.type || (safeExt === 'webm' ? 'video/webm' : 'video/mp4');
+  const task = uploadBytesResumable(videoRef, blob, { contentType });
+
+  return new Promise<string>((resolve, reject) => {
+    let lastActivity = Date.now();
+    const stallTimer = window.setInterval(() => {
+      if (Date.now() - lastActivity > 45000) {
+        window.clearInterval(stallTimer);
+        task.cancel();
+        reject(new Error('STORAGE_TIMEOUT'));
+      }
+    }, 5000);
+
+    task.on(
+      'state_changed',
+      (snapshot) => {
+        lastActivity = Date.now();
+        if (snapshot.totalBytes > 0 && onProgress) {
+          onProgress(Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100));
+        }
+      },
+      (err) => {
+        window.clearInterval(stallTimer);
+        reject(err);
+      },
+      async () => {
+        window.clearInterval(stallTimer);
+        try {
+          const url = await getDownloadURL(task.snapshot.ref);
+          resolve(url);
+        } catch (err) {
+          reject(err);
+        }
+      }
+    );
+  });
+}
+
+export async function deleteRoomVideoFromStorage(videoUrl?: string): Promise<void> {
+  if (!videoUrl) return;
+  try {
+    const parsed = new URL(videoUrl);
+    if (
+      parsed.hostname !== 'firebasestorage.googleapis.com' &&
+      !parsed.hostname.endsWith('.firebasestorage.app')
+    ) {
+      return;
+    }
+    await deleteObject(storageRef(storage, videoUrl));
+  } catch {
+    // Non-critical cleanup for removed listing media
+  }
+}
 
 const SYNTHETIC_PHONE_DOMAIN = '@labyrinthe-kolda.app';
 

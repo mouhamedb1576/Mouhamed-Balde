@@ -251,7 +251,17 @@
         },
         "galleryUrls": {
           "type": "array",
-          "description": "Photos supplémentaires HD compressées (max 3 en plus de la photo principale)"
+          "description": "Photos supplémentaires HD compressées (max 4 en plus de la photo principale, soit 5 photos au total)"
+        },
+        "videoUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "pattern": "^(|https://[^\\s]+)$",
+          "description": "Lien HTTPS sécurisé de la vidéo de visite (5 min max) : Firebase Storage, YouTube, Google Drive, TikTok, etc."
+        },
+        "videoDurationSec": {
+          "type": "integer",
+          "description": "Durée de la vidéo de visite en secondes (0 à 300 max)"
         },
         "available": {
           "type": "boolean",

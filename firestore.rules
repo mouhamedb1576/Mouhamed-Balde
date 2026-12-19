@@ -63,6 +63,16 @@ service cloud.firestore {
       );
     }
 
+    function isValidVideoUrl(uri) {
+      return uri is string && (
+        uri == '' ||
+        (
+          uri.size() <= 500 &&
+          uri.matches('^https://[^\\s]+$')
+        )
+      );
+    }
+
     // --- Validation Blueprint: Unique Member Profile ---
     function isValidUserProfile(data) {
       return data.keys().hasAll([
@@ -125,8 +135,9 @@ service cloud.firestore {
       data.keys().hasOnly([
         'title', 'category', 'neighborhood', 'locationDetails', 'locationCoords',
         'priceMonthFcfa', 'priceNightFcfa', 'surfaceM2', 'capacity', 'description',
-        'amenities', 'imageUrl', 'galleryUrls', 'available', 'verifiedOnSite',
-        'contactName', 'contactPhone', 'ownerUid', 'createdAt', 'updatedAt'
+        'amenities', 'imageUrl', 'galleryUrls', 'videoUrl', 'videoDurationSec',
+        'available', 'verifiedOnSite', 'contactName', 'contactPhone',
+        'ownerUid', 'createdAt', 'updatedAt'
       ]) &&
       data.title is string && data.title.size() >= 3 && data.title.size() <= 100 &&
       data.category in ['chambre_simple', 'chambre_ventilee', 'chambre_climatisee', 'studio_meuble', 'suite_familiale', 'maison'] &&
@@ -143,8 +154,15 @@ service cloud.firestore {
       isValidImageUri(data.imageUrl, 230000) &&
       (!('galleryUrls' in data) || (
         data.galleryUrls is list &&
-        data.galleryUrls.size() <= 3 &&
-        (data.galleryUrls.size() == 0 || isValidImageUri(data.galleryUrls[0], 200000))
+        data.galleryUrls.size() <= 4 &&
+        (data.galleryUrls.size() == 0 || isValidImageUri(data.galleryUrls[0], 200000)) &&
+        (data.galleryUrls.size() < 2 || isValidImageUri(data.galleryUrls[data.galleryUrls.size() - 1], 200000))
+      )) &&
+      (!('videoUrl' in data) || isValidVideoUrl(data.videoUrl)) &&
+      (!('videoDurationSec' in data) || (
+        data.videoDurationSec is int &&
+        data.videoDurationSec >= 0 &&
+        data.videoDurationSec <= 300
       )) &&
       data.available is bool &&
       (!('verifiedOnSite' in data) || data.verifiedOnSite is bool) &&
@@ -361,7 +379,8 @@ service cloud.firestore {
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'title', 'category', 'neighborhood', 'locationDetails', 'locationCoords',
                 'priceMonthFcfa', 'priceNightFcfa', 'surfaceM2', 'capacity', 'description',
-                'amenities', 'imageUrl', 'galleryUrls', 'available', 'verifiedOnSite', 'updatedAt'
+                'amenities', 'imageUrl', 'galleryUrls', 'videoUrl', 'videoDurationSec',
+                'available', 'verifiedOnSite', 'updatedAt'
               ])
             )
           ) ||
@@ -372,7 +391,8 @@ service cloud.firestore {
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'title', 'category', 'neighborhood', 'locationDetails', 'locationCoords',
                 'priceMonthFcfa', 'priceNightFcfa', 'surfaceM2', 'capacity', 'description',
-                'amenities', 'imageUrl', 'galleryUrls', 'available', 'updatedAt'
+                'amenities', 'imageUrl', 'galleryUrls', 'videoUrl', 'videoDurationSec',
+                'available', 'updatedAt'
               ])
             )
           )
