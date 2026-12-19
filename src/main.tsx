@@ -22,15 +22,34 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
     },
     onRegisteredSW(_swUrl, registration) {
       if (!registration) return;
+      const notifyWaiting = () => {
+        if (registration.waiting) {
+          window.dispatchEvent(
+            new CustomEvent('sw-update-available', {
+              detail: {
+                applyUpdate: () => {
+                  updateSW(true);
+                },
+              },
+            })
+          );
+        }
+      };
       const checkUpdate = () => {
         registration.update().catch(() => {});
       };
+      notifyWaiting();
+      checkUpdate();
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') {
           checkUpdate();
+          notifyWaiting();
         }
       });
-      window.addEventListener('focus', checkUpdate);
+      window.addEventListener('focus', () => {
+        checkUpdate();
+        notifyWaiting();
+      });
     },
   });
 }

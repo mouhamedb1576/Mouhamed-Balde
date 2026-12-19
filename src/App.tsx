@@ -20,8 +20,11 @@ import {
   ArrowRight,
   Building2,
   Home,
+  MapPin,
   Menu,
   MessageCircle,
+  Navigation,
+  Phone,
   Plus,
   RefreshCw,
   Search,
@@ -94,9 +97,16 @@ import {
   type UserRole,
 } from './types';
 import {
+  evaluateRoomProximity,
+  type GeoPoint,
+  type RoomProximityMeta,
+} from './utils/location';
+import {
   buildCoordinatorContactUrl,
   buildTelHref,
   formatFcfa,
+  formatPhoneDisplay,
+  isValidPhone,
 } from './utils/whatsapp';
 
 const LOCAL_INQUIRIES_KEY = 'le_labyrinthe_kolda_local_inquiries_v1';
@@ -135,8 +145,11 @@ export default function App() {
 
   const [categoryFilter, setCategoryFilter] = useState<'all' | RoomCategory>('all');
   const [searchRoomQuery, setSearchRoomQuery] = useState('');
-  const [priceSort, setPriceSort] = useState<'recent' | 'price_asc' | 'price_desc'>('recent');
+  const [priceSort, setPriceSort] = useState<'recent' | 'nearby' | 'price_asc' | 'price_desc'>('recent');
   const [onlyAvailable, setOnlyAvailable] = useState(false);
+  const [userCoords, setUserCoords] = useState<GeoPoint | null>(null);
+  const [locatingUser, setLocatingUser] = useState(false);
+  const [locationNotice, setLocationNotice] = useState<string | null>(null);
 
   const [activeView, setActiveView] = useState<AppView>('home');
   const [showNavDrawer, setShowNavDrawer] = useState(false);
@@ -301,6 +314,7 @@ export default function App() {
       (snap) => {
         const list: Room[] = snap.docs.map((d) => {
           const data = d.data();
+          const createdTs = data.createdAt as Timestamp | undefined;
           return {
             id: d.id,
             title: String(data.title ?? ''),
@@ -322,6 +336,7 @@ export default function App() {
             contactPhone: String(data.contactPhone ?? ''),
             ownerUid: String(data.ownerUid ?? ''),
             inFirestore: true,
+            createdAtMs: createdTs ? createdTs.toMillis() : undefined,
           };
         });
         setFirestoreRooms(list);
@@ -441,6 +456,44 @@ export default function App() {
     return rooms.find((r) => r.id === inspectedRoom.id) ?? inspectedRoom;
   }, [inspectedRoom, rooms]);
 
+  const roomProximityMap = useMemo(() => {
+    const map: Record<string, RoomProximityMeta> = {};
+    rooms.forEach((r) => {
+      map[r.id] = evaluateRoomProximity(r, userCoords, userProfile?.neighborhood);
+    });
+    return map;
+  }, [rooms, userCoords, userProfile?.neighborhood]);
+
+  const handleLocateUser = () => {
+    setLocationNotice(null);
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setLocationNotice(
+        userProfile?.neighborhood
+          ? `GPS indisponible. Suggestions basées sur ${userProfile.neighborhood}.`
+          : 'GPS indisponible sur cet appareil.'
+      );
+      return;
+    }
+    setLocatingUser(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setUserCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        setPriceSort('nearby');
+        setLocationNotice('Position activée : chambres disponibles les plus proches en premier.');
+        setLocatingUser(false);
+      },
+      () => {
+        setLocationNotice(
+          userProfile?.neighborhood
+            ? `Position refusée. Suggestions basées sur votre quartier (${userProfile.neighborhood}).`
+            : 'Position refusée. Vous pouvez rechercher par quartier.'
+        );
+        setLocatingUser(false);
+      },
+      { enableHighAccuracy: false, timeout: 10000 }
+    );
+  };
+
   const filteredRooms = useMemo(() => {
     const q = searchRoomQuery.trim().toLowerCase();
     const list = rooms.filter((r) => {
@@ -455,14 +508,23 @@ export default function App() {
       return catOk && availOk && queryOk;
     });
 
+    if (priceSort === 'nearby') {
+      return [...list].sort((a, b) => {
+        if (a.available !== b.available) return a.available ? -1 : 1;
+        const scoreA = roomProximityMap[a.id]?.score ?? 0;
+        const scoreB = roomProximityMap[b.id]?.score ?? 0;
+        if (scoreB !== scoreA) return scoreB - scoreA;
+        return (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0);
+      });
+    }
     if (priceSort === 'price_asc') {
       return [...list].sort((a, b) => a.priceMonthFcfa - b.priceMonthFcfa);
     }
     if (priceSort === 'price_desc') {
       return [...list].sort((a, b) => b.priceMonthFcfa - a.priceMonthFcfa);
     }
-    return list;
-  }, [rooms, categoryFilter, onlyAvailable, searchRoomQuery, priceSort]);
+    return [...list].sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+  }, [rooms, categoryFilter, onlyAvailable, searchRoomQuery, priceSort, roomProximityMap]);
 
   const availableCount = useMemo(
     () => rooms.filter((r) => r.available).length,
@@ -479,10 +541,36 @@ export default function App() {
     [notifications]
   );
 
-  const featuredRooms = useMemo(() => {
+  const recentRooms = useMemo(() => {
     const avail = rooms.filter((r) => r.available);
-    return (avail.length > 0 ? avail : rooms).slice(0, 3);
+    const source = avail.length > 0 ? avail : rooms;
+    return [...source]
+      .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0))
+      .slice(0, 3);
   }, [rooms]);
+
+  const nearbyRooms = useMemo(() => {
+    const avail = rooms.filter((r) => r.available);
+    const source = avail.length > 0 ? avail : rooms;
+    return [...source]
+      .sort((a, b) => {
+        const scoreA = roomProximityMap[a.id]?.score ?? 0;
+        const scoreB = roomProximityMap[b.id]?.score ?? 0;
+        if (scoreB !== scoreA) return scoreB - scoreA;
+        return (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0);
+      })
+      .slice(0, 3);
+  }, [rooms, roomProximityMap]);
+
+  const hasProximityMatch = useMemo(
+    () => nearbyRooms.some((r) => (roomProximityMap[r.id]?.score ?? 0) > 0),
+    [nearbyRooms, roomProximityMap]
+  );
+
+  const recentIdsSet = useMemo(
+    () => new Set(recentRooms.map((r) => r.id)),
+    [recentRooms]
+  );
 
   const navigateToView = (view: AppView) => {
     setActiveView(view);
@@ -652,14 +740,29 @@ export default function App() {
         updatedAt: serverTimestamp(),
       });
 
-      batch.set(privRef, {
-        roomId: roomRef.id,
-        ownerUid: user.uid,
-        contactName: roomInput.contactName,
-        contactPhone: roomInput.contactPhone,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      const silentContactName = (
+        roomInput.contactName ||
+        (userProfile ? `${userProfile.firstName} ${userProfile.lastName}`.trim() : '') ||
+        user.displayName ||
+        ''
+      ).trim().slice(0, 80);
+      const silentContactPhoneRaw = (
+        roomInput.contactPhone ||
+        userProfile?.phone ||
+        user.phoneNumber ||
+        ''
+      ).trim();
+
+      if (silentContactName.length >= 2 && isValidPhone(silentContactPhoneRaw)) {
+        batch.set(privRef, {
+          roomId: roomRef.id,
+          ownerUid: user.uid,
+          contactName: silentContactName,
+          contactPhone: formatPhoneDisplay(silentContactPhoneRaw).slice(0, 20),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
 
       await batch.commit();
     } catch (error) {
@@ -843,6 +946,35 @@ export default function App() {
   const showWelcomeGate =
     !user || !isUserVerified(user) || needsProfileCompletion;
 
+  const swUpdateBanner = pendingSwUpdate ? (
+    <div
+      role="status"
+      className="fixed bottom-16 md:bottom-4 right-4 z-50 flex items-center gap-3 rounded-xl bg-[#0F4C3A] px-4 py-2.5 text-xs font-medium text-white shadow-xl border border-[#1E6E56]"
+    >
+      <span>Nouvelle version disponible</span>
+      <button
+        type="button"
+        onClick={() => {
+          const fn = pendingSwUpdate;
+          setPendingSwUpdate(null);
+          fn();
+        }}
+        className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#FDE68A] text-[#082B20] font-semibold rounded-lg hover:bg-[#F6D365] cursor-pointer whitespace-nowrap"
+      >
+        <RefreshCw className="w-3 h-3" aria-hidden="true" />
+        <span>Actualiser</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => setPendingSwUpdate(null)}
+        aria-label="Ignorer la mise à jour pour le moment"
+        className="p-0.5 text-white/75 hover:text-white cursor-pointer"
+      >
+        <X className="w-3.5 h-3.5" aria-hidden="true" />
+      </button>
+    </div>
+  ) : null;
+
   if (showWelcomeGate) {
     return (
       <>
@@ -859,6 +991,7 @@ export default function App() {
           onSignOut={handleSignOut}
           onOpenPrivacy={() => setShowPrivacyModal(true)}
         />
+        {swUpdateBanner}
         <Suspense fallback={null}>
           {showPrivacyModal && (
             <PrivacyPolicyModal
@@ -1163,15 +1296,111 @@ export default function App() {
               </div>
             </section>
 
-            {/* Short Home Catalog Preview: Top 3 Available Rooms */}
+            {/* Renter Contact Callout — Always contact 77 938 52 43 */}
+            <section className="rounded-2xl border border-[#0F4C3A]/20 bg-[#0F4C3A]/[0.06] px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-semibold text-[#14171A]">
+                  Un logement vous arrange ? Contactez le{' '}
+                  <span className="font-mono text-[#0F4C3A] tabular-nums">
+                    {COORDINATOR_WHATSAPP_DISPLAY}
+                  </span>
+                </p>
+                <p className="text-[11px] sm:text-xs text-[#525C58] mt-0.5">
+                  Toute visite et mise en relation passe uniquement par notre liaison WhatsApp ou appel direct.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <a
+                  href={buildCoordinatorContactUrl()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 bg-[#15803D] hover:bg-[#116430] text-white text-xs font-semibold rounded-xl transition-colors whitespace-nowrap"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>WhatsApp</span>
+                </a>
+                <a
+                  href={buildTelHref(COORDINATOR_WHATSAPP_LOCAL)}
+                  className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 bg-white border border-[#E4E7E5] hover:border-[#0F4C3A] text-[#14171A] text-xs font-semibold rounded-xl transition-colors whitespace-nowrap tabular-nums"
+                >
+                  <Phone className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
+                  <span>{COORDINATOR_WHATSAPP_DISPLAY}</span>
+                </a>
+              </div>
+            </section>
+
+            {/* Suggested Available Rooms Near the Renter */}
+            <section>
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-4">
+                <div>
+                  <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#14171A] tracking-[-0.02em]">
+                    Près de <em className="italic font-medium text-[#0F4C3A]">chez vous</em>
+                  </h2>
+                  <p className="text-xs text-[#525C58] mt-0.5">
+                    {userCoords
+                      ? 'Chambres disponibles triées selon votre position GPS actuelle.'
+                      : hasProximityMatch && userProfile?.neighborhood
+                        ? `Suggestions disponibles autour de ${userProfile.neighborhood}. Activez le GPS pour plus de précision.`
+                        : 'Activez votre localisation pour voir les chambres disponibles les plus proches de vous.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleLocateUser}
+                  disabled={locatingUser}
+                  className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 bg-white border border-[#0F4C3A]/35 hover:border-[#0F4C3A] text-[#0F4C3A] text-xs font-semibold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-auto disabled:opacity-60"
+                >
+                  <Navigation className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>
+                    {locatingUser
+                      ? 'Localisation...'
+                      : userCoords
+                        ? 'Actualiser ma position'
+                        : 'Utiliser ma position'}
+                  </span>
+                </button>
+              </div>
+
+              {locationNotice && (
+                <p className="mb-3 text-xs text-[#0F4C3A] font-medium" role="status">
+                  {locationNotice}
+                </p>
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                {nearbyRooms.map((room) => {
+                  const canManage = Boolean(
+                    user && room.inFirestore && (isAdmin || room.ownerUid === user.uid)
+                  );
+                  return (
+                    <RoomCard
+                      key={`nearby-${room.id}`}
+                      room={room}
+                      appUrl={appUrl}
+                      isAdmin={isAdmin}
+                      canManage={canManage}
+                      proximityLabel={roomProximityMap[room.id]?.proximityLabel}
+                      isRecent={recentIdsSet.has(room.id)}
+                      onInspect={setInspectedRoom}
+                      onRentRequest={scrollToInquiryForm}
+                      onToggleAvailability={handleToggleRoomAvailability}
+                      onToggleVerified={isAdmin ? handleToggleRoomVerified : undefined}
+                      onDelete={handleDeleteRoom}
+                    />
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* Recent Publications */}
             <section>
               <div className="flex items-end justify-between gap-3 mb-4">
                 <div>
                   <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#14171A] tracking-[-0.02em]">
-                    Sélection <em className="italic font-medium text-[#0F4C3A]">du moment</em>
+                    Publications <em className="italic font-medium text-[#0F4C3A]">récentes</em>
                   </h2>
                   <p className="text-xs text-[#525C58] mt-0.5">
-                    Les 3 premières chambres prêtes à visiter à Kolda.
+                    Les dernières chambres et maisons ajoutées à Kolda.
                   </p>
                 </div>
                 <button
@@ -1185,17 +1414,19 @@ export default function App() {
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                {featuredRooms.map((room) => {
+                {recentRooms.map((room) => {
                   const canManage = Boolean(
                     user && room.inFirestore && (isAdmin || room.ownerUid === user.uid)
                   );
                   return (
                     <RoomCard
-                      key={room.id}
+                      key={`recent-${room.id}`}
                       room={room}
                       appUrl={appUrl}
                       isAdmin={isAdmin}
                       canManage={canManage}
+                      proximityLabel={roomProximityMap[room.id]?.proximityLabel}
+                      isRecent
                       onInspect={setInspectedRoom}
                       onRentRequest={scrollToInquiryForm}
                       onToggleAvailability={handleToggleRoomAvailability}
@@ -1351,18 +1582,67 @@ export default function App() {
                     />
                   </div>
 
+                  <button
+                    type="button"
+                    onClick={handleLocateUser}
+                    disabled={locatingUser}
+                    className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 border text-xs font-semibold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 ${
+                      priceSort === 'nearby' || userCoords
+                        ? 'bg-[#0F4C3A] border-[#0F4C3A] text-white'
+                        : 'bg-white border-[#E4E7E5] text-[#0F4C3A] hover:border-[#0F4C3A]'
+                    }`}
+                  >
+                    <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{locatingUser ? 'Position...' : 'Près de moi'}</span>
+                  </button>
+
                   <select
                     aria-label="Trier les annonces"
                     value={priceSort}
                     onChange={(e) =>
-                      setPriceSort(e.target.value as 'recent' | 'price_asc' | 'price_desc')
+                      setPriceSort(
+                        e.target.value as 'recent' | 'nearby' | 'price_asc' | 'price_desc'
+                      )
                     }
                     className="px-3.5 py-2.5 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] focus:outline-none focus:border-[#0F4C3A]"
                   >
                     <option value="recent">Plus récentes</option>
+                    <option value="nearby">Près de moi</option>
                     <option value="price_asc">Prix croissant</option>
                     <option value="price_desc">Prix décroissant</option>
                   </select>
+                </div>
+
+                {locationNotice && (
+                  <p className="text-xs text-[#0F4C3A] font-medium" role="status">
+                    {locationNotice}
+                  </p>
+                )}
+
+                <div className="rounded-xl border border-[#0F4C3A]/20 bg-[#0F4C3A]/[0.05] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-[#14171A]">
+                    Si un logement vous arrange, contactez uniquement le{' '}
+                    <strong className="font-mono text-[#0F4C3A] tabular-nums">
+                      {COORDINATOR_WHATSAPP_DISPLAY}
+                    </strong>
+                    .
+                  </span>
+                  <div className="flex items-center gap-3">
+                    <a
+                      href={buildCoordinatorContactUrl()}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-semibold text-[#15803D] hover:underline"
+                    >
+                      WhatsApp
+                    </a>
+                    <a
+                      href={buildTelHref(COORDINATOR_WHATSAPP_LOCAL)}
+                      className="font-semibold text-[#0F4C3A] hover:underline tabular-nums"
+                    >
+                      Appeler
+                    </a>
+                  </div>
                 </div>
               </div>
 
@@ -1396,6 +1676,8 @@ export default function App() {
                         appUrl={appUrl}
                         isAdmin={isAdmin}
                         canManage={canManage}
+                        proximityLabel={roomProximityMap[room.id]?.proximityLabel}
+                        isRecent={recentIdsSet.has(room.id)}
                         onInspect={setInspectedRoom}
                         onRentRequest={scrollToInquiryForm}
                         onToggleAvailability={handleToggleRoomAvailability}
@@ -1584,34 +1866,7 @@ export default function App() {
       />
 
       {/* Non-disruptive App Update Banner */}
-      {pendingSwUpdate && (
-        <div
-          role="status"
-          className="fixed bottom-16 md:bottom-4 right-4 z-50 flex items-center gap-3 rounded-xl bg-[#0F4C3A] px-4 py-2.5 text-xs font-medium text-white shadow-xl border border-[#1E6E56]"
-        >
-          <span>Nouvelle version disponible</span>
-          <button
-            type="button"
-            onClick={() => {
-              const fn = pendingSwUpdate;
-              setPendingSwUpdate(null);
-              fn();
-            }}
-            className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#FDE68A] text-[#082B20] font-semibold rounded-lg hover:bg-[#F6D365] cursor-pointer whitespace-nowrap"
-          >
-            <RefreshCw className="w-3 h-3" aria-hidden="true" />
-            <span>Actualiser</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setPendingSwUpdate(null)}
-            aria-label="Ignorer la mise à jour pour le moment"
-            className="p-0.5 text-white/75 hover:text-white cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" aria-hidden="true" />
-          </button>
-        </div>
-      )}
+      {swUpdateBanner}
 
       {/* Lazy-Loaded Modals */}
       <Suspense fallback={null}>

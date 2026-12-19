@@ -76,6 +76,7 @@ export interface Room {
   contactPhone: string;
   ownerUid?: string;
   inFirestore?: boolean;
+  createdAtMs?: number;
 }
 
 export interface RoomPrivateContact {

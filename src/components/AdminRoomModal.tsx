@@ -33,8 +33,6 @@ import {
 import {
   buildLandlordToCoordinatorUrl,
   formatFcfa,
-  formatPhoneDisplay,
-  isValidPhone,
 } from '../utils/whatsapp';
 
 interface AdminRoomModalProps {
@@ -98,14 +96,12 @@ export function AdminRoomModal({
   const [locationCoords, setLocationCoords] = useState('');
   const [locatingGps, setLocatingGps] = useState(false);
 
-  const [contactName, setContactName] = useState('');
-  const [contactPhone, setContactPhone] = useState('');
   const [priceMonthFcfa, setPriceMonthFcfa] = useState('45000');
   const [priceNightFcfa, setPriceNightFcfa] = useState('0');
   const [surfaceM2, setSurfaceM2] = useState('20');
   const [capacity, setCapacity] = useState('2');
   const [description, setDescription] = useState('');
-  const [amenitiesText, setAmenitiesText] = useState('Climatisation, Salle d’eau privée, Wi-Fi');
+  const [amenitiesText, setAmenitiesText] = useState('');
 
   const [photos, setPhotos] = useState<string[]>([IMAGE_PRESETS[0].url]);
   const [hasCustomPhoto, setHasCustomPhoto] = useState(false);
@@ -130,19 +126,8 @@ export function AdminRoomModal({
   };
 
   useEffect(() => {
-    if (open && user) {
-      const profileFullName = userProfile
-        ? `${userProfile.firstName} ${userProfile.lastName}`.trim()
-        : '';
-      if (!contactName && (profileFullName || user.displayName)) {
-        setContactName(profileFullName || user.displayName || '');
-      }
-      if (!contactPhone && (userProfile?.phone || user.phoneNumber)) {
-        setContactPhone(userProfile?.phone || user.phoneNumber || '');
-      }
-      if (userProfile?.neighborhood && KOLDA_QUARTIERS.includes(userProfile.neighborhood)) {
-        setNeighborhood(userProfile.neighborhood);
-      }
+    if (open && user && userProfile?.neighborhood && KOLDA_QUARTIERS.includes(userProfile.neighborhood)) {
+      setNeighborhood(userProfile.neighborhood);
     }
     if (!open) {
       stopCameraStream();
@@ -280,39 +265,33 @@ export function AdminRoomModal({
     setErrorMsg(null);
 
     if (title.trim().length < 3) {
-      setErrorMsg('Le titre doit contenir au moins 3 caractères.');
-      return;
-    }
-    if (contactName.trim().length < 2) {
-      setErrorMsg('Veuillez saisir votre nom complet.');
-      return;
-    }
-    if (!isValidPhone(contactPhone)) {
-      setErrorMsg('Veuillez saisir un numéro WhatsApp / téléphone valide (ex: 77 123 45 67).');
+      setErrorMsg('Ajoutez un titre court (au moins 3 caractères).');
       return;
     }
     if (neighborhood.trim().length < 2) {
-      setErrorMsg('Veuillez indiquer le quartier ou la localisation à Kolda.');
-      return;
-    }
-    if (description.trim().length < 10) {
-      setErrorMsg('La description doit contenir au moins 10 caractères.');
+      setErrorMsg('Indiquez le quartier à Kolda.');
       return;
     }
     if (!acceptedTerms) {
-      setErrorMsg('Veuillez confirmer les conditions de mise en relation avant de publier.');
+      setErrorMsg('Veuillez confirmer que les échanges passent par le 77 938 52 43.');
       return;
     }
 
     const month = Math.max(5000, parseInt(priceMonthFcfa, 10) || 45000);
     const night = Math.max(0, parseInt(priceNightFcfa, 10) || 0);
-    const surface = Math.max(6, Math.min(1000, parseInt(surfaceM2, 10) || 18));
+    const surface = Math.max(6, Math.min(1000, parseInt(surfaceM2, 10) || 20));
     const cap = Math.max(1, Math.min(20, parseInt(capacity, 10) || 2));
     const amenities = amenitiesText
       .split(',')
       .map((s) => s.trim().slice(0, 40))
       .filter(Boolean)
       .slice(0, 10);
+
+    const trimmedDesc = description.trim();
+    const fallbackDesc = `${ROOM_CATEGORY_LABELS[category]} disponible à ${neighborhood.trim()}${
+      locationDetails.trim() ? ` (${locationDetails.trim()})` : ''
+    }. Pour visiter ou louer, contactez uniquement Le Labyrinthe Kolda au ${COORDINATOR_WHATSAPP_DISPLAY}.`;
+    const finalDescription = (trimmedDesc.length >= 10 ? trimmedDesc : fallbackDesc).slice(0, 800);
 
     const primaryImage = photos[0] || IMAGE_PRESETS[0].url;
     const galleryUrls = photos.slice(1, MAX_PHOTOS);
@@ -329,21 +308,20 @@ export function AdminRoomModal({
         priceNightFcfa: night,
         surfaceM2: surface,
         capacity: cap,
-        description: description.trim().slice(0, 800),
+        description: finalDescription,
         amenities,
         imageUrl: primaryImage,
         galleryUrls,
         available: true,
         verifiedOnSite: false,
-        contactName: contactName.trim().slice(0, 80),
-        contactPhone: formatPhoneDisplay(contactPhone),
+        contactName: '',
+        contactPhone: '',
       });
       setTitle('');
       setLocationDetails('');
       setLocationCoords('');
-      setContactName('');
-      setContactPhone('');
       setDescription('');
+      setAmenitiesText('');
       setPhotos([IMAGE_PRESETS[0].url]);
       setHasCustomPhoto(false);
       setAcceptedTerms(false);
@@ -774,89 +752,76 @@ export function AdminRoomModal({
                   )}
                 </div>
 
-                {/* 2. Landlord Confidential Contact (saved in isolated roomPrivateContacts) */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-medium text-[#14171A] mb-1">
-                      Votre nom (confidentiel, jamais publié)
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      maxLength={80}
-                      value={contactName}
-                      onChange={(e) => setContactName(e.target.value)}
-                      placeholder="Ex: Amadou Baldé"
-                      className="w-full px-3 py-2 border border-[#E4E7E5] rounded-lg text-sm"
-                    />
+                {/* 2. Essential Info (Zero owner phone on publication) */}
+                <div className="space-y-3">
+                  <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+                    <div className="min-w-0">
+                      <label className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1 truncate">
+                        Titre de l’annonce
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={title}
+                        onChange={(e) => setTitle(e.target.value)}
+                        placeholder="Ex : Chambre climatisée"
+                        className="w-full min-w-0 px-2.5 sm:px-3 py-2 border border-[#E4E7E5] rounded-lg text-[13px] sm:text-sm"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <label className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1 truncate">
+                        Type de bien
+                      </label>
+                      <select
+                        value={category}
+                        onChange={(e) => setCategory(e.target.value as RoomCategory)}
+                        className="w-full min-w-0 px-2 sm:px-3 py-2 border border-[#E4E7E5] rounded-lg text-[13px] sm:text-sm bg-white"
+                      >
+                        {Object.entries(ROOM_CATEGORY_LABELS).map(([k, v]) => (
+                          <option key={k} value={k}>
+                            {v}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
+
                   <div>
-                    <label className="block text-xs font-medium text-[#14171A] mb-1">
-                      Votre numéro WhatsApp / Tél (isolé et privé)
+                    <label className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1">
+                      Prix par mois (FCFA)
                     </label>
                     <input
-                      type="tel"
+                      type="number"
+                      min={5000}
                       required
-                      maxLength={20}
-                      value={contactPhone}
-                      onChange={(e) => setContactPhone(e.target.value)}
-                      placeholder="Ex: 77 123 45 67"
+                      value={priceMonthFcfa}
+                      onChange={(e) => setPriceMonthFcfa(e.target.value)}
                       className="w-full px-3 py-2 border border-[#E4E7E5] rounded-lg font-mono text-sm tabular-nums"
                     />
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-medium text-[#14171A] mb-1">
-                      Titre de la chambre ou maison
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={title}
-                      onChange={(e) => setTitle(e.target.value)}
-                      placeholder="Ex: Maison 3 pièces ou Chambre climatisée"
-                      className="w-full px-3 py-2 border border-[#E4E7E5] rounded-lg text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-[#14171A] mb-1">Type de bien</label>
-                    <select
-                      value={category}
-                      onChange={(e) => setCategory(e.target.value as RoomCategory)}
-                      className="w-full px-3 py-2 border border-[#E4E7E5] rounded-lg text-sm"
-                    >
-                      {Object.entries(ROOM_CATEGORY_LABELS).map(([k, v]) => (
-                        <option key={k} value={k}>
-                          {v}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                {/* 3. Location Section */}
-                <div className="p-4 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl space-y-3">
+                {/* 3. Essential Location Section */}
+                <div className="p-3.5 sm:p-4 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#14171A]">
                       <MapPin className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
-                      <span>Localisation de la chambre ou maison</span>
+                      <span>2. Localisation</span>
                     </span>
                     <button
                       type="button"
                       onClick={handleDetectGps}
                       disabled={locatingGps}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-[#E4E7E5] text-xs font-medium text-[#0F4C3A] rounded-lg hover:bg-[#F1F3F2] cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-[#E4E7E5] text-xs font-medium text-[#0F4C3A] rounded-lg hover:bg-[#F1F3F2] cursor-pointer whitespace-nowrap"
                     >
                       <Navigation className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>{locatingGps ? 'Localisation...' : 'Ma position GPS'}</span>
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-medium text-[#14171A] mb-1">
+                  <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+                    <div className="min-w-0">
+                      <label className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1 truncate">
                         Quartier à Kolda
                       </label>
                       <input
@@ -865,8 +830,8 @@ export function AdminRoomModal({
                         required
                         value={neighborhood}
                         onChange={(e) => setNeighborhood(e.target.value)}
-                        placeholder="Ex: Sikilo, Kolda"
-                        className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-lg text-sm"
+                        placeholder="Ex : Sikilo, Kolda"
+                        className="w-full min-w-0 px-2.5 sm:px-3 py-2 bg-white border border-[#E4E7E5] rounded-lg text-[13px] sm:text-sm"
                       />
                       <datalist id="kolda-quartiers">
                         {KOLDA_QUARTIERS.filter((q) => q !== 'Autre quartier').map((q) => (
@@ -875,24 +840,24 @@ export function AdminRoomModal({
                       </datalist>
                     </div>
 
-                    <div>
-                      <label className="block text-xs font-medium text-[#14171A] mb-1">
-                        Repère précis / Adresse
+                    <div className="min-w-0">
+                      <label className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1 truncate">
+                        Repère précis
                       </label>
                       <input
                         type="text"
                         maxLength={200}
                         value={locationDetails}
                         onChange={(e) => setLocationDetails(e.target.value)}
-                        placeholder="Ex: Derrière la station, 2e rue à gauche"
-                        className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-lg text-sm"
+                        placeholder="Ex : Près du marché"
+                        className="w-full min-w-0 px-2.5 sm:px-3 py-2 bg-white border border-[#E4E7E5] rounded-lg text-[13px] sm:text-sm"
                       />
                     </div>
                   </div>
 
                   {locationCoords && (
                     <div className="text-xs text-[#0F4C3A] font-mono tabular-nums flex items-center justify-between gap-2">
-                      <span>Position GPS enregistrée : {locationCoords}</span>
+                      <span>GPS enregistré : {locationCoords}</span>
                       <button
                         type="button"
                         onClick={() => setLocationCoords('')}
@@ -904,87 +869,86 @@ export function AdminRoomModal({
                   )}
                 </div>
 
-                {/* 4. Price & Specs */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div>
-                    <label className="block text-xs font-medium text-[#14171A] mb-1">Prix / mois (FCFA)</label>
-                    <input
-                      type="number"
-                      min={5000}
-                      required
-                      value={priceMonthFcfa}
-                      onChange={(e) => setPriceMonthFcfa(e.target.value)}
-                      className="w-full px-3 py-2 border border-[#E4E7E5] rounded-lg font-mono text-sm tabular-nums"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-[#14171A] mb-1">Prix / nuit (FCFA)</label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={priceNightFcfa}
-                      onChange={(e) => setPriceNightFcfa(e.target.value)}
-                      className="w-full px-3 py-2 border border-[#E4E7E5] rounded-lg font-mono text-sm tabular-nums"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-[#14171A] mb-1">Surface (m²)</label>
-                    <input
-                      type="number"
-                      min={6}
-                      max={1000}
-                      value={surfaceM2}
-                      onChange={(e) => setSurfaceM2(e.target.value)}
-                      className="w-full px-3 py-2 border border-[#E4E7E5] rounded-lg font-mono text-sm tabular-nums"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-[#14171A] mb-1">Personnes</label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={20}
-                      value={capacity}
-                      onChange={(e) => setCapacity(e.target.value)}
-                      className="w-full px-3 py-2 border border-[#E4E7E5] rounded-lg font-mono text-sm tabular-nums"
-                    />
-                  </div>
-                </div>
+                {/* 4. Optional Extra Details (collapsed by default) */}
+                <details className="rounded-xl border border-[#E4E7E5] bg-white px-4 py-3">
+                  <summary className="text-xs font-semibold text-[#525C58] hover:text-[#14171A] cursor-pointer select-none">
+                    + Détails facultatifs (prix/nuit, surface, équipements, description)
+                  </summary>
+                  <div className="mt-3 pt-3 border-t border-[#E4E7E5] space-y-3">
+                    <div className="grid grid-cols-3 gap-2.5">
+                      <div className="min-w-0">
+                        <label className="block text-[11px] font-medium text-[#14171A] mb-1 truncate">
+                          Prix / nuit
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={priceNightFcfa}
+                          onChange={(e) => setPriceNightFcfa(e.target.value)}
+                          className="w-full min-w-0 px-2 py-2 border border-[#E4E7E5] rounded-lg font-mono text-xs tabular-nums"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <label className="block text-[11px] font-medium text-[#14171A] mb-1 truncate">
+                          Surface (m²)
+                        </label>
+                        <input
+                          type="number"
+                          min={6}
+                          max={1000}
+                          value={surfaceM2}
+                          onChange={(e) => setSurfaceM2(e.target.value)}
+                          className="w-full min-w-0 px-2 py-2 border border-[#E4E7E5] rounded-lg font-mono text-xs tabular-nums"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <label className="block text-[11px] font-medium text-[#14171A] mb-1 truncate">
+                          Personnes
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={20}
+                          value={capacity}
+                          onChange={(e) => setCapacity(e.target.value)}
+                          className="w-full min-w-0 px-2 py-2 border border-[#E4E7E5] rounded-lg font-mono text-xs tabular-nums"
+                        />
+                      </div>
+                    </div>
 
-                <div>
-                  <label className="block text-xs font-medium text-[#14171A] mb-1">
-                    Équipements (séparés par des virgules)
-                  </label>
-                  <input
-                    type="text"
-                    value={amenitiesText}
-                    onChange={(e) => setAmenitiesText(e.target.value)}
-                    className="w-full px-3 py-2 border border-[#E4E7E5] rounded-lg text-sm"
-                  />
-                </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-[#14171A] mb-1">
+                        Équipements (séparés par des virgules)
+                      </label>
+                      <input
+                        type="text"
+                        value={amenitiesText}
+                        onChange={(e) => setAmenitiesText(e.target.value)}
+                        placeholder="Ex : Clim, Eau, Wi-Fi, Cour"
+                        className="w-full px-3 py-2 border border-[#E4E7E5] rounded-lg text-xs"
+                      />
+                    </div>
 
-                <div>
-                  <label className="block text-xs font-medium text-[#14171A] mb-1">
-                    Description complète de la chambre ou maison
-                  </label>
-                  <textarea
-                    rows={3}
-                    required
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    placeholder="Décrivez l'état du logement, eau/électricité, cour, accès et conditions de location..."
-                    className="w-full px-3 py-2 border border-[#E4E7E5] rounded-lg text-sm resize-none"
-                  />
-                </div>
-
-                {/* 5. Landlord Brokerage Terms & Direct WhatsApp */}
-                <div className="p-4 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl space-y-3">
-                  <div className="text-xs font-semibold text-[#14171A]">
-                    Conditions de mise en relation (réservé aux propriétaires)
+                    <div>
+                      <label className="block text-[11px] font-medium text-[#14171A] mb-1">
+                        Description courte
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={description}
+                        onChange={(e) => setDescription(e.target.value)}
+                        placeholder="Eau/électricité, cour, accès..."
+                        className="w-full px-3 py-2 border border-[#E4E7E5] rounded-lg text-xs resize-none"
+                      />
+                    </div>
                   </div>
+                </details>
+
+                {/* 5. Mandatory Mediator Rule — No Phone Number on Publication */}
+                <div className="p-3.5 sm:p-4 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl space-y-2.5">
                   <p className="text-xs text-[#525C58] leading-relaxed">
-                    Les locataires contactent d’abord le gestionnaire au{' '}
-                    <strong className="font-mono text-[#14171A]">{COORDINATOR_WHATSAPP_DISPLAY}</strong> pour organiser la visite ; le règlement s’effectue en liquide après accord entre vous et le locataire. Une commission d’intermédiation (bénéfice de mise en relation convenu) s’applique lorsque la location est conclue.
+                    <strong className="text-[#14171A]">Aucun numéro personnel sur l’annonce.</strong> Toute prise de contact avec les chercheurs de location passe uniquement par le gestionnaire au{' '}
+                    <strong className="font-mono text-[#0F4C3A]">{COORDINATOR_WHATSAPP_DISPLAY}</strong>.
                   </p>
                   <label className="flex items-start gap-2.5 text-xs text-[#14171A] cursor-pointer">
                     <input
@@ -994,18 +958,18 @@ export function AdminRoomModal({
                       className="mt-0.5 w-4 h-4 accent-[#0F4C3A] rounded"
                     />
                     <span>
-                      J’accepte la mise en relation via Le Labyrinthe Kolda ({COORDINATOR_WHATSAPP_DISPLAY}) et les conditions de commission sur location réussie.
+                      J’accepte de passer uniquement par Le Labyrinthe Kolda ({COORDINATOR_WHATSAPP_DISPLAY}) pour toute visite ou location.
                     </span>
                   </label>
                   <div>
                     <a
-                      href={buildLandlordToCoordinatorUrl(title.trim(), contactPhone.trim())}
+                      href={buildLandlordToCoordinatorUrl(title.trim())}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 text-xs font-medium text-[#15803D] hover:underline"
                     >
                       <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Discuter d’abord avec le gestionnaire sur WhatsApp ({COORDINATOR_WHATSAPP_DISPLAY})</span>
+                      <span>Écrire au gestionnaire ({COORDINATOR_WHATSAPP_DISPLAY})</span>
                     </a>
                   </div>
                 </div>

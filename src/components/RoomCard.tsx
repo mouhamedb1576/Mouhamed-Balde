@@ -32,6 +32,8 @@ interface RoomCardProps {
   appUrl: string;
   isAdmin: boolean;
   canManage: boolean;
+  proximityLabel?: string | null;
+  isRecent?: boolean;
   onInspect: (room: Room) => void;
   onRentRequest: (room: Room) => void;
   onToggleAvailability?: (room: Room) => void;
@@ -44,6 +46,8 @@ export function RoomCard({
   appUrl,
   isAdmin,
   canManage,
+  proximityLabel,
+  isRecent,
   onInspect,
   onRentRequest,
   onToggleAvailability,
@@ -113,6 +117,21 @@ export function RoomCard({
           <span className={room.available ? 'text-[#0F4C3A] font-medium' : 'text-[#8C3B2B] font-medium'}>
             {room.available ? 'Disponible' : 'Occupée'}
           </span>
+          {proximityLabel && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-0.5 text-[#0F4C3A] font-semibold">
+                <MapPin className="w-3 h-3" aria-hidden="true" />
+                <span>{proximityLabel}</span>
+              </span>
+            </>
+          )}
+          {isRecent && !proximityLabel && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="text-[#8A5A00] font-medium">Récent</span>
+            </>
+          )}
           {room.verifiedOnSite && (
             <>
               <span aria-hidden="true">·</span>
