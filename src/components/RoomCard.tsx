@@ -5,6 +5,7 @@ import {
   Copy,
   MapPin,
   MessageCircle,
+  MessageSquare,
   Phone,
   Share2,
   ShieldCheck,
@@ -36,6 +37,7 @@ interface RoomCardProps {
   isRecent?: boolean;
   onInspect: (room: Room) => void;
   onRentRequest: (room: Room) => void;
+  onOpenChat?: (room: Room) => void;
   onToggleAvailability?: (room: Room) => void;
   onToggleVerified?: (room: Room) => void;
   onDelete?: (room: Room) => void;
@@ -50,6 +52,7 @@ export function RoomCard({
   isRecent,
   onInspect,
   onRentRequest,
+  onOpenChat,
   onToggleAvailability,
   onToggleVerified,
   onDelete,
@@ -227,25 +230,36 @@ export function RoomCard({
           )}
         </div>
 
-        {/* Actions: Public Visitor always contacts 77 938 52 43 first */}
+        {/* Actions: Public Visitor always contacts 77 938 52 43 or uses direct in-app chat */}
         <div className="mt-4 flex flex-col gap-2">
           <div className="grid grid-cols-2 gap-2">
+            {onOpenChat ? (
+              <button
+                type="button"
+                onClick={() => onOpenChat(room)}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F4C3A]"
+              >
+                <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Chat direct</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onRentRequest(room)}
+                className="px-3.5 py-2.5 bg-[#F1F3F2] text-[#14171A] text-xs font-medium rounded-lg hover:bg-[#E4E7E5] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F4C3A]"
+              >
+                Laisser mon numéro
+              </button>
+            )}
             <a
               href={contactUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F4C3A]"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 bg-[#15803D] text-white text-xs font-medium rounded-lg hover:bg-[#116430] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F4C3A]"
             >
               <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Contacter</span>
+              <span>WhatsApp</span>
             </a>
-            <button
-              type="button"
-              onClick={() => onRentRequest(room)}
-              className="px-3.5 py-2.5 bg-[#F1F3F2] text-[#14171A] text-xs font-medium rounded-lg hover:bg-[#E4E7E5] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F4C3A]"
-            >
-              Laisser mon numéro
-            </button>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">

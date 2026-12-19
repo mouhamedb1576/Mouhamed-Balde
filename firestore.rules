@@ -193,7 +193,56 @@ service cloud.firestore {
       data.rentalDuration in ['journalier', 'mensuel', 'longue_duree'] &&
       data.moveInNote is string && data.moveInNote.size() <= 400 &&
       data.status in ['nouveau', 'contacte', 'visite_prevue', 'loue', 'archive'] &&
-      data.authorUid is string && data.authorUid.size() <= 128 &&
+      data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // --- Validation Blueprint: Direct Chat Conversation (Member <-> Admin) ---
+    function isValidConversation(data) {
+      return data.keys().hasAll([
+        'userUid', 'userName', 'userNeighborhood', 'lastRoomId', 'lastRoomTitle',
+        'lastMessageText', 'lastSenderRole', 'unreadForAdmin', 'unreadForUser',
+        'createdAt', 'updatedAt', 'lastMessageAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userUid', 'userName', 'userNeighborhood', 'lastRoomId', 'lastRoomTitle',
+        'lastMessageText', 'lastSenderRole', 'unreadForAdmin', 'unreadForUser',
+        'createdAt', 'updatedAt', 'lastMessageAt'
+      ]) &&
+      data.userUid is string && data.userUid.size() >= 1 && data.userUid.size() <= 128 &&
+      data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 80 &&
+      data.userNeighborhood is string && data.userNeighborhood.size() <= 80 &&
+      data.lastRoomId is string && data.lastRoomId.size() <= 128 &&
+      data.lastRoomId.matches('^[a-zA-Z0-9_\\-]*$') &&
+      data.lastRoomTitle is string && data.lastRoomTitle.size() <= 120 &&
+      data.lastMessageText is string && data.lastMessageText.size() <= 200 &&
+      data.lastSenderRole in ['user', 'admin'] &&
+      data.unreadForAdmin is int && data.unreadForAdmin >= 0 && data.unreadForAdmin <= 9999 &&
+      data.unreadForUser is int && data.unreadForUser >= 0 && data.unreadForUser <= 9999 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp &&
+      data.lastMessageAt is timestamp;
+    }
+
+    // --- Validation Blueprint: Direct Chat Message (Immutable) ---
+    function isValidChatMessage(data) {
+      return data.keys().hasAll([
+        'conversationId', 'senderUid', 'senderRole', 'senderName',
+        'text', 'roomId', 'roomTitle', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'conversationId', 'senderUid', 'senderRole', 'senderName',
+        'text', 'roomId', 'roomTitle', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.conversationId) &&
+      data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
+      data.senderRole in ['user', 'admin'] &&
+      data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80 &&
+      data.text is string && data.text.size() >= 1 && data.text.size() <= 1000 &&
+      data.roomId is string && data.roomId.size() <= 128 &&
+      data.roomId.matches('^[a-zA-Z0-9_\\-]*$') &&
+      data.roomTitle is string && data.roomTitle.size() <= 120 &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
     }
@@ -215,6 +264,7 @@ service cloud.firestore {
         request.auth.uid == userId &&
         isValidUserProfile(incoming()) &&
         incoming().uid == request.auth.uid &&
+        (incoming().phoneVerified == false || isAdmin()) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
 
@@ -225,6 +275,14 @@ service cloud.firestore {
         incoming().uid == existing().uid &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          incoming().phoneVerified == false ||
+          (
+            incoming().phoneVerified == existing().phoneVerified &&
+            incoming().phone == existing().phone
+          )
+        ) &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'firstName', 'lastName', 'region', 'neighborhood',
           'birthDate', 'birthPlace', 'phone', 'email',
@@ -252,6 +310,7 @@ service cloud.firestore {
             incoming().targetUid == request.auth.uid
           ) ||
           (
+            isVerifiedUser() &&
             incoming().type == 'inquiry_interest' &&
             exists(/databases/$(database)/documents/rooms/$(incoming().roomId)) &&
             get(/databases/$(database)/documents/rooms/$(incoming().roomId)).data.ownerUid == incoming().targetUid
@@ -359,19 +418,15 @@ service cloud.firestore {
 
       allow list: if isAdmin() || (isVerifiedUser() && resource.data.authorUid == request.auth.uid);
 
-      allow create: if isValidId(inquiryId) &&
+      allow create: if isVerifiedUser() &&
+        isValidId(inquiryId) &&
         isValidRentalInquiry(incoming()) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
+        incoming().authorUid == request.auth.uid &&
         (
-          (isAdmin() && incoming().authorUid == request.auth.uid) ||
-          (
-            incoming().status == 'nouveau' &&
-            (
-              (isVerifiedUser() && incoming().authorUid == request.auth.uid) ||
-              (!isSignedIn() && incoming().authorUid == '')
-            )
-          )
+          isAdmin() ||
+          incoming().status == 'nouveau'
         ) &&
         (
           incoming().roomId == 'general' ||
@@ -394,6 +449,103 @@ service cloud.firestore {
         );
 
       allow delete: if isAdmin() && isValidId(inquiryId);
+    }
+
+    // --- Collection: conversations (Private 1-to-1 thread: Member <-> Admin) ---
+    match /conversations/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidConversation(incoming()) &&
+        incoming().userUid == request.auth.uid &&
+        incoming().lastSenderRole == 'user' &&
+        incoming().unreadForUser == 0 &&
+        incoming().unreadForAdmin <= 1 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().lastMessageAt == request.time;
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidConversation(incoming()) &&
+        incoming().userUid == existing().userUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Action: Member sends a message
+          (
+            request.auth.uid == userId &&
+            incoming().lastSenderRole == 'user' &&
+            incoming().lastMessageAt == request.time &&
+            incoming().unreadForAdmin <= existing().unreadForAdmin + 1 &&
+            incoming().unreadForAdmin >= existing().unreadForAdmin &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'userName', 'userNeighborhood', 'lastRoomId', 'lastRoomTitle',
+              'lastMessageText', 'lastSenderRole', 'unreadForAdmin',
+              'lastMessageAt', 'updatedAt'
+            ])
+          ) ||
+          // Action: Member marks thread as read
+          (
+            request.auth.uid == userId &&
+            incoming().unreadForUser == 0 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['unreadForUser', 'updatedAt'])
+          ) ||
+          // Action: Admin replies to member
+          (
+            isAdmin() &&
+            incoming().lastSenderRole == 'admin' &&
+            incoming().lastMessageAt == request.time &&
+            incoming().unreadForUser <= existing().unreadForUser + 1 &&
+            incoming().unreadForUser >= existing().unreadForUser &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'lastRoomId', 'lastRoomTitle', 'lastMessageText',
+              'lastSenderRole', 'unreadForUser', 'lastMessageAt', 'updatedAt'
+            ])
+          ) ||
+          // Action: Admin marks thread as read
+          (
+            isAdmin() &&
+            incoming().unreadForAdmin == 0 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['unreadForAdmin', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(userId);
+
+      // --- Subcollection: messages (Master Gate -> Parent conversation) ---
+      match /messages/{messageId} {
+        allow get: if isValidId(userId) &&
+          isValidId(messageId) &&
+          isSignedIn() &&
+          (request.auth.uid == userId || isAdmin());
+
+        allow list: if isSignedIn() &&
+          (
+            isAdmin() ||
+            (request.auth.uid == userId && resource.data.conversationId == userId)
+          );
+
+        allow create: if isSignedIn() &&
+          isValidId(userId) &&
+          isValidId(messageId) &&
+          isValidChatMessage(incoming()) &&
+          incoming().conversationId == userId &&
+          incoming().senderUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (
+            (incoming().senderRole == 'user' && request.auth.uid == userId) ||
+            (incoming().senderRole == 'admin' && isAdmin())
+          ) &&
+          existsAfter(/databases/$(database)/documents/conversations/$(userId));
+
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(messageId) && isAdmin();
+      }
     }
   }
 }

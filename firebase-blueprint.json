@@ -64,7 +64,7 @@
         },
         "phoneVerified": {
           "type": "boolean",
-          "description": "Numéro vérifié par code WhatsApp"
+          "description": "Numéro certifié par l'administrateur uniquement (toujours false côté client à la création)"
         },
         "photoUrl": {
           "type": "string",
@@ -397,8 +397,9 @@
         },
         "authorUid": {
           "type": "string",
+          "minLength": 1,
           "maxLength": 128,
-          "description": "UID Firebase si connecté, sinon chaîne vide"
+          "description": "UID Firebase obligatoire du membre connecté ayant soumis la demande"
         },
         "createdAt": {
           "type": "string",
@@ -420,6 +421,157 @@
         "moveInNote",
         "status",
         "authorUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Fil de discussion direct et privé entre un membre intéressé et le gestionnaire (admin) Le Labyrinthe Kolda.",
+      "type": "object",
+      "properties": {
+        "userUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "UID Firebase du membre (identique à l'ID du document)"
+        },
+        "userName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Nom affiché du membre"
+        },
+        "userNeighborhood": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Quartier du membre"
+        },
+        "lastRoomId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "Identifiant du dernier logement discuté"
+        },
+        "lastRoomTitle": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Titre du dernier logement discuté"
+        },
+        "lastMessageText": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Aperçu du dernier message"
+        },
+        "lastSenderRole": {
+          "type": "string",
+          "enum": ["user", "admin"],
+          "description": "Rôle de l'auteur du dernier message"
+        },
+        "unreadForAdmin": {
+          "type": "integer",
+          "description": "Nombre de messages non lus côté administrateur"
+        },
+        "unreadForUser": {
+          "type": "integer",
+          "description": "Nombre de messages non lus côté membre"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de création"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de mise à jour"
+        },
+        "lastMessageAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur du dernier message"
+        }
+      },
+      "required": [
+        "userUid",
+        "userName",
+        "userNeighborhood",
+        "lastRoomId",
+        "lastRoomTitle",
+        "lastMessageText",
+        "lastSenderRole",
+        "unreadForAdmin",
+        "unreadForUser",
+        "createdAt",
+        "updatedAt",
+        "lastMessageAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Message individuel temps réel dans une conversation directe entre un membre et le gestionnaire.",
+      "type": "object",
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID de la conversation parente"
+        },
+        "senderUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "UID Firebase de l'expéditeur"
+        },
+        "senderRole": {
+          "type": "string",
+          "enum": ["user", "admin"],
+          "description": "Rôle de l'expéditeur"
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Nom affiché de l'expéditeur"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "Contenu texte du message"
+        },
+        "roomId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "Logement référencé (optionnel)"
+        },
+        "roomTitle": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Titre du logement référencé (optionnel)"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur d'envoi"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur"
+        }
+      },
+      "required": [
+        "conversationId",
+        "senderUid",
+        "senderRole",
+        "senderName",
+        "text",
+        "roomId",
+        "roomTitle",
         "createdAt",
         "updatedAt"
       ]
@@ -455,6 +607,18 @@
         "$ref": "#/entities/RentalInquiry"
       },
       "description": "Répertoire privé des numéros et demandes des personnes souhaitant louer une chambre ou maison."
+    },
+    "/conversations/{userId}": {
+      "schema": {
+        "$ref": "#/entities/Conversation"
+      },
+      "description": "Fil de discussion direct privé entre un membre et le gestionnaire (admin), strictement accessible à ces deux parties."
+    },
+    "/conversations/{userId}/messages/{messageId}": {
+      "schema": {
+        "$ref": "#/entities/ChatMessage"
+      },
+      "description": "Messages immuables en temps réel entre le membre et le gestionnaire."
     }
   }
 }

@@ -137,7 +137,6 @@ export function WelcomeGate({
   const [waCodeGenerated, setWaCodeGenerated] = useState<string | null>(null);
   const [waPhoneTarget, setWaPhoneTarget] = useState('');
   const [waCodeInput, setWaCodeInput] = useState('');
-  const [waVerifiedForProfile, setWaVerifiedForProfile] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -153,7 +152,6 @@ export function WelcomeGate({
     setWaCodeGenerated(null);
     setWaPhoneTarget('');
     setWaCodeInput('');
-    setWaVerifiedForProfile(false);
   };
 
   const resolvedNeighborhood = (): string => {
@@ -210,13 +208,14 @@ export function WelcomeGate({
       return;
     }
 
-    const generated = String(Math.floor(100000 + Math.random() * 900000));
+    const randomBuffer = new Uint32Array(1);
+    crypto.getRandomValues(randomBuffer);
+    const generated = String(100000 + (randomBuffer[0] % 900000));
     setWaCodeGenerated(generated);
     setWaPhoneTarget(formatPhoneDisplay(targetPhone));
     setWaCodeInput('');
-    setWaVerifiedForProfile(false);
     setLocalSuccess(
-      `Cliquez sur le bouton vert ci-dessous pour recevoir votre code à 6 chiffres directement sur VOTRE WhatsApp (${formatPhoneDisplay(targetPhone)}).`
+      `Cliquez sur le bouton vert ci-dessous pour ouvrir votre code de confirmation à 6 chiffres dans VOTRE WhatsApp (${formatPhoneDisplay(targetPhone)}). La certification officielle du numéro est validée par l’équipe.`
     );
   };
 
@@ -257,7 +256,7 @@ export function WelcomeGate({
         phone: formatPhoneDisplay(phoneInput),
         email: '',
         authMethod: 'whatsapp',
-        phoneVerified: true,
+        phoneVerified: false,
         photoUrl: '',
         role: roleIntent,
       });
@@ -396,7 +395,7 @@ export function WelcomeGate({
         phone: isValidPhone(phoneInput) ? formatPhoneDisplay(phoneInput) : '',
         email: publicEmail,
         authMethod: publicEmail ? 'google' : 'whatsapp',
-        phoneVerified: waVerifiedForProfile,
+        phoneVerified: false,
         photoUrl: user.photoURL || '',
         role: roleIntent,
       });
@@ -936,7 +935,6 @@ export function WelcomeGate({
                         value={phoneInput}
                         onChange={(e) => {
                           setPhoneInput(e.target.value);
-                          setWaVerifiedForProfile(false);
                         }}
                         placeholder="Ex : 77 123 45 67"
                         className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm font-mono tabular-nums text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
@@ -1111,7 +1109,7 @@ export function WelcomeGate({
                             {recoveryToCoordinatorUrl && (
                               <div className="p-3 bg-white border border-[#0F4C3A]/30 rounded-xl space-y-2">
                                 <p className="text-xs font-medium text-[#0F4C3A]">
-                                  Numéro {waPhoneTarget} confirmé ! Contactez l’accueil pour réinitialiser immédiatement votre accès :
+                                  Code saisi pour {waPhoneTarget}. Contactez l’accueil pour vérifier votre identité et réinitialiser votre accès :
                                 </p>
                                 <a
                                   href={recoveryToCoordinatorUrl}
@@ -1452,12 +1450,12 @@ export function WelcomeGate({
                                 className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 bg-[#0F4C3A] text-white text-sm font-semibold rounded-xl hover:bg-[#0B3A2C] transition-colors cursor-pointer"
                               >
                                 <MessageCircle className="w-4 h-4" aria-hidden="true" />
-                                <span>Envoyer le code de vérification sur mon WhatsApp</span>
+                                <span>Confirmer mon numéro sur mon WhatsApp</span>
                               </button>
                             ) : (
                               <div className="p-4 bg-[#F7F8F7] border border-[#0F4C3A]/30 rounded-xl space-y-3">
                                 <p className="text-xs text-[#525C58] leading-relaxed">
-                                  1. Ouvrez <strong>votre propre WhatsApp</strong> ({waPhoneTarget}) via ce lien pour récupérer votre code à 6 chiffres :
+                                  1. Ouvrez <strong>votre propre WhatsApp</strong> ({waPhoneTarget}) pour noter votre code anti-erreur à 6 chiffres (le badge vérifié est ensuite validé par l’administration) :
                                 </p>
                                 <a
                                   href={ownWhatsappUrl}

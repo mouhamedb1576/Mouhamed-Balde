@@ -99,6 +99,36 @@ export interface RentalInquiry {
   createdAtMs: number;
 }
 
+export type ChatSenderRole = 'user' | 'admin';
+
+export interface ChatConversation {
+  id: string;
+  userUid: string;
+  userName: string;
+  userNeighborhood: string;
+  lastRoomId: string;
+  lastRoomTitle: string;
+  lastMessageText: string;
+  lastSenderRole: ChatSenderRole;
+  unreadForAdmin: number;
+  unreadForUser: number;
+  createdAtMs: number;
+  updatedAtMs: number;
+  lastMessageAtMs: number;
+}
+
+export interface ChatMessage {
+  id: string;
+  conversationId: string;
+  senderUid: string;
+  senderRole: ChatSenderRole;
+  senderName: string;
+  text: string;
+  roomId: string;
+  roomTitle: string;
+  createdAtMs: number;
+}
+
 export const SENEGAL_REGIONS = [
   'Kolda',
   'Sédhiou',

@@ -19,7 +19,7 @@ import {
   User as UserIcon,
   X,
 } from 'lucide-react';
-import { getPublicDisplayEmail, isUserVerified } from '../firebase';
+import { getPublicDisplayEmail } from '../firebase';
 import {
   COORDINATOR_WHATSAPP_DISPLAY,
   KOLDA_QUARTIERS,
@@ -35,7 +35,6 @@ import {
   buildCoordinatorContactUrl,
   buildCoordinatorInterestResponseUrl,
   buildOwnWhatsappAlertCopyUrl,
-  buildOwnWhatsappVerificationUrl,
   formatFcfa,
   formatPhoneDisplay,
   isValidPhone,
@@ -111,10 +110,6 @@ export function UserSpaceModal({
   const [photoUrl, setPhotoUrl] = useState('');
   const [phoneVerified, setPhoneVerified] = useState(false);
 
-  // Own-WhatsApp verification for updating phone inside profile
-  const [waCodeGenerated, setWaCodeGenerated] = useState<string | null>(null);
-  const [waCodeInput, setWaCodeInput] = useState('');
-
   // Camera state for profile photo
   const [cameraOpen, setCameraOpen] = useState(false);
   const [processingPhoto, setProcessingPhoto] = useState(false);
@@ -154,8 +149,6 @@ export function UserSpaceModal({
     setRole(profile.role || 'locataire');
     setPhotoUrl(profile.photoUrl || '');
     setPhoneVerified(Boolean(profile.phoneVerified));
-    setWaCodeGenerated(null);
-    setWaCodeInput('');
     setProfileMsg(null);
     setProfileErr(null);
   }, [profile, user, open]);
@@ -252,32 +245,6 @@ export function UserSpaceModal({
     }
   };
 
-  const handleStartPhoneCheck = () => {
-    setProfileErr(null);
-    setProfileMsg(null);
-    if (!isValidPhone(phone)) {
-      setProfileErr('Numéro invalide. Exemple : 77 123 45 67.');
-      return;
-    }
-    const generated = String(Math.floor(100000 + Math.random() * 900000));
-    setWaCodeGenerated(generated);
-    setWaCodeInput('');
-    setPhoneVerified(false);
-  };
-
-  const handleConfirmPhoneCode = () => {
-    setProfileErr(null);
-    if (!waCodeGenerated) return;
-    if (waCodeInput.trim() !== waCodeGenerated) {
-      setProfileErr('Code à 6 chiffres incorrect. Vérifiez le message sur votre WhatsApp.');
-      return;
-    }
-    setPhoneVerified(true);
-    setWaCodeGenerated(null);
-    setWaCodeInput('');
-    setProfileMsg('Numéro WhatsApp vérifié. Cliquez sur « Enregistrer mon profil » pour sauvegarder.');
-  };
-
   const handleSaveProfile = async (e: FormEvent) => {
     e.preventDefault();
     setProfileErr(null);
@@ -304,6 +271,11 @@ export function UserSpaceModal({
       return;
     }
 
+    const normalizedPhone = phone.trim() ? formatPhoneDisplay(phone) : '';
+    const effectivePhoneVerified = isAdmin
+      ? phoneVerified
+      : Boolean(profile?.phoneVerified && normalizedPhone === (profile.phone || ''));
+
     setSavingProfile(true);
     try {
       await onUpdateProfile({
@@ -313,9 +285,9 @@ export function UserSpaceModal({
         neighborhood: resolvedNeighborhood,
         birthDate: birthDate.trim(),
         birthPlace: birthPlace.trim(),
-        phone: phone.trim() ? formatPhoneDisplay(phone) : '',
+        phone: normalizedPhone,
         email: email.trim(),
-        phoneVerified,
+        phoneVerified: effectivePhoneVerified,
         photoUrl,
         role,
       });
@@ -363,12 +335,14 @@ export function UserSpaceModal({
                 <span>ID #{user.uid.slice(0, 8).toUpperCase()}</span>
                 <span aria-hidden="true">·</span>
                 <span>
-                  {phone ? formatPhoneDisplay(phone) : getPublicDisplayEmail(user) || 'Compte vérifié'}
+                  {phone ? formatPhoneDisplay(phone) : getPublicDisplayEmail(user) || 'Membre'}
                 </span>
-                {(phoneVerified || isUserVerified(user)) && (
+                {(phoneVerified || user.emailVerified) && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span className="text-[#15803D] font-sans font-medium">Compte vérifié</span>
+                    <span className="text-[#15803D] font-sans font-medium">
+                      {phoneVerified ? 'Numéro vérifié' : 'E-mail vérifié'}
+                    </span>
                   </>
                 )}
               </div>
@@ -822,71 +796,35 @@ export function UserSpaceModal({
                 </div>
               </div>
 
-              {/* Own WhatsApp Number + Instant Verification */}
-              <div className="p-4 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-end gap-3">
-                  <div className="flex-1">
-                    <label htmlFor="sp-phone" className="block text-xs font-medium text-[#14171A] mb-1">
-                      Votre numéro WhatsApp personnel {phoneVerified ? '(Vérifié)' : ''}
-                    </label>
-                    <input
-                      id="sp-phone"
-                      type="tel"
-                      value={phone}
-                      onChange={(e) => {
-                        setPhone(e.target.value);
-                        setPhoneVerified(false);
-                        setWaCodeGenerated(null);
-                      }}
-                      placeholder="Ex : 77 123 45 67"
-                      className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm font-mono tabular-nums text-[#14171A]"
-                    />
-                  </div>
-                  {!phoneVerified && phone.trim().length >= 8 && (
-                    <button
-                      type="button"
-                      onClick={handleStartPhoneCheck}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#15803D] text-white text-xs font-medium rounded-xl hover:bg-[#116430] whitespace-nowrap cursor-pointer"
-                    >
-                      <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Vérifier sur mon WhatsApp</span>
-                    </button>
-                  )}
-                </div>
-
-                {waCodeGenerated && (
-                  <div className="pt-2 space-y-2.5 border-t border-[#E4E7E5]">
-                    <p className="text-xs text-[#525C58]">
-                      Ouvrez <strong>votre propre WhatsApp</strong> ({formatPhoneDisplay(phone)}) pour obtenir votre code à 6 chiffres :
-                    </p>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <a
-                        href={buildOwnWhatsappVerificationUrl(phone, waCodeGenerated, displayName)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#15803D] text-white text-xs font-medium rounded-lg hover:bg-[#116430]"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Ouvrir mon WhatsApp ({formatPhoneDisplay(phone)})</span>
-                      </a>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={6}
-                        value={waCodeInput}
-                        onChange={(e) => setWaCodeInput(e.target.value.replace(/\D/g, ''))}
-                        placeholder="Code 6 chiffres"
-                        className="w-32 px-3 py-2 bg-white border border-[#E4E7E5] rounded-lg text-center font-mono text-sm tracking-widest"
-                      />
-                      <button
-                        type="button"
-                        onClick={handleConfirmPhoneCode}
-                        className="px-3 py-2 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg cursor-pointer"
-                      >
-                        Confirmer
-                      </button>
-                    </div>
-                  </div>
+              {/* WhatsApp Number Declaration (Official verification badge is admin-controlled) */}
+              <div className="p-4 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl space-y-2">
+                <label htmlFor="sp-phone" className="block text-xs font-medium text-[#14171A]">
+                  Votre numéro WhatsApp personnel{' '}
+                  <span className={phoneVerified ? 'text-[#15803D]' : 'text-[#525C58]'}>
+                    {phoneVerified ? '· Vérifié par l’administration' : '· Déclaré'}
+                  </span>
+                </label>
+                <input
+                  id="sp-phone"
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setPhone(nextVal);
+                    if (
+                      !isAdmin &&
+                      (!profile?.phone || formatPhoneDisplay(nextVal) !== profile.phone)
+                    ) {
+                      setPhoneVerified(false);
+                    }
+                  }}
+                  placeholder="Ex : 77 123 45 67"
+                  className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm font-mono tabular-nums text-[#14171A]"
+                />
+                {!phoneVerified && phone.trim().length >= 8 && (
+                  <p className="text-[11px] text-[#525C58] leading-relaxed">
+                    Ce numéro reste confidentiel. La mention « Vérifié » est accordée uniquement par l’administration après contact via la liaison {COORDINATOR_WHATSAPP_DISPLAY}.
+                  </p>
                 )}
               </div>
 

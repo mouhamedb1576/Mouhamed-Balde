@@ -1,10 +1,11 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   addDoc,
   collection,
   deleteDoc,
   doc,
+  getDoc,
   limit,
   onSnapshot,
   orderBy,
@@ -18,11 +19,13 @@ import {
 } from 'firebase/firestore';
 import {
   ArrowRight,
+  Bell,
   Building2,
   Home,
   MapPin,
   Menu,
   MessageCircle,
+  MessageSquare,
   Navigation,
   Phone,
   Plus,
@@ -43,6 +46,9 @@ import {
 
 const AdminRoomModal = lazy(() =>
   import('./components/AdminRoomModal').then((m) => ({ default: m.AdminRoomModal }))
+);
+const DirectChatSection = lazy(() =>
+  import('./components/DirectChatSection').then((m) => ({ default: m.DirectChatSection }))
 );
 const InquiryFormSection = lazy(() =>
   import('./components/InquiryFormSection').then((m) => ({ default: m.InquiryFormSection }))
@@ -85,6 +91,7 @@ import {
   COORDINATOR_WHATSAPP_LOCAL,
   HERO_IMAGE_PATH,
   ROOM_CATEGORY_LABELS,
+  type ChatConversation,
   type InquiryStatus,
   type RentalDuration,
   type RentalInquiry,
@@ -157,6 +164,9 @@ export default function App() {
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [notifications, setNotifications] = useState<UserNotification[]>([]);
+  const [conversations, setConversations] = useState<ChatConversation[]>([]);
+  const [userConversation, setUserConversation] = useState<ChatConversation | null>(null);
+  const [chatContextRoom, setChatContextRoom] = useState<Room | null>(null);
   const [showUserSpace, setShowUserSpace] = useState(false);
   const [userSpaceTab, setUserSpaceTab] = useState<UserSpaceTab>('menu');
 
@@ -169,6 +179,31 @@ export default function App() {
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [pendingSwUpdate, setPendingSwUpdate] = useState<(() => void) | null>(null);
+  const [actionPreview, setActionPreview] = useState<{
+    id: number;
+    label: string;
+  } | null>(null);
+  const previewTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (previewTimerRef.current !== null) {
+        window.clearTimeout(previewTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showActionPreview = (label: string) => {
+    if (typeof window === 'undefined') return;
+    if (previewTimerRef.current !== null) {
+      window.clearTimeout(previewTimerRef.current);
+    }
+    setActionPreview({ id: Date.now(), label });
+    previewTimerRef.current = window.setTimeout(() => {
+      setActionPreview(null);
+      previewTimerRef.current = null;
+    }, 1100);
+  };
 
   useEffect(() => {
     const onSwUpdate = (event: Event) => {
@@ -188,15 +223,42 @@ export default function App() {
     return 'https://le-labyrinthe-kolda.vercel.app';
   }, []);
 
+  const [isAdminDoc, setIsAdminDoc] = useState(false);
+
   const isAdmin = Boolean(
-    user && user.emailVerified && user.email?.toLowerCase() === ADMIN_EMAIL
+    user &&
+      user.emailVerified &&
+      (user.email?.toLowerCase() === ADMIN_EMAIL || isAdminDoc)
   );
+
+  useEffect(() => {
+    if (!authReady || !user || !user.emailVerified) {
+      setIsAdminDoc(false);
+      return;
+    }
+    if (user.email?.toLowerCase() === ADMIN_EMAIL) {
+      setIsAdminDoc(true);
+      return;
+    }
+    let active = true;
+    getDoc(doc(db, 'admins', user.uid))
+      .then((snap) => {
+        if (active) setIsAdminDoc(snap.exists());
+      })
+      .catch(() => {
+        if (active) setIsAdminDoc(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [authReady, user]);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
       setUser(nextUser);
       setAuthReady(true);
       if (!nextUser) {
+        setIsAdminDoc(false);
         setUserProfile(null);
         setProfileLoaded(true);
         setNotifications([]);
@@ -289,6 +351,69 @@ export default function App() {
     );
     return unsubscribe;
   }, [authReady, user]);
+
+  // Real-time direct chat listener: admin lists all conversations; member listens only to their own doc
+  useEffect(() => {
+    if (!authReady || !user) {
+      setConversations([]);
+      setUserConversation(null);
+      return;
+    }
+
+    const toConversation = (id: string, data: Record<string, unknown>): ChatConversation => {
+      const createdTs = data.createdAt as Timestamp | undefined;
+      const updatedTs = data.updatedAt as Timestamp | undefined;
+      const lastTs = data.lastMessageAt as Timestamp | undefined;
+      return {
+        id,
+        userUid: String(data.userUid ?? id),
+        userName: String(data.userName ?? 'Membre'),
+        userNeighborhood: String(data.userNeighborhood ?? 'Kolda'),
+        lastRoomId: String(data.lastRoomId ?? ''),
+        lastRoomTitle: String(data.lastRoomTitle ?? ''),
+        lastMessageText: String(data.lastMessageText ?? ''),
+        lastSenderRole: data.lastSenderRole === 'admin' ? 'admin' : 'user',
+        unreadForAdmin: Number(data.unreadForAdmin ?? 0),
+        unreadForUser: Number(data.unreadForUser ?? 0),
+        createdAtMs: createdTs ? createdTs.toMillis() : 0,
+        updatedAtMs: updatedTs ? updatedTs.toMillis() : 0,
+        lastMessageAtMs: lastTs ? lastTs.toMillis() : 0,
+      };
+    };
+
+    if (isAdmin) {
+      const q = query(
+        collection(db, 'conversations'),
+        orderBy('lastMessageAt', 'desc'),
+        limit(50)
+      );
+      const unsubscribe = onSnapshot(
+        q,
+        (snap) => {
+          setConversations(snap.docs.map((d) => toConversation(d.id, d.data())));
+        },
+        (error) => {
+          console.error('Erreur chargement discussions chat:', error);
+        }
+      );
+      return unsubscribe;
+    }
+
+    const unsubscribe = onSnapshot(
+      doc(db, 'conversations', user.uid),
+      (snap) => {
+        if (!snap.exists()) {
+          setUserConversation(null);
+        } else {
+          setUserConversation(toConversation(snap.id, snap.data()));
+        }
+      },
+      (error) => {
+        console.error('Erreur chargement conversation personnelle:', error);
+      }
+    );
+    return unsubscribe;
+  }, [authReady, user, isAdmin]);
 
   useEffect(() => {
     const onHashChange = () => {
@@ -541,6 +666,26 @@ export default function App() {
     [notifications]
   );
 
+  const chatUnreadCount = useMemo(() => {
+    if (isAdmin) {
+      return conversations.reduce((sum, c) => sum + c.unreadForAdmin, 0);
+    }
+    return userConversation?.unreadForUser ?? 0;
+  }, [isAdmin, conversations, userConversation]);
+
+  const totalUnreadBadge = unreadNotificationsCount + chatUnreadCount;
+
+  const openDirectChat = (room?: Room) => {
+    showActionPreview('Chat');
+    if (room) {
+      setChatContextRoom(room);
+    }
+    setActiveView('chat');
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
   const recentRooms = useMemo(() => {
     const avail = rooms.filter((r) => r.available);
     const source = avail.length > 0 ? avail : rooms;
@@ -572,19 +717,46 @@ export default function App() {
     [recentRooms]
   );
 
+  const VIEW_PREVIEW_LABELS: Record<AppView, string> = {
+    home: 'Accueil',
+    search: 'Chercher',
+    chat: 'Chat',
+    demandes: 'Demandes',
+    share: 'Partager',
+  };
+
   const navigateToView = (view: AppView) => {
+    showActionPreview(VIEW_PREVIEW_LABELS[view]);
     setActiveView(view);
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 
+  const openPublishModal = () => {
+    showActionPreview('Publier');
+    setShowAddRoomModal(true);
+  };
+
+  const handleOpenMenuDrawer = () => {
+    showActionPreview('Menu');
+    setShowNavDrawer(true);
+  };
+
   const handleOpenEntryPage = () => {
+    showActionPreview('Profil');
     setUserSpaceTab('menu');
     setShowUserSpace(true);
   };
 
   const openProfileTab = (tab: UserSpaceTab = 'menu') => {
+    const labelMap: Record<UserSpaceTab, string> = {
+      menu: 'Profil',
+      profile: 'Mon profil',
+      messages: 'Notifications',
+      listings: 'Mes annonces',
+    };
+    showActionPreview(labelMap[tab]);
     setUserSpaceTab(tab);
     setShowUserSpace(true);
   };
@@ -617,7 +789,7 @@ export default function App() {
       phone: profilePayload.phone,
       email: profilePayload.email,
       authMethod: profilePayload.authMethod,
-      phoneVerified: profilePayload.phoneVerified,
+      phoneVerified: isAdmin ? profilePayload.phoneVerified : false,
       photoUrl: profilePayload.photoUrl,
       role: profilePayload.role,
       createdAt: serverTimestamp(),
@@ -657,17 +829,22 @@ export default function App() {
   }) => {
     if (!user) return;
     const userRef = doc(db, 'users', user.uid);
+    const safePhoneVerified = isAdmin
+      ? updates.phoneVerified
+      : Boolean(userProfile?.phoneVerified && updates.phone === userProfile.phone);
+    const safeUpdates = { ...updates, phoneVerified: safePhoneVerified };
     if (!userProfile) {
       await setDoc(userRef, {
         uid: user.uid,
-        ...updates,
+        ...safeUpdates,
+        phoneVerified: isAdmin ? updates.phoneVerified : false,
         authMethod: getPublicDisplayEmail(user) ? 'google' : 'whatsapp',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
     } else {
       await updateDoc(userRef, {
-        ...updates,
+        ...safeUpdates,
         updatedAt: serverTimestamp(),
       });
     }
@@ -822,7 +999,10 @@ export default function App() {
     moveInNote: string;
   }): Promise<RentalInquiry> => {
     const path = 'rentalInquiries';
-    const authorUid = user ? user.uid : '';
+    if (!user) {
+      throw new Error('Veuillez vous connecter pour envoyer une demande.');
+    }
+    const authorUid = user.uid;
     try {
       const docRef = await addDoc(collection(db, path), {
         renterName: payload.renterName,
@@ -1048,14 +1228,15 @@ export default function App() {
           <div className="absolute inset-0 bg-gradient-to-r from-[#062118]/72 via-[#0F4C3A]/50 to-[#062118]/72" />
         </div>
 
-        <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-          {/* Left Zone: Profile Avatar + Brand Name */}
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+        <div className="relative z-10 max-w-6xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-3">
+          {/* Left Zone: Profile Avatar + Brand Name + Notification Bell */}
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => openProfileTab('menu')}
               aria-label="Ouvrir mon profil"
-              className="relative w-10 h-10 rounded-full overflow-hidden border-2 border-[#FDE68A]/80 shadow-md bg-[#0F4C3A] text-white flex items-center justify-center shrink-0 hover:scale-105 transition-transform cursor-pointer"
+              title="Profil"
+              className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full overflow-hidden border-2 border-[#FDE68A]/80 shadow-md bg-[#0F4C3A] text-white flex items-center justify-center shrink-0 hover:scale-105 transition-transform cursor-pointer"
             >
               {userProfile?.photoUrl ? (
                 <img
@@ -1072,12 +1253,32 @@ export default function App() {
             <button
               type="button"
               onClick={() => navigateToView('home')}
+              title="Accueil"
               className="text-left min-w-0 cursor-pointer"
             >
-              <span className="block font-display text-[1.12rem] sm:text-[1.32rem] font-bold tracking-[-0.025em] text-white leading-tight whitespace-nowrap truncate drop-shadow-[0_1px_4px_rgba(0,0,0,0.55)]">
+              <span className="block font-display text-[1.02rem] sm:text-[1.32rem] font-bold tracking-[-0.025em] text-white leading-tight whitespace-nowrap truncate drop-shadow-[0_1px_4px_rgba(0,0,0,0.55)]">
                 <em className="italic font-semibold text-[#FDE68A]">Le Labyrinthe</em>{' '}
                 <span>Kolda</span>
               </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => openProfileTab('messages')}
+              aria-label={
+                unreadNotificationsCount > 0
+                  ? `Notifications (${unreadNotificationsCount} non lues)`
+                  : 'Notifications'
+              }
+              title="Notifications"
+              className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+            >
+              <Bell className="w-4 h-4 text-[#FDE68A]" aria-hidden="true" />
+              {unreadNotificationsCount > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#B91C1C] text-white text-[10px] font-mono font-bold flex items-center justify-center tabular-nums shadow-sm">
+                  {unreadNotificationsCount > 9 ? '9+' : unreadNotificationsCount}
+                </span>
+              )}
             </button>
           </div>
 
@@ -1110,11 +1311,28 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => setShowAddRoomModal(true)}
+              onClick={openPublishModal}
               className="inline-flex items-center gap-1 px-3.5 py-1.5 text-xs font-medium rounded-lg text-[#FDE68A] hover:bg-white/12 transition-colors whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Publier</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => openDirectChat()}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                activeView === 'chat'
+                  ? 'bg-white text-[#0F4C3A] shadow-sm'
+                  : 'text-white/90 hover:text-white hover:bg-white/10'
+              }`}
+            >
+              <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Chat</span>
+              {chatUnreadCount > 0 && (
+                <span className="font-mono text-[10px] font-bold tabular-nums px-1.5 py-0.5 rounded-full bg-[#FDE68A] text-[#082B20]">
+                  {chatUnreadCount}
+                </span>
+              )}
             </button>
             <button
               type="button"
@@ -1133,15 +1351,16 @@ export default function App() {
           <div className="shrink-0">
             <button
               type="button"
-              onClick={() => setShowNavDrawer(true)}
+              onClick={handleOpenMenuDrawer}
               aria-label="Ouvrir le menu"
-              className="inline-flex items-center gap-2 min-h-[42px] px-3 sm:px-3.5 py-2 bg-white/92 hover:bg-white text-[#0F4C3A] text-xs font-semibold rounded-xl shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+              title="Menu"
+              className="inline-flex items-center gap-2 min-h-[40px] px-2.5 sm:px-3.5 py-2 bg-white/92 hover:bg-white text-[#0F4C3A] text-xs font-semibold rounded-xl shadow-sm transition-colors cursor-pointer whitespace-nowrap"
             >
               <Menu className="w-4 h-4 text-[#0F4C3A]" aria-hidden="true" />
               <span className="hidden sm:inline">Menu</span>
-              {unreadNotificationsCount > 0 && (
+              {totalUnreadBadge > 0 && (
                 <span className="font-mono text-[11px] font-bold text-[#0F4C3A] tabular-nums">
-                  ({unreadNotificationsCount})
+                  ({totalUnreadBadge})
                 </span>
               )}
             </button>
@@ -1213,7 +1432,7 @@ export default function App() {
                   <div className="flex flex-wrap items-center gap-2.5">
                     <button
                       type="button"
-                      onClick={() => setShowAddRoomModal(true)}
+                      onClick={openPublishModal}
                       className="inline-flex items-center gap-1.5 min-h-[42px] px-4 py-2 bg-[#FDE68A] hover:bg-[#F6D365] text-[#082B20] text-xs font-semibold rounded-xl transition-colors whitespace-nowrap cursor-pointer"
                     >
                       <Plus className="w-4 h-4" aria-hidden="true" />
@@ -1309,7 +1528,15 @@ export default function App() {
                   Toute visite et mise en relation passe uniquement par notre liaison WhatsApp ou appel direct.
                 </p>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => openDirectChat()}
+                  className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-xs font-semibold rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Chat direct</span>
+                </button>
                 <a
                   href={buildCoordinatorContactUrl()}
                   target="_blank"
@@ -1383,6 +1610,7 @@ export default function App() {
                       isRecent={recentIdsSet.has(room.id)}
                       onInspect={setInspectedRoom}
                       onRentRequest={scrollToInquiryForm}
+                      onOpenChat={openDirectChat}
                       onToggleAvailability={handleToggleRoomAvailability}
                       onToggleVerified={isAdmin ? handleToggleRoomVerified : undefined}
                       onDelete={handleDeleteRoom}
@@ -1429,6 +1657,7 @@ export default function App() {
                       isRecent
                       onInspect={setInspectedRoom}
                       onRentRequest={scrollToInquiryForm}
+                      onOpenChat={openDirectChat}
                       onToggleAvailability={handleToggleRoomAvailability}
                       onToggleVerified={isAdmin ? handleToggleRoomVerified : undefined}
                       onDelete={handleDeleteRoom}
@@ -1511,7 +1740,7 @@ export default function App() {
 
                 <button
                   type="button"
-                  onClick={() => setShowAddRoomModal(true)}
+                  onClick={openPublishModal}
                   className="inline-flex items-center gap-1.5 min-h-[42px] px-4 py-2 bg-[#0F4C3A] text-white text-xs font-medium rounded-xl hover:bg-[#0B3A2C] transition-colors cursor-pointer whitespace-nowrap self-start md:self-auto"
                 >
                   <Plus className="w-4 h-4" aria-hidden="true" />
@@ -1628,6 +1857,13 @@ export default function App() {
                     .
                   </span>
                   <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => openDirectChat()}
+                      className="font-semibold text-[#0F4C3A] hover:underline cursor-pointer"
+                    >
+                      Chat direct
+                    </button>
                     <a
                       href={buildCoordinatorContactUrl()}
                       target="_blank"
@@ -1680,6 +1916,7 @@ export default function App() {
                         isRecent={recentIdsSet.has(room.id)}
                         onInspect={setInspectedRoom}
                         onRentRequest={scrollToInquiryForm}
+                        onOpenChat={openDirectChat}
                         onToggleAvailability={handleToggleRoomAvailability}
                         onToggleVerified={isAdmin ? handleToggleRoomVerified : undefined}
                         onDelete={handleDeleteRoom}
@@ -1690,6 +1927,30 @@ export default function App() {
               )}
             </div>
           </section>
+        )}
+
+        {activeView === 'chat' && (
+          <Suspense
+            fallback={
+              <div className="max-w-4xl mx-auto px-4 py-12 text-center text-xs text-[#525C58]">
+                Chargement du chat direct...
+              </div>
+            }
+          >
+            <DirectChatSection
+              user={user}
+              userProfile={userProfile}
+              isAdmin={isAdmin}
+              conversations={conversations}
+              userConversation={userConversation}
+              contextRoom={chatContextRoom}
+              onClearContextRoom={() => setChatContextRoom(null)}
+              onInspectRoom={(roomId) => {
+                const found = rooms.find((r) => r.id === roomId);
+                if (found) setInspectedRoom(found);
+              }}
+            />
+          </Suspense>
         )}
 
         {activeView === 'demandes' && (
@@ -1775,7 +2036,10 @@ export default function App() {
             </a>
             <button
               type="button"
-              onClick={() => setShowPrivacyModal(true)}
+              onClick={() => {
+                showActionPreview('Confidentialité');
+                setShowPrivacyModal(true);
+              }}
               className="inline-flex items-center gap-1 text-white hover:text-[#FDE68A] underline underline-offset-4 cursor-pointer"
             >
               <ShieldCheck className="w-3.5 h-3.5 text-[#A7F3D0]" aria-hidden="true" />
@@ -1792,15 +2056,15 @@ export default function App() {
         </div>
       </footer>
 
-      {/* Mobile Bottom Thumb Bar (4 clean slots, compact height) */}
+      {/* Mobile Bottom Thumb Bar (5 clean slots including direct Chat) */}
       <nav
         aria-label="Navigation mobile"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 h-14 bg-white/95 backdrop-blur-md border-t border-[#E4E7E5] grid grid-cols-4"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 h-14 bg-white/95 backdrop-blur-md border-t border-[#E4E7E5] grid grid-cols-5"
       >
         <button
           type="button"
           onClick={() => navigateToView('home')}
-          className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium cursor-pointer ${
+          className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer ${
             activeView === 'home' ? 'text-[#0F4C3A]' : 'text-[#525C58]'
           }`}
         >
@@ -1810,7 +2074,7 @@ export default function App() {
         <button
           type="button"
           onClick={() => navigateToView('search')}
-          className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium cursor-pointer ${
+          className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer ${
             activeView === 'search' ? 'text-[#0F4C3A]' : 'text-[#525C58]'
           }`}
         >
@@ -1819,16 +2083,33 @@ export default function App() {
         </button>
         <button
           type="button"
-          onClick={() => setShowAddRoomModal(true)}
-          className="flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-[#525C58] cursor-pointer"
+          onClick={openPublishModal}
+          className="flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-[#525C58] cursor-pointer"
         >
           <Plus className="w-4 h-4 text-[#0F4C3A]" aria-hidden="true" />
           <span>Publier</span>
         </button>
         <button
           type="button"
+          onClick={() => openDirectChat()}
+          className={`relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer ${
+            activeView === 'chat' ? 'text-[#0F4C3A]' : 'text-[#525C58]'
+          }`}
+        >
+          <div className="relative">
+            <MessageSquare className="w-4 h-4" aria-hidden="true" />
+            {chatUnreadCount > 0 && (
+              <span className="absolute -top-1.5 -right-2 min-w-[14px] h-[14px] px-0.5 rounded-full bg-[#B91C1C] text-white text-[9px] font-mono font-bold flex items-center justify-center tabular-nums">
+                {chatUnreadCount > 9 ? '9+' : chatUnreadCount}
+              </span>
+            )}
+          </div>
+          <span>Chat</span>
+        </button>
+        <button
+          type="button"
           onClick={() => navigateToView('share')}
-          className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium cursor-pointer ${
+          className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer ${
             activeView === 'share' ? 'text-[#0F4C3A]' : 'text-[#525C58]'
           }`}
         >
@@ -1857,13 +2138,31 @@ export default function App() {
         photoUrl={userProfile?.photoUrl || ''}
         initials={profileInitials}
         unreadCount={unreadNotificationsCount}
+        chatUnreadCount={chatUnreadCount}
         onClose={() => setShowNavDrawer(false)}
         onNavigate={navigateToView}
-        onOpenPublish={() => setShowAddRoomModal(true)}
+        onOpenPublish={openPublishModal}
         onOpenProfile={openProfileTab}
-        onOpenPrivacy={() => setShowPrivacyModal(true)}
+        onOpenPrivacy={() => {
+          showActionPreview('Confidentialité');
+          setShowPrivacyModal(true);
+        }}
         onSignOut={handleSignOut}
       />
+
+      {/* Brief floating preview label when pressing a navigation/action button */}
+      {actionPreview && (
+        <div
+          key={actionPreview.id}
+          role="status"
+          aria-live="polite"
+          className="fixed top-[72px] left-1/2 z-50 pointer-events-none animate-brief-preview"
+        >
+          <span className="inline-flex items-center px-4 py-1.5 rounded-full bg-[#082B20]/92 backdrop-blur-sm border border-[#FDE68A]/40 text-[#FDE68A] text-xs font-semibold tracking-wide shadow-[0_8px_24px_rgba(8,43,32,0.28)] whitespace-nowrap">
+            {actionPreview.label}
+          </span>
+        </div>
+      )}
 
       {/* Non-disruptive App Update Banner */}
       {swUpdateBanner}
@@ -1877,6 +2176,7 @@ export default function App() {
             isAdmin={isAdmin}
             onClose={() => setInspectedRoom(null)}
             onRentRequest={scrollToInquiryForm}
+            onOpenChat={openDirectChat}
           />
         )}
 
@@ -1912,9 +2212,12 @@ export default function App() {
             onDeleteNotification={handleDeleteNotification}
             onToggleRoomAvailability={handleToggleRoomAvailability}
             onDeleteRoom={handleDeleteRoom}
-            onOpenPublishRoom={() => setShowAddRoomModal(true)}
+            onOpenPublishRoom={openPublishModal}
             onOpenShare={() => navigateToView('share')}
-            onOpenPrivacy={() => setShowPrivacyModal(true)}
+            onOpenPrivacy={() => {
+              showActionPreview('Confidentialité');
+              setShowPrivacyModal(true);
+            }}
             onInspectRoom={setInspectedRoom}
             onSignOut={handleSignOut}
           />

@@ -8,6 +8,7 @@ import {
   Download,
   MapPin,
   MessageCircle,
+  MessageSquare,
   Phone,
   Share2,
   ShieldCheck,
@@ -37,6 +38,7 @@ interface RoomDetailModalProps {
   isAdmin: boolean;
   onClose: () => void;
   onRentRequest: (room: Room) => void;
+  onOpenChat?: (room: Room) => void;
 }
 
 export function RoomDetailModal({
@@ -45,6 +47,7 @@ export function RoomDetailModal({
   isAdmin,
   onClose,
   onRentRequest,
+  onOpenChat,
 }: RoomDetailModalProps) {
   const [imgFailed, setImgFailed] = useState(false);
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
@@ -325,11 +328,28 @@ export function RoomDetailModal({
               <p className="text-[11px] text-[#525C58]">
                 Visite organisée avant tout engagement — règlement en liquide sur place après accord.
               </p>
+              {onOpenChat && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenChat(room);
+                  }}
+                  className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 bg-[#0F4C3A] text-white text-sm font-medium rounded-lg hover:bg-[#0B3A2C] transition-colors cursor-pointer"
+                >
+                  <MessageSquare className="w-4 h-4" aria-hidden="true" />
+                  <span>Discuter dans l’appli (Chat direct)</span>
+                </button>
+              )}
               <a
                 href={contactUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 bg-[#0F4C3A] text-white text-sm font-medium rounded-lg hover:bg-[#0B3A2C] transition-colors"
+                className={`w-full inline-flex items-center justify-center gap-2 py-3 px-4 text-sm font-medium rounded-lg transition-colors ${
+                  onOpenChat
+                    ? 'bg-[#15803D] text-white hover:bg-[#116430]'
+                    : 'bg-[#0F4C3A] text-white hover:bg-[#0B3A2C]'
+                }`}
               >
                 <MessageCircle className="w-4 h-4" aria-hidden="true" />
                 <span>Contacter sur WhatsApp ({COORDINATOR_WHATSAPP_DISPLAY})</span>

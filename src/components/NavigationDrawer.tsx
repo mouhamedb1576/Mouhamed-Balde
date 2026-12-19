@@ -4,6 +4,7 @@ import {
   Home,
   LogOut,
   MessageCircle,
+  MessageSquare,
   Plus,
   Search,
   Share2,
@@ -14,7 +15,7 @@ import {
 import { COORDINATOR_WHATSAPP_DISPLAY } from '../types';
 import { buildCoordinatorContactUrl } from '../utils/whatsapp';
 
-export type AppView = 'home' | 'search' | 'demandes' | 'share';
+export type AppView = 'home' | 'search' | 'chat' | 'demandes' | 'share';
 
 interface NavigationDrawerProps {
   open: boolean;
@@ -24,6 +25,7 @@ interface NavigationDrawerProps {
   photoUrl: string;
   initials: string;
   unreadCount: number;
+  chatUnreadCount?: number;
   onClose: () => void;
   onNavigate: (view: AppView) => void;
   onOpenPublish: () => void;
@@ -40,6 +42,7 @@ export function NavigationDrawer({
   photoUrl,
   initials,
   unreadCount,
+  chatUnreadCount = 0,
   onClose,
   onNavigate,
   onOpenPublish,
@@ -88,6 +91,18 @@ export function NavigationDrawer({
       onClick: () => {
         onClose();
         onOpenPublish();
+      },
+    },
+    {
+      key: 'chat',
+      label: 'Chat direct',
+      hint: 'Discuter en temps réel avec le gestionnaire',
+      icon: MessageSquare,
+      active: activeView === 'chat',
+      badge: chatUnreadCount > 0 ? `${chatUnreadCount}` : undefined,
+      onClick: () => {
+        onNavigate('chat');
+        onClose();
       },
     },
     {
