@@ -268,6 +268,7 @@ export default function App() {
   const [lastSeenPubsAtMs, setLastSeenPubsAtMs] = useState<number>(() =>
     readInitialLastSeenPubsAtMs()
   );
+  const [exitHint, setExitHint] = useState<string | null>(null);
   const previewTimerRef = useRef<number | null>(null);
   const previewElRef = useRef<HTMLDivElement | null>(null);
   const previewArrowRef = useRef<HTMLSpanElement | null>(null);
@@ -277,6 +278,8 @@ export default function App() {
   const viewHistoryRef = useRef<AppView[]>([]);
   const guardActiveRef = useRef<boolean>(false);
   const ignoreNextPopRef = useRef<boolean>(false);
+  const exitTapCountRef = useRef<number>(0);
+  const exitResetTimerRef = useRef<number | null>(null);
   const overlayRef = useRef({
     showPrivacyModal: false,
     showAddRoomModal: false,
@@ -317,9 +320,20 @@ export default function App() {
       showUserSpace ||
       showNavDrawer
   );
-  const needsBackTrap = hasOpenOverlay || activeView !== 'home';
 
-  // Ensure a base history entry exists and react to Android Back (popstate)
+  // Clear pending exit-tap warning whenever user navigates or opens a modal
+  useEffect(() => {
+    if (hasOpenOverlay || activeView !== 'home') {
+      if (exitResetTimerRef.current !== null) {
+        window.clearTimeout(exitResetTimerRef.current);
+        exitResetTimerRef.current = null;
+      }
+      exitTapCountRef.current = 0;
+      setExitHint(null);
+    }
+  }, [hasOpenOverlay, activeView]);
+
+  // Always keep a guard history entry above base so Android Back closes overlays, goes back to previous view, or requires 3 quick presses on home to exit
   useEffect(() => {
     if (typeof window === 'undefined') return;
     if (!window.history.state?.lkBase && !window.history.state?.lkGuard) {
@@ -329,6 +343,26 @@ export default function App() {
         window.location.href
       );
     }
+    if (!window.history.state?.lkGuard) {
+      window.history.pushState({ lkGuard: true }, '', window.location.href);
+    }
+    guardActiveRef.current = true;
+
+    const resetExitCounter = () => {
+      if (exitResetTimerRef.current !== null) {
+        window.clearTimeout(exitResetTimerRef.current);
+        exitResetTimerRef.current = null;
+      }
+      exitTapCountRef.current = 0;
+      setExitHint(null);
+    };
+
+    const rearmGuard = () => {
+      if (!guardActiveRef.current) {
+        window.history.pushState({ lkGuard: true }, '', window.location.href);
+        guardActiveRef.current = true;
+      }
+    };
 
     const onPopState = () => {
       if (ignoreNextPopRef.current) {
@@ -339,24 +373,17 @@ export default function App() {
 
       guardActiveRef.current = Boolean(window.history.state?.lkGuard);
 
-      const rearmGuard = () => {
-        if (!guardActiveRef.current) {
-          window.history.pushState({ lkGuard: true }, '', window.location.href);
-          guardActiveRef.current = true;
-        }
-      };
-
       // Give nested layers (camera modal, photo lightbox, mobile chat thread, profile sub-tab) first chance
       const backEvent = new CustomEvent('lk-back-press', { cancelable: true });
       window.dispatchEvent(backEvent);
       if (backEvent.defaultPrevented) {
+        resetExitCounter();
         rearmGuard();
         return;
       }
 
       const ov = overlayRef.current;
       let closedOverlay = false;
-      let stillNeedsTrap = false;
 
       if (ov.showPrivacyModal) {
         closedOverlay = true;
@@ -368,77 +395,75 @@ export default function App() {
             window.location.pathname + window.location.search
           );
         }
-        stillNeedsTrap = Boolean(
-          ov.showAddRoomModal ||
-            ov.inspectedRoom ||
-            ov.showUserSpace ||
-            ov.showNavDrawer ||
-            activeViewRef.current !== 'home'
-        );
       } else if (ov.showAddRoomModal) {
         closedOverlay = true;
         setShowAddRoomModal(false);
-        stillNeedsTrap = Boolean(
-          ov.inspectedRoom ||
-            ov.showUserSpace ||
-            ov.showNavDrawer ||
-            activeViewRef.current !== 'home'
-        );
       } else if (ov.inspectedRoom) {
         closedOverlay = true;
         setInspectedRoom(null);
-        stillNeedsTrap = Boolean(
-          ov.showUserSpace || ov.showNavDrawer || activeViewRef.current !== 'home'
-        );
       } else if (ov.showUserSpace) {
         closedOverlay = true;
         setShowUserSpace(false);
-        stillNeedsTrap = Boolean(ov.showNavDrawer || activeViewRef.current !== 'home');
       } else if (ov.showNavDrawer) {
         closedOverlay = true;
         setShowNavDrawer(false);
-        stillNeedsTrap = activeViewRef.current !== 'home';
       }
 
       if (closedOverlay) {
-        if (stillNeedsTrap) rearmGuard();
+        resetExitCounter();
+        rearmGuard();
         return;
       }
 
       // No overlays open: step back through previous in-app views
       const prevView = viewHistoryRef.current.pop();
       if (prevView) {
+        resetExitCounter();
         setActiveView(prevView);
         window.scrollTo({ top: 0, behavior: 'smooth' });
-        if (prevView !== 'home') {
-          rearmGuard();
-        }
-      } else if (activeViewRef.current !== 'home') {
+        rearmGuard();
+        return;
+      }
+      if (activeViewRef.current !== 'home') {
+        resetExitCounter();
         setActiveView('home');
         window.scrollTo({ top: 0, behavior: 'smooth' });
+        rearmGuard();
+        return;
       }
+
+      // On home screen with nothing open: require 2 quick Back presses within 2.5s to close the APK
+      if (exitResetTimerRef.current !== null) {
+        window.clearTimeout(exitResetTimerRef.current);
+        exitResetTimerRef.current = null;
+      }
+      exitTapCountRef.current += 1;
+
+      if (exitTapCountRef.current < 2) {
+        setExitHint('Appuyez encore une fois pour quitter');
+        rearmGuard();
+        exitResetTimerRef.current = window.setTimeout(() => {
+          exitTapCountRef.current = 0;
+          setExitHint(null);
+          exitResetTimerRef.current = null;
+        }, 2500);
+        return;
+      }
+
+      resetExitCounter();
+      ignoreNextPopRef.current = true;
+      window.history.back();
     };
 
     window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      if (exitResetTimerRef.current !== null) {
+        window.clearTimeout(exitResetTimerRef.current);
+        exitResetTimerRef.current = null;
+      }
+    };
   }, []);
-
-  // Keep a single guard history entry armed while away from home or inside any modal/drawer
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    if (needsBackTrap) {
-      if (!guardActiveRef.current && !window.history.state?.lkGuard) {
-        window.history.pushState({ lkGuard: true }, '', window.location.href);
-      }
-      guardActiveRef.current = true;
-    } else if (guardActiveRef.current) {
-      guardActiveRef.current = false;
-      if (window.history.state?.lkGuard) {
-        ignoreNextPopRef.current = true;
-        window.history.back();
-      }
-    }
-  }, [needsBackTrap]);
 
   useEffect(() => {
     const capturePressedRect = (event: Event) => {
@@ -2834,6 +2859,17 @@ export default function App() {
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
+        </div>
+      )}
+
+      {/* Home Back-Exit Confirmation Toast (3 quick presses required to exit APK) */}
+      {exitHint && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-[78px] md:bottom-8 left-1/2 -translate-x-1/2 z-[60] px-4 py-2 rounded-full bg-[#082B20]/95 text-white border border-[#FDE68A]/45 shadow-xl text-xs font-semibold whitespace-nowrap pointer-events-none"
+        >
+          {exitHint}
         </div>
       )}
 
