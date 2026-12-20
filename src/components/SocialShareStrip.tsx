@@ -161,7 +161,6 @@ export function SocialShareStrip({
         <PWAInstallButton
           variant={isDark ? 'secondary' : 'primary'}
           showFallbackTrigger
-          label="Télécharger sur votre téléphone"
         />
       </div>
 
