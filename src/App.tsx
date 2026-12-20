@@ -333,7 +333,7 @@ export default function App() {
     }
   }, [hasOpenOverlay, activeView]);
 
-  // Always keep a guard history entry above base so Android Back closes overlays, goes back to previous view, or requires 3 quick presses on home to exit
+  // Arm a user-activated guard entry above base so Chrome Android / TWA cannot skip it via History Manipulation Intervention
   useEffect(() => {
     if (typeof window === 'undefined') return;
     if (!window.history.state?.lkBase && !window.history.state?.lkGuard) {
@@ -343,10 +343,23 @@ export default function App() {
         window.location.href
       );
     }
-    if (!window.history.state?.lkGuard) {
-      window.history.pushState({ lkGuard: true }, '', window.location.href);
-    }
-    guardActiveRef.current = true;
+
+    const ensureUserActivatedGuard = () => {
+      if (ignoreNextPopRef.current) return;
+      if (!guardActiveRef.current && !window.history.state?.lkGuard) {
+        try {
+          window.history.pushState({ lkGuard: true }, '', window.location.href);
+          guardActiveRef.current = true;
+        } catch {
+          // Ignore restricted history environments
+        }
+      } else {
+        guardActiveRef.current = Boolean(window.history.state?.lkGuard);
+      }
+    };
+
+    // Sync guard state if browser already restored a guard entry on reload
+    guardActiveRef.current = Boolean(window.history.state?.lkGuard);
 
     const resetExitCounter = () => {
       if (exitResetTimerRef.current !== null) {
@@ -358,9 +371,13 @@ export default function App() {
     };
 
     const rearmGuard = () => {
-      if (!guardActiveRef.current) {
-        window.history.pushState({ lkGuard: true }, '', window.location.href);
-        guardActiveRef.current = true;
+      if (!guardActiveRef.current && !window.history.state?.lkGuard) {
+        try {
+          window.history.pushState({ lkGuard: true }, '', window.location.href);
+          guardActiveRef.current = true;
+        } catch {
+          // Ignore restricted history environments
+        }
       }
     };
 
@@ -432,7 +449,7 @@ export default function App() {
         return;
       }
 
-      // On home screen with nothing open: require 2 quick Back presses within 2.5s to close the APK
+      // On home screen with nothing open: require 2 quick Back presses within 3s to close the APK
       if (exitResetTimerRef.current !== null) {
         window.clearTimeout(exitResetTimerRef.current);
         exitResetTimerRef.current = null;
@@ -441,12 +458,17 @@ export default function App() {
 
       if (exitTapCountRef.current < 2) {
         setExitHint('Appuyez encore une fois pour quitter');
+        try {
+          navigator.vibrate?.(35);
+        } catch {
+          // Ignore vibrate restrictions
+        }
         rearmGuard();
         exitResetTimerRef.current = window.setTimeout(() => {
           exitTapCountRef.current = 0;
           setExitHint(null);
           exitResetTimerRef.current = null;
-        }, 2500);
+        }, 3000);
         return;
       }
 
@@ -455,8 +477,28 @@ export default function App() {
       window.history.back();
     };
 
+    window.addEventListener('pointerdown', ensureUserActivatedGuard, {
+      capture: true,
+      passive: true,
+    });
+    window.addEventListener('touchstart', ensureUserActivatedGuard, {
+      capture: true,
+      passive: true,
+    });
+    window.addEventListener('click', ensureUserActivatedGuard, {
+      capture: true,
+      passive: true,
+    });
+    window.addEventListener('keydown', ensureUserActivatedGuard, {
+      capture: true,
+      passive: true,
+    });
     window.addEventListener('popstate', onPopState);
     return () => {
+      window.removeEventListener('pointerdown', ensureUserActivatedGuard, true);
+      window.removeEventListener('touchstart', ensureUserActivatedGuard, true);
+      window.removeEventListener('click', ensureUserActivatedGuard, true);
+      window.removeEventListener('keydown', ensureUserActivatedGuard, true);
       window.removeEventListener('popstate', onPopState);
       if (exitResetTimerRef.current !== null) {
         window.clearTimeout(exitResetTimerRef.current);
@@ -2862,12 +2904,12 @@ export default function App() {
         </div>
       )}
 
-      {/* Home Back-Exit Confirmation Toast (3 quick presses required to exit APK) */}
+      {/* Home Back-Exit Confirmation Toast (2 quick presses required to exit APK) */}
       {exitHint && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-[78px] md:bottom-8 left-1/2 -translate-x-1/2 z-[60] px-4 py-2 rounded-full bg-[#082B20]/95 text-white border border-[#FDE68A]/45 shadow-xl text-xs font-semibold whitespace-nowrap pointer-events-none"
+          className="fixed bottom-[84px] md:bottom-8 left-1/2 -translate-x-1/2 z-[9999] px-4 py-2.5 rounded-full bg-[#082B20] text-white border border-[#FDE68A]/60 shadow-2xl text-xs font-semibold whitespace-nowrap pointer-events-none"
         >
           {exitHint}
         </div>
