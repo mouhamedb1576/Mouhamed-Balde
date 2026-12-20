@@ -274,6 +274,16 @@ export default function App() {
   const lastPressedRectRef = useRef<{ rect: DOMRect; ts: number } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const activeViewRef = useRef<AppView>(activeView);
+  const viewHistoryRef = useRef<AppView[]>([]);
+  const guardActiveRef = useRef<boolean>(false);
+  const ignoreNextPopRef = useRef<boolean>(false);
+  const overlayRef = useRef({
+    showPrivacyModal: false,
+    showAddRoomModal: false,
+    inspectedRoom: null as Room | null,
+    showUserSpace: false,
+    showNavDrawer: false,
+  });
   const userUidRef = useRef<string | null>(null);
   const notifInitForUidRef = useRef<string | null>(null);
   const seenNotifIdsRef = useRef<Set<string>>(new Set());
@@ -287,8 +297,148 @@ export default function App() {
   }, [activeView]);
 
   useEffect(() => {
+    overlayRef.current = {
+      showPrivacyModal,
+      showAddRoomModal,
+      inspectedRoom,
+      showUserSpace,
+      showNavDrawer,
+    };
+  }, [showPrivacyModal, showAddRoomModal, inspectedRoom, showUserSpace, showNavDrawer]);
+
+  useEffect(() => {
     userUidRef.current = user?.uid ?? null;
   }, [user]);
+
+  const hasOpenOverlay = Boolean(
+    showPrivacyModal ||
+      showAddRoomModal ||
+      inspectedRoom ||
+      showUserSpace ||
+      showNavDrawer
+  );
+  const needsBackTrap = hasOpenOverlay || activeView !== 'home';
+
+  // Ensure a base history entry exists and react to Android Back (popstate)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (!window.history.state?.lkBase && !window.history.state?.lkGuard) {
+      window.history.replaceState(
+        { ...(window.history.state || {}), lkBase: true },
+        '',
+        window.location.href
+      );
+    }
+
+    const onPopState = () => {
+      if (ignoreNextPopRef.current) {
+        ignoreNextPopRef.current = false;
+        guardActiveRef.current = Boolean(window.history.state?.lkGuard);
+        return;
+      }
+
+      guardActiveRef.current = Boolean(window.history.state?.lkGuard);
+
+      const rearmGuard = () => {
+        if (!guardActiveRef.current) {
+          window.history.pushState({ lkGuard: true }, '', window.location.href);
+          guardActiveRef.current = true;
+        }
+      };
+
+      // Give nested layers (camera modal, photo lightbox, mobile chat thread, profile sub-tab) first chance
+      const backEvent = new CustomEvent('lk-back-press', { cancelable: true });
+      window.dispatchEvent(backEvent);
+      if (backEvent.defaultPrevented) {
+        rearmGuard();
+        return;
+      }
+
+      const ov = overlayRef.current;
+      let closedOverlay = false;
+      let stillNeedsTrap = false;
+
+      if (ov.showPrivacyModal) {
+        closedOverlay = true;
+        setShowPrivacyModal(false);
+        if (window.location.hash === '#confidentialite') {
+          window.history.replaceState(
+            window.history.state,
+            '',
+            window.location.pathname + window.location.search
+          );
+        }
+        stillNeedsTrap = Boolean(
+          ov.showAddRoomModal ||
+            ov.inspectedRoom ||
+            ov.showUserSpace ||
+            ov.showNavDrawer ||
+            activeViewRef.current !== 'home'
+        );
+      } else if (ov.showAddRoomModal) {
+        closedOverlay = true;
+        setShowAddRoomModal(false);
+        stillNeedsTrap = Boolean(
+          ov.inspectedRoom ||
+            ov.showUserSpace ||
+            ov.showNavDrawer ||
+            activeViewRef.current !== 'home'
+        );
+      } else if (ov.inspectedRoom) {
+        closedOverlay = true;
+        setInspectedRoom(null);
+        stillNeedsTrap = Boolean(
+          ov.showUserSpace || ov.showNavDrawer || activeViewRef.current !== 'home'
+        );
+      } else if (ov.showUserSpace) {
+        closedOverlay = true;
+        setShowUserSpace(false);
+        stillNeedsTrap = Boolean(ov.showNavDrawer || activeViewRef.current !== 'home');
+      } else if (ov.showNavDrawer) {
+        closedOverlay = true;
+        setShowNavDrawer(false);
+        stillNeedsTrap = activeViewRef.current !== 'home';
+      }
+
+      if (closedOverlay) {
+        if (stillNeedsTrap) rearmGuard();
+        return;
+      }
+
+      // No overlays open: step back through previous in-app views
+      const prevView = viewHistoryRef.current.pop();
+      if (prevView) {
+        setActiveView(prevView);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (prevView !== 'home') {
+          rearmGuard();
+        }
+      } else if (activeViewRef.current !== 'home') {
+        setActiveView('home');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  // Keep a single guard history entry armed while away from home or inside any modal/drawer
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (needsBackTrap) {
+      if (!guardActiveRef.current && !window.history.state?.lkGuard) {
+        window.history.pushState({ lkGuard: true }, '', window.location.href);
+      }
+      guardActiveRef.current = true;
+    } else if (guardActiveRef.current) {
+      guardActiveRef.current = false;
+      if (window.history.state?.lkGuard) {
+        ignoreNextPopRef.current = true;
+        window.history.back();
+      }
+    }
+  }, [needsBackTrap]);
 
   useEffect(() => {
     const capturePressedRect = (event: Event) => {
@@ -1030,10 +1180,7 @@ export default function App() {
     if (room) {
       setChatContextRoom(room);
     }
-    setActiveView('chat');
-    if (typeof window !== 'undefined') {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
+    navigateToView('chat');
   };
 
   const recentRooms = useMemo(() => {
@@ -1068,6 +1215,18 @@ export default function App() {
   );
 
   const navigateToView = (view: AppView) => {
+    const current = activeViewRef.current;
+    if (view !== current) {
+      if (view === 'home') {
+        viewHistoryRef.current = [];
+      } else {
+        const stack = viewHistoryRef.current;
+        if (stack[stack.length - 1] !== current) {
+          stack.push(current);
+          if (stack.length > 20) stack.shift();
+        }
+      }
+    }
     setActiveView(view);
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });

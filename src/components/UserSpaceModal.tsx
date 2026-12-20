@@ -202,6 +202,24 @@ export function UserSpaceModal({
     };
   }, [open]);
 
+  // Handle Android Back press inside profile modal (return to menu when user navigated from menu)
+  useEffect(() => {
+    if (!open) return;
+    const onBackPress = (event: Event) => {
+      if (cameraOpen) {
+        event.preventDefault();
+        stopCamera();
+        return;
+      }
+      if (initialTab === 'menu' && activeTab !== 'menu') {
+        event.preventDefault();
+        setActiveTab('menu');
+      }
+    };
+    window.addEventListener('lk-back-press', onBackPress);
+    return () => window.removeEventListener('lk-back-press', onBackPress);
+  }, [open, initialTab, activeTab, cameraOpen]);
+
   if (!open) return null;
 
   const unreadCount = notifications.filter((n) => !n.read).length;

@@ -311,6 +311,43 @@ export function DirectChatSection({
     };
   }, []);
 
+  // Handle Android Back press inside chat before leaving the chat view
+  useEffect(() => {
+    const onBackPress = (event: Event) => {
+      if (cameraModalMode) {
+        event.preventDefault();
+        setCameraModalMode(null);
+        return;
+      }
+      if (lightboxImage) {
+        event.preventDefault();
+        setLightboxImage(null);
+        return;
+      }
+      if (showStickerPicker) {
+        event.preventDefault();
+        setShowStickerPicker(false);
+        return;
+      }
+      if (showAttachMenu) {
+        event.preventDefault();
+        setShowAttachMenu(false);
+        return;
+      }
+      if (
+        isAdmin &&
+        selectedUserId &&
+        typeof window !== 'undefined' &&
+        window.innerWidth < 1024
+      ) {
+        event.preventDefault();
+        setSelectedUserId(null);
+      }
+    };
+    window.addEventListener('lk-back-press', onBackPress);
+    return () => window.removeEventListener('lk-back-press', onBackPress);
+  }, [cameraModalMode, lightboxImage, showStickerPicker, showAttachMenu, isAdmin, selectedUserId]);
+
   // Sync active thread when switching role or receiving admin list on desktop
   useEffect(() => {
     if (!isAdmin) {
