@@ -131,7 +131,9 @@ export function WelcomeGate({
   const [phoneInput, setPhoneInput] = useState('');
   const [emailInput, setEmailInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
+  const [confirmPasswordInput, setConfirmPasswordInput] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   // Own-WhatsApp 6-digit verification state (NEVER routed to 779385243)
   const [waCodeGenerated, setWaCodeGenerated] = useState<string | null>(null);
@@ -195,6 +197,10 @@ export function WelcomeGate({
         setLocalError('Choisissez un mot de passe d’au moins 6 caractères avant de vérifier votre WhatsApp.');
         return;
       }
+      if (passwordInput !== confirmPasswordInput) {
+        setLocalError('Les deux mots de passe ne correspondent pas. Vérifiez votre saisie.');
+        return;
+      }
     }
 
     if (!isValidPhone(targetPhone)) {
@@ -226,6 +232,14 @@ export function WelcomeGate({
     const profileErr = validateProfileFields();
     if (profileErr) {
       setLocalError(profileErr);
+      return;
+    }
+    if (passwordInput.length < 6) {
+      setLocalError('Le mot de passe doit contenir au moins 6 caractères.');
+      return;
+    }
+    if (passwordInput !== confirmPasswordInput) {
+      setLocalError('Les deux mots de passe ne correspondent pas. Vérifiez votre saisie.');
       return;
     }
     if (!waCodeGenerated) {
@@ -285,6 +299,10 @@ export function WelcomeGate({
     }
     if (passwordInput.length < 6) {
       setLocalError('Le mot de passe doit contenir au moins 6 caractères.');
+      return;
+    }
+    if (passwordInput !== confirmPasswordInput) {
+      setLocalError('Les deux mots de passe ne correspondent pas. Vérifiez votre saisie.');
       return;
     }
 
@@ -1456,6 +1474,55 @@ export function WelcomeGate({
                                   </button>
                                 </div>
                               </div>
+
+                              <div className="sm:col-span-2">
+                                <label htmlFor="signup-wa-password-confirm" className="block text-xs font-medium text-[#14171A] mb-1">
+                                  Confirmer le mot de passe
+                                </label>
+                                <div className="relative">
+                                  <input
+                                    id="signup-wa-password-confirm"
+                                    type={showConfirmPassword ? 'text' : 'password'}
+                                    required
+                                    minLength={6}
+                                    value={confirmPasswordInput}
+                                    onChange={(e) => setConfirmPasswordInput(e.target.value)}
+                                    placeholder="Retapez le même mot de passe"
+                                    className={`w-full pl-3 pr-9 py-2 bg-white border rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none ${
+                                      confirmPasswordInput.length > 0 && confirmPasswordInput !== passwordInput
+                                        ? 'border-[#DC2626] focus:border-[#DC2626]'
+                                        : confirmPasswordInput.length >= 6 && confirmPasswordInput === passwordInput
+                                          ? 'border-[#15803D] focus:border-[#15803D]'
+                                          : 'border-[#E4E7E5] focus:border-[#0F4C3A]'
+                                    }`}
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => setShowConfirmPassword((v) => !v)}
+                                    aria-label={showConfirmPassword ? 'Masquer' : 'Afficher'}
+                                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#525C58] cursor-pointer"
+                                  >
+                                    {showConfirmPassword ? (
+                                      <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
+                                    ) : (
+                                      <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                                    )}
+                                  </button>
+                                </div>
+                                {confirmPasswordInput.length > 0 && (
+                                  <p
+                                    className={`mt-1 text-[11px] font-medium ${
+                                      confirmPasswordInput === passwordInput
+                                        ? 'text-[#15803D]'
+                                        : 'text-[#B91C1C]'
+                                    }`}
+                                  >
+                                    {confirmPasswordInput === passwordInput
+                                      ? 'Les deux mots de passe correspondent.'
+                                      : 'Les deux mots de passe ne sont pas identiques.'}
+                                  </p>
+                                )}
+                              </div>
                             </div>
 
                             {!waCodeGenerated ? (
@@ -1563,6 +1630,54 @@ export function WelcomeGate({
                                     )}
                                   </button>
                                 </div>
+                              </div>
+                              <div className="sm:col-span-2">
+                                <label htmlFor="signup-email-password-confirm" className="block text-xs font-medium text-[#14171A] mb-1">
+                                  Confirmer le mot de passe
+                                </label>
+                                <div className="relative">
+                                  <input
+                                    id="signup-email-password-confirm"
+                                    type={showConfirmPassword ? 'text' : 'password'}
+                                    required
+                                    minLength={6}
+                                    value={confirmPasswordInput}
+                                    onChange={(e) => setConfirmPasswordInput(e.target.value)}
+                                    placeholder="Retapez le même mot de passe"
+                                    className={`w-full pl-3 pr-9 py-2 bg-white border rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none ${
+                                      confirmPasswordInput.length > 0 && confirmPasswordInput !== passwordInput
+                                        ? 'border-[#DC2626] focus:border-[#DC2626]'
+                                        : confirmPasswordInput.length >= 6 && confirmPasswordInput === passwordInput
+                                          ? 'border-[#15803D] focus:border-[#15803D]'
+                                          : 'border-[#E4E7E5] focus:border-[#0F4C3A]'
+                                    }`}
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => setShowConfirmPassword((v) => !v)}
+                                    aria-label={showConfirmPassword ? 'Masquer' : 'Afficher'}
+                                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#525C58] cursor-pointer"
+                                  >
+                                    {showConfirmPassword ? (
+                                      <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
+                                    ) : (
+                                      <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                                    )}
+                                  </button>
+                                </div>
+                                {confirmPasswordInput.length > 0 && (
+                                  <p
+                                    className={`mt-1 text-[11px] font-medium ${
+                                      confirmPasswordInput === passwordInput
+                                        ? 'text-[#15803D]'
+                                        : 'text-[#B91C1C]'
+                                    }`}
+                                  >
+                                    {confirmPasswordInput === passwordInput
+                                      ? 'Les deux mots de passe correspondent.'
+                                      : 'Les deux mots de passe ne sont pas identiques.'}
+                                  </p>
+                                )}
                               </div>
                             </div>
 
