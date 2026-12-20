@@ -48,9 +48,10 @@ export function formatFileSize(bytes?: number): string {
 export function pickSupportedAudioMimeType(): string {
   if (typeof MediaRecorder === 'undefined') return '';
   const candidates = [
+    'audio/mp4;codecs=mp4a.40.2',
+    'audio/mp4',
     'audio/webm;codecs=opus',
     'audio/webm',
-    'audio/mp4',
     'audio/ogg;codecs=opus',
     'audio/ogg',
   ];
@@ -62,6 +63,29 @@ export function pickSupportedAudioMimeType(): string {
     }
   }
   return '';
+}
+
+export function dataUrlToBlobUrl(dataUrl: string): { url: string; mime: string } | null {
+  if (!dataUrl || !dataUrl.startsWith('data:')) return null;
+  const commaIdx = dataUrl.indexOf(',');
+  if (commaIdx === -1) return null;
+  const header = dataUrl.slice(5, commaIdx);
+  const b64 = dataUrl.slice(commaIdx + 1).replace(/\s+/g, '');
+  if (!b64) return null;
+  const rawMime = header.split(';')[0].trim().toLowerCase() || 'audio/webm';
+  const isBase64 = header.includes(';base64');
+  if (!isBase64) return null;
+  try {
+    const binary = atob(b64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    const blob = new Blob([bytes], { type: rawMime });
+    return { url: URL.createObjectURL(blob), mime: rawMime };
+  } catch {
+    return null;
+  }
 }
 
 export function pickSupportedVideoMimeType(): string {

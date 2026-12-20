@@ -31,6 +31,7 @@ import {
   Film,
   Home,
   Image as ImageIcon,
+  Loader2,
   MapPin,
   MessageCircle,
   MessageSquare,
@@ -60,6 +61,7 @@ import {
 import {
   blobToNormalizedDataUrl,
   CHAT_STICKERS,
+  dataUrlToBlobUrl,
   formatDurationSec,
   formatFileSize,
   getStickerById,
@@ -133,107 +135,305 @@ function getGroupNeighborhood(raw?: string): string {
 
 function VoiceMessageBubble({
   src,
+  mediaName,
   durationSec,
   isMine,
 }: {
   src: string;
+  mediaName?: string;
   durationSec?: number;
   isMine: boolean;
 }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [blobSrc, setBlobSrc] = useState<string>('');
   const [playing, setPlaying] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [audioError, setAudioError] = useState<string | null>(null);
   const [currentTime, setCurrentTime] = useState(0);
   const [totalDuration, setTotalDuration] = useState(durationSec || 0);
+  const [detectedMime, setDetectedMime] = useState<string>('audio/webm');
+
+  useEffect(() => {
+    setPlaying(false);
+    setAudioError(null);
+    setCurrentTime(0);
+    setTotalDuration(durationSec || 0);
+
+    if (!src) {
+      setBlobSrc('');
+      setLoading(false);
+      setAudioError('Audio introuvable.');
+      return;
+    }
+
+    if (src.startsWith('data:')) {
+      setLoading(true);
+      const converted = dataUrlToBlobUrl(src);
+      if (converted) {
+        setBlobSrc(converted.url);
+        setDetectedMime(converted.mime);
+        return () => {
+          URL.revokeObjectURL(converted.url);
+        };
+      }
+      // Fallback to raw src if decoding fails
+      setBlobSrc(src);
+      setLoading(false);
+      return;
+    }
+
+    setBlobSrc(src);
+    setLoading(true);
+  }, [src, durationSec]);
 
   useEffect(() => {
     const audio = audioRef.current;
-    if (!audio) return;
-    const onPlay = () => setPlaying(true);
+    if (!audio || !blobSrc) return;
+
+    const onPlay = () => {
+      setPlaying(true);
+      setLoading(false);
+      setAudioError(null);
+    };
     const onPause = () => setPlaying(false);
+    const onWaiting = () => setLoading(true);
+    const onCanPlay = () => {
+      setLoading(false);
+      setAudioError(null);
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        setTotalDuration(Math.round(audio.duration));
+      }
+    };
     const onEnded = () => {
       setPlaying(false);
       setCurrentTime(0);
     };
     const onTimeUpdate = () => setCurrentTime(audio.currentTime || 0);
     const onLoaded = () => {
+      setLoading(false);
       if (Number.isFinite(audio.duration) && audio.duration > 0) {
         setTotalDuration(Math.round(audio.duration));
       }
     };
+    const onError = () => {
+      setPlaying(false);
+      setLoading(false);
+      setAudioError('Format non lu sur cet appareil. Téléchargez le vocal.');
+    };
+
     audio.addEventListener('play', onPlay);
     audio.addEventListener('pause', onPause);
+    audio.addEventListener('waiting', onWaiting);
+    audio.addEventListener('canplay', onCanPlay);
+    audio.addEventListener('canplaythrough', onCanPlay);
     audio.addEventListener('ended', onEnded);
     audio.addEventListener('timeupdate', onTimeUpdate);
     audio.addEventListener('loadedmetadata', onLoaded);
+    audio.addEventListener('error', onError);
+
+    try {
+      audio.load();
+    } catch {
+      setLoading(false);
+    }
+
+    // Never leave the spinner stuck forever on mobile WebViews that delay canplay until tap
+    const fallbackTimer = window.setTimeout(() => {
+      setLoading(false);
+    }, 1800);
+
     return () => {
+      window.clearTimeout(fallbackTimer);
       audio.removeEventListener('play', onPlay);
       audio.removeEventListener('pause', onPause);
+      audio.removeEventListener('waiting', onWaiting);
+      audio.removeEventListener('canplay', onCanPlay);
+      audio.removeEventListener('canplaythrough', onCanPlay);
       audio.removeEventListener('ended', onEnded);
       audio.removeEventListener('timeupdate', onTimeUpdate);
       audio.removeEventListener('loadedmetadata', onLoaded);
+      audio.removeEventListener('error', onError);
     };
-  }, [src]);
+  }, [blobSrc]);
 
   const togglePlay = () => {
     const audio = audioRef.current;
-    if (!audio) return;
+    if (!audio || !blobSrc) return;
+    setAudioError(null);
     if (playing) {
       audio.pause();
-    } else {
-      audio.play().catch(() => setPlaying(false));
+      return;
+    }
+    setLoading(true);
+    const playPromise = audio.play();
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise
+        .then(() => {
+          setLoading(false);
+          setPlaying(true);
+        })
+        .catch(() => {
+          setLoading(false);
+          setPlaying(false);
+          setAudioError('Lecture impossible ici. Téléchargez le vocal pour l’écouter.');
+        });
     }
   };
+
+  const downloadExt = detectedMime.includes('mp4')
+    ? 'm4a'
+    : detectedMime.includes('ogg')
+      ? 'ogg'
+      : detectedMime.includes('mpeg')
+        ? 'mp3'
+        : 'webm';
+  const safeDownloadName = `${mediaName || 'message-vocal'}.${downloadExt}`;
 
   const progressPct =
     totalDuration > 0 ? Math.min(100, Math.round((currentTime / totalDuration) * 100)) : 0;
 
   return (
-    <div className="flex items-center gap-2.5 min-w-[205px] max-w-[250px] py-0.5">
-      <audio ref={audioRef} src={src} preload="metadata" className="hidden" />
-      <button
-        type="button"
-        onClick={togglePlay}
-        aria-label={playing ? 'Mettre le vocal en pause' : 'Écouter le message vocal'}
-        className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
-          isMine
-            ? 'bg-[#FDE68A] text-[#082B20] hover:bg-[#F6D365]'
-            : 'bg-[#0F4C3A] text-white hover:bg-[#0B3A2C]'
-        }`}
-      >
-        {playing ? (
-          <Pause className="w-4 h-4" aria-hidden="true" />
-        ) : (
-          <Play className="w-4 h-4 ml-0.5" aria-hidden="true" />
-        )}
-      </button>
-      <div className="flex-1 min-w-0 space-y-1.5">
-        <div
-          className={`h-1.5 w-full rounded-full overflow-hidden ${
-            isMine ? 'bg-white/25' : 'bg-[#D6DFDA]'
-          }`}
-        >
-          <div
-            className={`h-full rounded-full transition-all duration-150 ${
-              isMine ? 'bg-[#FDE68A]' : 'bg-[#0F4C3A]'
-            }`}
-            style={{ width: `${progressPct}%` }}
+    <div className="min-w-[215px] max-w-[265px] py-0.5 space-y-1.5">
+      <div className="flex items-center gap-2.5">
+        {blobSrc && (
+          <audio
+            ref={audioRef}
+            src={blobSrc}
+            preload="auto"
+            playsInline
+            aria-hidden="true"
+            className="sr-only"
           />
-        </div>
-        <div
-          className={`flex items-center justify-between text-[10px] font-mono tabular-nums ${
-            isMine ? 'text-white/80' : 'text-[#525C58]'
+        )}
+        <button
+          type="button"
+          onClick={togglePlay}
+          aria-label={playing ? 'Mettre le vocal en pause' : 'Écouter le message vocal'}
+          className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+            isMine
+              ? 'bg-[#FDE68A] text-[#082B20] hover:bg-[#F6D365]'
+              : 'bg-[#0F4C3A] text-white hover:bg-[#0B3A2C]'
           }`}
         >
-          <span className="inline-flex items-center gap-1 font-sans">
-            <Mic className="w-3 h-3" aria-hidden="true" />
-            <span>Vocal</span>
-          </span>
-          <span>
-            {playing
-              ? formatDurationSec(currentTime)
-              : formatDurationSec(totalDuration || durationSec || 0)}
-          </span>
+          {loading && !playing ? (
+            <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+          ) : playing ? (
+            <Pause className="w-4 h-4" aria-hidden="true" />
+          ) : (
+            <Play className="w-4 h-4 ml-0.5" aria-hidden="true" />
+          )}
+        </button>
+        <div className="flex-1 min-w-0 space-y-1.5">
+          <div
+            className={`h-1.5 w-full rounded-full overflow-hidden ${
+              isMine ? 'bg-white/25' : 'bg-[#D6DFDA]'
+            }`}
+          >
+            <div
+              className={`h-full rounded-full transition-all duration-150 ${
+                isMine ? 'bg-[#FDE68A]' : 'bg-[#0F4C3A]'
+              }`}
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
+          <div
+            className={`flex items-center justify-between text-[10px] font-mono tabular-nums ${
+              isMine ? 'text-white/80' : 'text-[#525C58]'
+            }`}
+          >
+            <span className="inline-flex items-center gap-1 font-sans">
+              <Mic className="w-3 h-3" aria-hidden="true" />
+              <span>Vocal</span>
+            </span>
+            <span>
+              {playing
+                ? formatDurationSec(currentTime)
+                : formatDurationSec(totalDuration || durationSec || 0)}
+            </span>
+          </div>
         </div>
+        <button
+          type="button"
+          onClick={() => triggerChatMediaDownload(src, safeDownloadName)}
+          title="Télécharger le vocal"
+          aria-label="Télécharger le message vocal"
+          className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+            isMine
+              ? 'bg-white/15 hover:bg-white/25 text-white'
+              : 'bg-[#F1F3F2] hover:bg-[#E4E7E5] text-[#0F4C3A]'
+          }`}
+        >
+          <Download className="w-3.5 h-3.5" aria-hidden="true" />
+        </button>
+      </div>
+      {audioError && (
+        <p
+          className={`text-[10px] leading-snug ${
+            isMine ? 'text-[#FDE68A]' : 'text-[#B91C1C]'
+          }`}
+        >
+          {audioError}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function ChatVideoBubble({
+  src,
+  mediaName,
+}: {
+  src: string;
+  mediaName?: string;
+}) {
+  const [blobSrc, setBlobSrc] = useState<string>('');
+  const [videoError, setVideoError] = useState(false);
+
+  useEffect(() => {
+    setVideoError(false);
+    if (!src) {
+      setBlobSrc('');
+      return;
+    }
+    if (src.startsWith('data:')) {
+      const converted = dataUrlToBlobUrl(src);
+      if (converted) {
+        setBlobSrc(converted.url);
+        return () => {
+          URL.revokeObjectURL(converted.url);
+        };
+      }
+    }
+    setBlobSrc(src);
+  }, [src]);
+
+  return (
+    <div className="space-y-1.5 max-w-[270px]">
+      {blobSrc && (
+        <video
+          src={blobSrc}
+          controls
+          playsInline
+          preload="auto"
+          onError={() => setVideoError(true)}
+          className="w-full max-h-[240px] rounded-xl bg-black"
+        />
+      )}
+      {videoError && (
+        <p className="px-1.5 text-[10px] opacity-90">
+          Vidéo non lue ici : appuyez sur Enregistrer pour l’ouvrir sur le téléphone.
+        </p>
+      )}
+      <div className="px-1.5 pb-0.5 flex items-center justify-between gap-2 text-[11px]">
+        <span className="truncate opacity-85">{mediaName || 'Vidéo'}</span>
+        <button
+          type="button"
+          onClick={() => triggerChatMediaDownload(src, mediaName || 'video.mp4')}
+          className="inline-flex items-center gap-1 font-semibold underline cursor-pointer shrink-0"
+        >
+          <Download className="w-3 h-3" aria-hidden="true" />
+          <span>Enregistrer</span>
+        </button>
       </div>
     </div>
   );
@@ -757,9 +957,20 @@ export function DirectChatSection({
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const preferredMime = pickSupportedAudioMimeType();
-      const recorder = preferredMime
-        ? new MediaRecorder(stream, { mimeType: preferredMime, audioBitsPerSecond: 20000 })
-        : new MediaRecorder(stream, { audioBitsPerSecond: 20000 });
+      let recorder: MediaRecorder;
+      try {
+        recorder = preferredMime
+          ? new MediaRecorder(stream, { mimeType: preferredMime, audioBitsPerSecond: 24000 })
+          : new MediaRecorder(stream, { audioBitsPerSecond: 24000 });
+      } catch {
+        try {
+          recorder = preferredMime
+            ? new MediaRecorder(stream, { mimeType: preferredMime })
+            : new MediaRecorder(stream);
+        } catch {
+          recorder = new MediaRecorder(stream);
+        }
+      }
 
       mediaStreamRef.current = stream;
       mediaRecorderRef.current = recorder;
@@ -782,7 +993,9 @@ export function DirectChatSection({
           Math.min(MAX_VOICE_SECONDS, Math.round((Date.now() - recordStartedAtRef.current) / 1000))
         );
         const chunks = [...audioChunksRef.current];
-        const fallbackMime = preferredMime || recorder.mimeType || 'audio/webm';
+        const detectedChunkMime = chunks.find((c) => c.type)?.type || '';
+        const fallbackMime =
+          detectedChunkMime || recorder.mimeType || preferredMime || 'audio/webm';
         cleanupRecordingResources();
 
         if (shouldDiscard || chunks.length === 0) return;
@@ -1348,6 +1561,7 @@ export function DirectChatSection({
                             {msgType === 'voice' && msg.mediaUrl ? (
                               <VoiceMessageBubble
                                 src={msg.mediaUrl}
+                                mediaName={msg.mediaName}
                                 durationSec={msg.mediaDurationSec}
                                 isMine={isMine}
                               />
@@ -1369,33 +1583,10 @@ export function DirectChatSection({
                                 />
                               </button>
                             ) : msgType === 'video' && msg.mediaUrl ? (
-                              <div className="space-y-1.5 max-w-[270px]">
-                                <video
-                                  src={msg.mediaUrl}
-                                  controls
-                                  playsInline
-                                  preload="metadata"
-                                  className="w-full max-h-[240px] rounded-xl bg-black"
-                                />
-                                <div className="px-1.5 pb-0.5 flex items-center justify-between gap-2 text-[11px]">
-                                  <span className="truncate opacity-85">
-                                    {msg.mediaName || 'Vidéo'}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      triggerChatMediaDownload(
-                                        msg.mediaUrl!,
-                                        msg.mediaName || 'video.mp4'
-                                      )
-                                    }
-                                    className="inline-flex items-center gap-1 font-semibold underline cursor-pointer shrink-0"
-                                  >
-                                    <Download className="w-3 h-3" aria-hidden="true" />
-                                    <span>Enregistrer</span>
-                                  </button>
-                                </div>
-                              </div>
+                              <ChatVideoBubble
+                                src={msg.mediaUrl}
+                                mediaName={msg.mediaName}
+                              />
                             ) : msgType === 'document' && msg.mediaUrl ? (
                               <div className="flex items-center gap-3 min-w-[210px] max-w-[270px]">
                                 <div
