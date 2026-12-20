@@ -300,6 +300,7 @@ export default function App() {
 
   const showActionPreview = (label: string) => {
     if (typeof window === 'undefined') return;
+    if (activeViewRef.current !== 'home') return;
     if (previewTimerRef.current !== null) {
       window.clearTimeout(previewTimerRef.current);
     }
@@ -888,7 +889,6 @@ export default function App() {
   const totalUnreadBadge = unreadNotificationsCount + chatUnreadCount;
 
   const openDirectChat = (room?: Room) => {
-    showActionPreview('Chat');
     if (room) {
       setChatContextRoom(room);
     }
@@ -929,16 +929,7 @@ export default function App() {
     [recentRooms]
   );
 
-  const VIEW_PREVIEW_LABELS: Record<AppView, string> = {
-    home: 'Accueil',
-    search: 'Chercher',
-    chat: 'Chat',
-    demandes: 'Demandes',
-    share: 'Partager',
-  };
-
   const navigateToView = (view: AppView) => {
-    showActionPreview(VIEW_PREVIEW_LABELS[view]);
     setActiveView(view);
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -946,29 +937,19 @@ export default function App() {
   };
 
   const openPublishModal = () => {
-    showActionPreview('Publier');
     setShowAddRoomModal(true);
   };
 
   const handleOpenMenuDrawer = () => {
-    showActionPreview('Menu');
     setShowNavDrawer(true);
   };
 
   const handleOpenEntryPage = () => {
-    showActionPreview('Profil');
     setUserSpaceTab('menu');
     setShowUserSpace(true);
   };
 
   const openProfileTab = (tab: UserSpaceTab = 'menu') => {
-    const labelMap: Record<UserSpaceTab, string> = {
-      menu: 'Profil',
-      profile: 'Mon profil',
-      messages: 'Notifications',
-      listings: 'Mes annonces',
-    };
-    showActionPreview(labelMap[tab]);
     setUserSpaceTab(tab);
     setShowUserSpace(true);
   };
@@ -1519,7 +1500,10 @@ export default function App() {
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
             <button
               type="button"
-              onClick={() => openProfileTab('menu')}
+              onClick={() => {
+                showActionPreview('Profil');
+                openProfileTab('menu');
+              }}
               aria-label="Ouvrir mon profil"
               title="Profil"
               className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full overflow-hidden border-2 border-[#FDE68A]/80 shadow-md bg-[#0F4C3A] text-white flex items-center justify-center shrink-0 hover:scale-105 transition-transform cursor-pointer"
@@ -1550,7 +1534,10 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => openProfileTab('messages')}
+              onClick={() => {
+                showActionPreview('Notifications');
+                openProfileTab('messages');
+              }}
               aria-label={
                 totalUnreadBadge > 0
                   ? `Notifications (${totalUnreadBadge} non lues)`
@@ -1637,7 +1624,10 @@ export default function App() {
           <div className="shrink-0">
             <button
               type="button"
-              onClick={handleOpenMenuDrawer}
+              onClick={() => {
+                showActionPreview('Menu');
+                handleOpenMenuDrawer();
+              }}
               aria-label="Ouvrir le menu"
               title="Menu"
               className="inline-flex items-center gap-2 min-h-[40px] px-2.5 sm:px-3.5 py-2 bg-white/92 hover:bg-white text-[#0F4C3A] text-xs font-semibold rounded-xl shadow-sm transition-colors cursor-pointer whitespace-nowrap"
@@ -2337,10 +2327,7 @@ export default function App() {
             </a>
             <button
               type="button"
-              onClick={() => {
-                showActionPreview('Confidentialité');
-                setShowPrivacyModal(true);
-              }}
+              onClick={() => setShowPrivacyModal(true)}
               className="inline-flex items-center gap-1 text-white hover:text-[#FDE68A] underline underline-offset-4 cursor-pointer"
             >
               <ShieldCheck className="w-3.5 h-3.5 text-[#A7F3D0]" aria-hidden="true" />
@@ -2364,7 +2351,10 @@ export default function App() {
       >
         <button
           type="button"
-          onClick={() => navigateToView('home')}
+          onClick={() => {
+            showActionPreview('Accueil');
+            navigateToView('home');
+          }}
           className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer ${
             activeView === 'home' ? 'text-[#0F4C3A]' : 'text-[#525C58]'
           }`}
@@ -2374,7 +2364,10 @@ export default function App() {
         </button>
         <button
           type="button"
-          onClick={() => navigateToView('search')}
+          onClick={() => {
+            showActionPreview('Chercher');
+            navigateToView('search');
+          }}
           className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer ${
             activeView === 'search' ? 'text-[#0F4C3A]' : 'text-[#525C58]'
           }`}
@@ -2384,7 +2377,10 @@ export default function App() {
         </button>
         <button
           type="button"
-          onClick={openPublishModal}
+          onClick={() => {
+            showActionPreview('Publier');
+            openPublishModal();
+          }}
           className="flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-[#525C58] cursor-pointer"
         >
           <Plus className="w-4 h-4 text-[#0F4C3A]" aria-hidden="true" />
@@ -2392,7 +2388,10 @@ export default function App() {
         </button>
         <button
           type="button"
-          onClick={() => openDirectChat()}
+          onClick={() => {
+            showActionPreview('Chat');
+            openDirectChat();
+          }}
           className={`relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer ${
             activeView === 'chat' ? 'text-[#0F4C3A]' : 'text-[#525C58]'
           }`}
@@ -2409,7 +2408,10 @@ export default function App() {
         </button>
         <button
           type="button"
-          onClick={() => navigateToView('share')}
+          onClick={() => {
+            showActionPreview('Partager');
+            navigateToView('share');
+          }}
           className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer ${
             activeView === 'share' ? 'text-[#0F4C3A]' : 'text-[#525C58]'
           }`}
@@ -2444,10 +2446,7 @@ export default function App() {
         onNavigate={navigateToView}
         onOpenPublish={openPublishModal}
         onOpenProfile={openProfileTab}
-        onOpenPrivacy={() => {
-          showActionPreview('Confidentialité');
-          setShowPrivacyModal(true);
-        }}
+        onOpenPrivacy={() => setShowPrivacyModal(true)}
         onSignOut={handleSignOut}
       />
 
@@ -2578,10 +2577,7 @@ export default function App() {
             onDeleteRoom={handleDeleteRoom}
             onOpenPublishRoom={openPublishModal}
             onOpenShare={() => navigateToView('share')}
-            onOpenPrivacy={() => {
-              showActionPreview('Confidentialité');
-              setShowPrivacyModal(true);
-            }}
+            onOpenPrivacy={() => setShowPrivacyModal(true)}
             chatUnreadCount={chatUnreadCount}
             onOpenChat={() => openDirectChat()}
             onInspectRoom={setInspectedRoom}
