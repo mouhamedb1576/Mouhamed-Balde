@@ -95,12 +95,80 @@ export function buildRoomShareUrl(room: Room, appUrl: string): string {
   return `https://wa.me/?text=${encodeURIComponent(buildRoomShareText(room, appUrl))}`;
 }
 
+export function buildSmsHref(raw: string, body: string): string {
+  const intl = normalizePhoneForWhatsapp(raw);
+  return `sms:+${intl}?body=${encodeURIComponent(body)}`;
+}
+
 /**
- * Routes any renter who clicks "Contacter" on a room directly to 77 938 52 43 first.
+ * Formats the complete content of a listing/publication cleanly so it can be sent
+ * in Direct Chat (under 1000 chars), WhatsApp, or SMS.
  */
-export function buildCoordinatorContactUrl(room?: Room): string {
+export function buildFullListingMessage(
+  room: Room,
+  appUrl?: string,
+  options?: { header?: string; footer?: string; maxLen?: number }
+): string {
+  const maxLen = options?.maxLen ?? 980;
+  const nightLine =
+    room.priceNightFcfa > 0 ? ` · ${formatFcfa(room.priceNightFcfa)} / nuit` : '';
+  const statusLine = room.available ? 'Disponible' : 'Occupée';
+  const locationLine = room.locationDetails
+    ? `${room.neighborhood} (${room.locationDetails})`
+    : room.neighborhood;
+  const resolvedUrl = appUrl ? resolvePublicShareUrl(appUrl) : '';
+  const mapsLine =
+    room.locationCoords || room.locationDetails
+      ? `Maps : ${buildMapsUrl(room)}`
+      : '';
+
+  const build = (descMax: number): string => {
+    const cleanDesc = (room.description || '').replace(/\s+/g, ' ').trim();
+    const descLine =
+      cleanDesc && descMax > 0
+        ? cleanDesc.length > descMax
+          ? `${cleanDesc.slice(0, Math.max(0, descMax - 1)).trim()}…`
+          : cleanDesc
+        : '';
+
+    return [
+      options?.header || '',
+      `📢 ${room.title}`,
+      `Catégorie : ${ROOM_CATEGORY_LABELS[room.category]}`,
+      `Quartier : ${locationLine}`,
+      `Prix : ${formatFcfa(room.priceMonthFcfa)} / mois${nightLine}`,
+      `Détails : ${room.surfaceM2} m² · ${room.capacity} pers. · ${statusLine}`,
+      room.amenities.length > 0 ? `Équipements : ${room.amenities.join(', ')}` : '',
+      descLine ? `Description : ${descLine}` : '',
+      mapsLine,
+      resolvedUrl ? `Lien : ${resolvedUrl}` : '',
+      options?.footer || '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+  };
+
+  let text = build(420);
+  if (text.length > maxLen) {
+    text = build(180);
+  }
+  if (text.length > maxLen) {
+    text = build(0);
+  }
+  return text.slice(0, maxLen);
+}
+
+/**
+ * Routes any renter who clicks "Contacter" on a room directly to 77 938 52 43 first
+ * with the ENTIRE listing content pre-filled.
+ */
+export function buildCoordinatorContactUrl(room?: Room, appUrl?: string): string {
   const text = room
-    ? `Bonjour, je suis intéressé(e) par "${room.title}" (${room.neighborhood}, ${formatFcfa(room.priceMonthFcfa)}/mois) sur Le Labyrinthe Kolda. Je souhaite visiter et louer.`
+    ? buildFullListingMessage(room, appUrl, {
+        header: `Bonjour Le Labyrinthe Kolda, je suis intéressé(e) par cette annonce et je souhaite visiter :`,
+        footer: `Merci de me confirmer la disponibilité.`,
+        maxLen: 1800,
+      })
     : `Bonjour Le Labyrinthe Kolda, je recherche une chambre ou une maison à louer à Kolda.`;
   return `https://wa.me/${COORDINATOR_WHATSAPP_INTL}?text=${encodeURIComponent(text)}`;
 }
@@ -120,13 +188,29 @@ export function buildLandlordToCoordinatorUrl(roomTitle?: string, contactPhone?:
 }
 
 /**
- * Admin-only: direct WhatsApp link to the room owner (used inside admin view).
+ * Admin-only: direct WhatsApp link to the room owner sending the ENTIRE listing.
  * Always reminds owner to route clients through Le Labyrinthe Kolda (77 938 52 43).
  */
-export function buildAdminToLandlordWhatsappUrl(room: Room): string {
+export function buildAdminToLandlordWhatsappUrl(room: Room, appUrl?: string): string {
   const intl = normalizePhoneForWhatsapp(room.contactPhone);
-  const text = `Bonjour ${room.contactName || ''}, ici Le Labyrinthe Kolda (${COORDINATOR_WHATSAPP_DISPLAY}). Un client sérieux est intéressé par votre logement "${room.title}" (${room.neighborhood}). Passez uniquement par notre numéro de liaison ${COORDINATOR_WHATSAPP_DISPLAY} pour organiser la visite.`;
+  const text = buildFullListingMessage(room, appUrl, {
+    header: `Bonjour ${room.contactName || ''}, ici Le Labyrinthe Kolda (${COORDINATOR_WHATSAPP_DISPLAY}). Un client sérieux est intéressé par votre annonce ci-dessous :`,
+    footer: `Passez uniquement par notre numéro officiel ${COORDINATOR_WHATSAPP_DISPLAY} pour organiser la visite.`,
+    maxLen: 1800,
+  });
   return `https://wa.me/${intl}?text=${encodeURIComponent(text)}`;
+}
+
+/**
+ * Admin-only: direct SMS link to the room owner sending the ENTIRE listing.
+ */
+export function buildAdminToLandlordSmsUrl(room: Room, appUrl?: string): string {
+  const text = buildFullListingMessage(room, appUrl, {
+    header: `Bonjour ${room.contactName || ''}, ici Le Labyrinthe Kolda (${COORDINATOR_WHATSAPP_DISPLAY}). Un client est intéressé par votre annonce :`,
+    footer: `Contact visite uniquement via ${COORDINATOR_WHATSAPP_DISPLAY}.`,
+    maxLen: 1200,
+  });
+  return buildSmsHref(room.contactPhone, text);
 }
 
 /**

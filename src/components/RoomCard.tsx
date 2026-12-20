@@ -1,11 +1,15 @@
-import { useState } from 'react';
+import { useState, type MouseEvent } from 'react';
 import {
+  BadgeCheck,
   BedDouble,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   MapPin,
   MessageCircle,
   MessageSquare,
+  MessageSquareText,
   Phone,
   Share2,
   ShieldCheck,
@@ -18,6 +22,7 @@ import {
   type Room,
 } from '../types';
 import {
+  buildAdminToLandlordSmsUrl,
   buildAdminToLandlordWhatsappUrl,
   buildCoordinatorContactUrl,
   buildMapsUrl,
@@ -59,12 +64,17 @@ export function RoomCard({
 }: RoomCardProps) {
   const [imgFailed, setImgFailed] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [activePhotoIdx, setActivePhotoIdx] = useState(0);
+
+  const allPhotos = [room.imageUrl, ...(room.galleryUrls || [])].filter(Boolean);
+  const safeIdx = activePhotoIdx < allPhotos.length ? activePhotoIdx : 0;
+  const currentPhoto = allPhotos[safeIdx] || room.imageUrl;
+  const totalPhotos = allPhotos.length;
 
   const shareUrl = buildRoomShareUrl(room, appUrl);
-  const contactUrl = buildCoordinatorContactUrl(room);
+  const contactUrl = buildCoordinatorContactUrl(room, appUrl);
   const mapsUrl = buildMapsUrl(room);
   const hasLandlordPhone = Boolean(room.contactPhone && room.contactPhone.trim().length >= 8);
-  const totalPhotos = 1 + (room.galleryUrls ? room.galleryUrls.length : 0);
 
   const handleCopyShareText = async () => {
     try {
@@ -76,168 +86,327 @@ export function RoomCard({
     }
   };
 
+  const handlePrevPhoto = (e: MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    setImgFailed(false);
+    setActivePhotoIdx((prev) => (prev === 0 ? totalPhotos - 1 : prev - 1));
+  };
+
+  const handleNextPhoto = (e: MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    setImgFailed(false);
+    setActivePhotoIdx((prev) => (prev + 1) % totalPhotos);
+  };
+
   return (
-    <article className="group bg-white border border-[#E4E7E5] rounded-xl overflow-hidden flex flex-col transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-[0_10px_28px_rgba(20,23,26,0.06)]">
-      {/* 4:3 Image Frame */}
-      <button
-        type="button"
-        onClick={() => onInspect(room)}
-        className="relative aspect-[4/3] w-full bg-[#F1F3F2] overflow-hidden text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F4C3A]"
-        aria-label={`Voir les détails de ${room.title}`}
-      >
-        {!imgFailed && room.imageUrl ? (
-          <>
+    <article className="group bg-white border border-[#E4E7E5] rounded-2xl overflow-hidden flex flex-col shadow-[0_6px_24px_rgba(20,23,26,0.05)] transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_34px_rgba(15,76,58,0.10)]">
+      {/* Instagram-style Post Header */}
+      <div className="px-3.5 py-2.5 flex items-center justify-between gap-2.5 bg-white border-b border-[#F1F3F2]">
+        <button
+          type="button"
+          onClick={() => onInspect(room)}
+          className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer"
+        >
+          <div className="p-[2px] rounded-full bg-gradient-to-tr from-[#0F4C3A] via-[#15803D] to-[#F6D365] shrink-0">
             <img
-              src={room.imageUrl}
+              src="/logo-labyrinthe-kolda.png"
+              alt="Le Labyrinthe Kolda"
+              className="w-8 h-8 rounded-full object-cover bg-white ring-1 ring-white"
+            />
+          </div>
+          <div className="min-w-0 leading-tight">
+            <div className="flex items-center gap-1">
+              <span className="text-xs font-bold text-[#14171A] truncate">
+                Le Labyrinthe Kolda
+              </span>
+              <BadgeCheck
+                className="w-3.5 h-3.5 text-[#0284C7] shrink-0"
+                aria-hidden="true"
+              />
+            </div>
+            <div className="text-[11px] text-[#525C58] truncate">
+              {room.neighborhood}
+              {proximityLabel ? ` · ${proximityLabel}` : ''}
+            </div>
+          </div>
+        </button>
+
+        <span
+          className={`text-[11px] font-semibold shrink-0 whitespace-nowrap ${
+            room.available ? 'text-[#0F4C3A]' : 'text-[#8C3B2B]'
+          }`}
+        >
+          {room.available ? 'Disponible' : 'Occupée'}
+        </span>
+      </div>
+
+      {/* Full-bleed Instagram-style Media Stage with Carousel & Price Scrim */}
+      <div className="relative aspect-[4/4] sm:aspect-[4/4] w-full bg-[#14171A] overflow-hidden">
+        <button
+          type="button"
+          onClick={() => onInspect(room)}
+          className="block w-full h-full text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#FDE68A]"
+          aria-label={`Voir les détails de ${room.title}`}
+        >
+          {!imgFailed && currentPhoto ? (
+            <img
+              src={currentPhoto}
               alt={`${room.title} à ${room.neighborhood}`}
               loading="lazy"
               referrerPolicy="no-referrer"
               onError={() => setImgFailed(true)}
-              className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+              className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
             />
-            {totalPhotos > 1 && (
-              <span className="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded bg-black/70 text-white text-[11px] font-mono tabular-nums">
-                {totalPhotos} photos
-              </span>
-            )}
-          </>
-        ) : (
-          <div className="w-full h-full flex flex-col items-center justify-center p-6 bg-gradient-to-br from-[#F1F3F2] to-[#E4E7E5] text-[#525C58]">
-            <BedDouble className="w-8 h-8 mb-2 text-[#0F4C3A]" />
-            <span className="text-sm font-medium text-center text-[#14171A]">{room.title}</span>
-          </div>
-        )}
-      </button>
+          ) : (
+            <div className="w-full h-full flex flex-col items-center justify-center p-6 bg-gradient-to-br from-[#0F4C3A] to-[#082B20] text-white">
+              <BedDouble className="w-10 h-10 mb-2 text-[#FDE68A]" />
+              <span className="text-sm font-medium text-center">{room.title}</span>
+            </div>
+          )}
 
-      {/* Card Content */}
-      <div className="p-5 flex-1 flex flex-col">
-        {/* Unboxed metadata line */}
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#525C58] mb-2">
-          <span>{ROOM_CATEGORY_LABELS[room.category]}</span>
-          <span aria-hidden="true">·</span>
-          <span>{room.neighborhood}</span>
-          <span aria-hidden="true">·</span>
-          <span className={room.available ? 'text-[#0F4C3A] font-medium' : 'text-[#8C3B2B] font-medium'}>
-            {room.available ? 'Disponible' : 'Occupée'}
-          </span>
-          {proximityLabel && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span className="inline-flex items-center gap-0.5 text-[#0F4C3A] font-semibold">
-                <MapPin className="w-3 h-3" aria-hidden="true" />
-                <span>{proximityLabel}</span>
-              </span>
-            </>
+          {/* Smooth measured contrast scrim with price overlay */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/82 via-black/38 to-transparent"
+          />
+
+          {/* Top-left subtle label when verified or recent */}
+          {(room.verifiedOnSite || isRecent) && (
+            <div className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/55 backdrop-blur-sm text-white text-[10px] font-semibold">
+              {room.verifiedOnSite ? (
+                <>
+                  <ShieldCheck className="w-3 h-3 text-[#6EE7B7]" aria-hidden="true" />
+                  <span>Vérifié sur place</span>
+                </>
+              ) : (
+                <span className="text-[#FDE68A]">Nouvelle annonce</span>
+              )}
+            </div>
           )}
-          {isRecent && !proximityLabel && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span className="text-[#8A5A00] font-medium">Récent</span>
-            </>
+
+          {/* Bottom-left bold price anchor */}
+          <div className="absolute bottom-3 left-3.5 right-3.5 flex items-end justify-between gap-2 text-white">
+            <div className="min-w-0">
+              <div className="flex items-baseline gap-1">
+                <span className="font-mono text-xl font-bold tracking-tight tabular-nums drop-shadow-[0_1px_3px_rgba(0,0,0,0.6)]">
+                  {formatFcfa(room.priceMonthFcfa)}
+                </span>
+                <span className="text-[11px] font-medium text-white/85">/ mois</span>
+              </div>
+              {room.priceNightFcfa > 0 && (
+                <div className="font-mono text-[11px] text-[#FDE68A] tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]">
+                  {formatFcfa(room.priceNightFcfa)} / nuit
+                </div>
+              )}
+            </div>
+            <span className="text-[11px] font-medium text-white/90 whitespace-nowrap shrink-0 drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]">
+              {ROOM_CATEGORY_LABELS[room.category]}
+            </span>
+          </div>
+        </button>
+
+        {/* Carousel arrows + counter + dots */}
+        {totalPhotos > 1 && (
+          <>
+            <span className="pointer-events-none absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-sm text-white text-[10px] font-mono tabular-nums">
+              {safeIdx + 1}/{totalPhotos}
+            </span>
+            <button
+              type="button"
+              onClick={handlePrevPhoto}
+              aria-label="Photo précédente"
+              className="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/45 hover:bg-black/70 text-white flex items-center justify-center backdrop-blur-xs transition-colors cursor-pointer"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={handleNextPhoto}
+              aria-label="Photo suivante"
+              className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/45 hover:bg-black/70 text-white flex items-center justify-center backdrop-blur-xs transition-colors cursor-pointer"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+            <div className="pointer-events-none absolute bottom-1.5 inset-x-0 flex items-center justify-center gap-1">
+              {allPhotos.slice(0, 7).map((_, idx) => (
+                <span
+                  key={`${room.id}-dot-${idx}`}
+                  className={`h-1.5 rounded-full transition-all ${
+                    idx === safeIdx
+                      ? 'w-4 bg-[#FDE68A]'
+                      : 'w-1.5 bg-white/55'
+                  }`}
+                />
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* Instagram Icon Action Row */}
+      <div className="px-3.5 pt-2.5 pb-1 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1">
+          {onOpenChat ? (
+            <button
+              type="button"
+              onClick={() => onOpenChat(room)}
+              title="Discuter en direct"
+              aria-label={`Chat direct pour ${room.title}`}
+              className="w-9 h-9 rounded-full flex items-center justify-center text-[#0F4C3A] hover:bg-[#0F4C3A]/10 transition-colors cursor-pointer"
+            >
+              <MessageSquare className="w-5 h-5" strokeWidth={1.9} aria-hidden="true" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onRentRequest(room)}
+              title="Laisser mon numéro"
+              aria-label="Laisser mon numéro"
+              className="w-9 h-9 rounded-full flex items-center justify-center text-[#0F4C3A] hover:bg-[#0F4C3A]/10 transition-colors cursor-pointer"
+            >
+              <MessageSquare className="w-5 h-5" strokeWidth={1.9} aria-hidden="true" />
+            </button>
           )}
-          {room.verifiedOnSite && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span className="inline-flex items-center gap-1 text-[#0F4C3A] font-medium">
-                <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Vérifié sur place</span>
-              </span>
-            </>
+          <a
+            href={contactUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="WhatsApp officiel"
+            aria-label={`Contacter sur WhatsApp pour ${room.title}`}
+            className="w-9 h-9 rounded-full flex items-center justify-center text-[#15803D] hover:bg-[#15803D]/10 transition-colors"
+          >
+            <MessageCircle className="w-5 h-5" strokeWidth={1.9} aria-hidden="true" />
+          </a>
+          <a
+            href={shareUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Partager l'annonce"
+            aria-label={`Partager ${room.title}`}
+            className="w-9 h-9 rounded-full flex items-center justify-center text-[#14171A] hover:bg-[#F1F3F2] transition-colors"
+          >
+            <Share2 className="w-[18px] h-[18px]" strokeWidth={1.9} aria-hidden="true" />
+          </a>
+          {(room.locationDetails || room.locationCoords) && (
+            <a
+              href={mapsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Voir sur la carte"
+              aria-label="Voir la localisation"
+              className="w-9 h-9 rounded-full flex items-center justify-center text-[#525C58] hover:bg-[#F1F3F2] hover:text-[#0F4C3A] transition-colors"
+            >
+              <MapPin className="w-[18px] h-[18px]" strokeWidth={1.9} aria-hidden="true" />
+            </a>
           )}
         </div>
 
         <button
           type="button"
+          onClick={handleCopyShareText}
+          className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-[#525C58] hover:text-[#14171A] rounded-lg hover:bg-[#F1F3F2] transition-colors cursor-pointer whitespace-nowrap"
+          aria-label="Copier l'annonce"
+        >
+          {copied ? (
+            <>
+              <Check className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
+              <span className="text-[#0F4C3A]">Copié</span>
+            </>
+          ) : (
+            <>
+              <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Copier</span>
+            </>
+          )}
+        </button>
+      </div>
+
+      {/* Caption & Details Block */}
+      <div className="px-4 pb-4 flex-1 flex flex-col">
+        <button
+          type="button"
           onClick={() => onInspect(room)}
           className="text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F4C3A]"
         >
-          <h3 className="text-lg font-semibold text-[#14171A] leading-snug group-hover:text-[#0F4C3A] transition-colors">
-            {room.title}
-          </h3>
+          <p className="text-[13.5px] text-[#14171A] leading-snug line-clamp-2">
+            <span className="font-bold mr-1.5">Le Labyrinthe Kolda</span>
+            <span className="font-semibold group-hover:text-[#0F4C3A] transition-colors">
+              {room.title}
+            </span>
+          </p>
         </button>
 
-        <p className="mt-2 text-sm text-[#525C58] leading-relaxed line-clamp-2">
+        <p className="mt-1 text-xs text-[#525C58] leading-relaxed line-clamp-2">
           {room.description}
         </p>
 
-        {/* Location landmark + Maps link */}
-        {(room.locationDetails || room.locationCoords) && (
-          <div className="mt-2.5 flex items-center justify-between gap-2 text-xs text-[#525C58]">
-            <span className="truncate">
-              {room.locationDetails || room.neighborhood}
-            </span>
-            <a
-              href={mapsUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-[#0F4C3A] font-medium hover:underline whitespace-nowrap shrink-0"
-            >
-              <MapPin className="w-3 h-3" aria-hidden="true" />
-              <span>Localisation</span>
-            </a>
-          </div>
-        )}
-
-        {/* Specs line */}
-        <div className="mt-2.5 text-xs text-[#525C58] tabular-nums">
+        {/* Quiet unboxed specs line */}
+        <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-[#525C58] tabular-nums">
           <span>{room.surfaceM2} m²</span>
-          <span className="mx-1.5" aria-hidden="true">·</span>
+          <span aria-hidden="true">·</span>
           <span>
             {room.capacity} {room.capacity > 1 ? 'personnes' : 'personne'}
           </span>
           {room.amenities.length > 0 && (
             <>
-              <span className="mx-1.5" aria-hidden="true">·</span>
-              <span>{room.amenities.slice(0, 2).join(', ')}</span>
+              <span aria-hidden="true">·</span>
+              <span className="truncate max-w-[200px]">
+                {room.amenities.slice(0, 3).join(', ')}
+              </span>
             </>
           )}
         </div>
 
-        {/* Admin-only Landlord Private Number (isolated in roomPrivateContacts, hidden from public) */}
+        {/* Admin-only Landlord Private Number + Send Entire Ad via WhatsApp / SMS / Call */}
         {isAdmin && hasLandlordPhone && (
-          <div className="mt-3 p-2.5 bg-[#F7F8F7] border border-[#E4E7E5] rounded-lg flex items-center justify-between gap-2 text-xs">
-            <div className="min-w-0">
-              <span className="text-[#525C58]">Propriétaire : </span>
-              <strong className="text-[#14171A] font-medium truncate">
-                {room.contactName || 'Annonceur'}
-              </strong>
+          <div className="mt-3 p-2.5 bg-[#F4F8F6] border border-[#DCE7E1] rounded-xl space-y-2 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0 truncate">
+                <span className="text-[#525C58]">Propriétaire : </span>
+                <strong className="text-[#14171A] font-semibold">
+                  {room.contactName || 'Annonceur'}
+                </strong>
+              </div>
+              <span className="font-mono font-semibold text-[#0F4C3A] tabular-nums shrink-0">
+                {formatPhoneDisplay(room.contactPhone)}
+              </span>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="grid grid-cols-3 gap-1.5">
               <a
-                href={buildAdminToLandlordWhatsappUrl(room)}
+                href={buildAdminToLandlordWhatsappUrl(room, appUrl)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="font-mono font-semibold text-[#15803D] hover:underline tabular-nums"
+                className="inline-flex items-center justify-center gap-1 py-1.5 px-2 bg-[#15803D] hover:bg-[#116430] text-white text-[11px] font-semibold rounded-lg transition-colors whitespace-nowrap"
               >
-                {formatPhoneDisplay(room.contactPhone)}
+                <MessageCircle className="w-3 h-3" aria-hidden="true" />
+                <span>WhatsApp</span>
+              </a>
+              <a
+                href={buildAdminToLandlordSmsUrl(room, appUrl)}
+                className="inline-flex items-center justify-center gap-1 py-1.5 px-2 bg-[#0284C7] hover:bg-[#0369A1] text-white text-[11px] font-semibold rounded-lg transition-colors whitespace-nowrap"
+              >
+                <MessageSquareText className="w-3 h-3" aria-hidden="true" />
+                <span>SMS pub</span>
+              </a>
+              <a
+                href={buildTelHref(room.contactPhone)}
+                className="inline-flex items-center justify-center gap-1 py-1.5 px-2 bg-white border border-[#DCE7E1] text-[#14171A] text-[11px] font-semibold rounded-lg hover:bg-[#E4ECE8] transition-colors whitespace-nowrap"
+              >
+                <Phone className="w-3 h-3 text-[#0F4C3A]" aria-hidden="true" />
+                <span>Appeler</span>
               </a>
             </div>
           </div>
         )}
 
-        {/* Pricing */}
-        <div className="mt-3 pt-3 border-t border-[#E4E7E5] flex items-baseline justify-between gap-3">
-          <div>
-            <span className="font-mono text-lg font-semibold text-[#14171A] tabular-nums">
-              {formatFcfa(room.priceMonthFcfa)}
-            </span>
-            <span className="text-xs text-[#525C58] ml-1">/ mois</span>
-          </div>
-          {room.priceNightFcfa > 0 && (
-            <span className="font-mono text-xs text-[#525C58] tabular-nums">
-              {formatFcfa(room.priceNightFcfa)} / nuit
-            </span>
-          )}
-        </div>
-
-        {/* Actions: Public Visitor always contacts 77 938 52 43 or uses direct in-app chat */}
-        <div className="mt-4 flex flex-col gap-2">
+        {/* Primary CTA Band (automatically sends entire ad!) */}
+        <div className="mt-auto pt-3 flex flex-col gap-2">
           <div className="grid grid-cols-2 gap-2">
             {onOpenChat ? (
               <button
                 type="button"
                 onClick={() => onOpenChat(room)}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F4C3A]"
+                className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-[#0F4C3A] text-white text-xs font-semibold rounded-xl hover:bg-[#0B3A2C] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Chat direct</span>
@@ -246,48 +415,37 @@ export function RoomCard({
               <button
                 type="button"
                 onClick={() => onRentRequest(room)}
-                className="px-3.5 py-2.5 bg-[#F1F3F2] text-[#14171A] text-xs font-medium rounded-lg hover:bg-[#E4E7E5] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F4C3A]"
+                className="min-h-[42px] px-3 py-2 bg-[#0F4C3A] text-white text-xs font-semibold rounded-xl hover:bg-[#0B3A2C] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                Laisser mon numéro
+                Réserver visite
               </button>
             )}
             <a
               href={contactUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 bg-[#15803D] text-white text-xs font-medium rounded-lg hover:bg-[#116430] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F4C3A]"
+              className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-[#15803D] text-white text-xs font-semibold rounded-xl hover:bg-[#116430] transition-colors whitespace-nowrap shrink-0"
             >
               <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
               <span>WhatsApp</span>
             </a>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <div className="flex items-center gap-3">
-              <a
-                href={buildTelHref(COORDINATOR_WHATSAPP_LOCAL)}
-                className="inline-flex items-center gap-1 text-xs font-medium text-[#14171A] hover:text-[#0F4C3A] transition-colors whitespace-nowrap tabular-nums"
-              >
-                <Phone className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
-                <span>{COORDINATOR_WHATSAPP_DISPLAY}</span>
-              </a>
-              <a
-                href={shareUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-xs font-medium text-[#15803D] hover:text-[#116430] transition-colors whitespace-nowrap"
-              >
-                <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Partager</span>
-              </a>
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px]">
+            <a
+              href={buildTelHref(COORDINATOR_WHATSAPP_LOCAL)}
+              className="inline-flex items-center gap-1 font-medium text-[#525C58] hover:text-[#0F4C3A] tabular-nums whitespace-nowrap"
+            >
+              <Phone className="w-3 h-3 text-[#0F4C3A]" aria-hidden="true" />
+              <span>{COORDINATOR_WHATSAPP_DISPLAY}</span>
+            </a>
 
             <div className="flex items-center gap-2.5">
               {isAdmin && room.inFirestore && onToggleVerified && (
                 <button
                   type="button"
                   onClick={() => onToggleVerified(room)}
-                  className="text-xs font-medium text-[#0F4C3A] hover:underline underline-offset-2 cursor-pointer whitespace-nowrap"
+                  className="font-medium text-[#0F4C3A] hover:underline cursor-pointer whitespace-nowrap"
                 >
                   {room.verifiedOnSite ? 'Retirer vérif.' : 'Vérifier'}
                 </button>
@@ -296,7 +454,7 @@ export function RoomCard({
                 <button
                   type="button"
                   onClick={() => onToggleAvailability(room)}
-                  className="text-xs font-medium text-[#525C58] hover:text-[#14171A] underline underline-offset-2 cursor-pointer whitespace-nowrap"
+                  className="font-medium text-[#525C58] hover:text-[#14171A] underline underline-offset-2 cursor-pointer whitespace-nowrap"
                 >
                   {room.available ? 'Occupée' : 'Libre'}
                 </button>
@@ -313,21 +471,10 @@ export function RoomCard({
               )}
               <button
                 type="button"
-                onClick={handleCopyShareText}
-                className="inline-flex items-center gap-1 text-xs text-[#525C58] hover:text-[#14171A] cursor-pointer whitespace-nowrap"
-                aria-label="Copier l'annonce WhatsApp"
+                onClick={() => onInspect(room)}
+                className="font-semibold text-[#0F4C3A] hover:underline cursor-pointer whitespace-nowrap"
               >
-                {copied ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
-                    <span className="text-[#0F4C3A]">Copié</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Copier</span>
-                  </>
-                )}
+                Voir tout →
               </button>
             </div>
           </div>

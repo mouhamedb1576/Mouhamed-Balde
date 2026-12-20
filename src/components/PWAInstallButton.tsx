@@ -13,9 +13,12 @@ import {
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
 interface PWAInstallButtonProps {
-  variant?: 'primary' | 'secondary';
+  variant?: 'primary' | 'secondary' | 'apple';
   showFallbackTrigger?: boolean;
   label?: string;
+  defaultPlatform?: 'android' | 'ios';
+  forceGuideModal?: boolean;
+  className?: string;
 }
 
 const DEFAULT_APK_DOWNLOAD_URL =
@@ -37,11 +40,14 @@ export function PWAInstallButton({
   variant = 'secondary',
   showFallbackTrigger = false,
   label,
+  defaultPlatform,
+  forceGuideModal = false,
+  className = '',
 }: PWAInstallButtonProps) {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showGuideModal, setShowGuideModal] = useState(false);
   const [guidePlatform, setGuidePlatform] = useState<'android' | 'ios'>(
-    isIOS ? 'ios' : 'android'
+    defaultPlatform ?? (isIOS ? 'ios' : 'android')
   );
   const [copiedUrl, setCopiedUrl] = useState(false);
 
@@ -53,9 +59,9 @@ export function PWAInstallButton({
 
   useEffect(() => {
     if (showGuideModal) {
-      setGuidePlatform(isIOS ? 'ios' : 'android');
+      setGuidePlatform(defaultPlatform ?? (isIOS ? 'ios' : 'android'));
     }
-  }, [showGuideModal, isIOS]);
+  }, [showGuideModal, isIOS, defaultPlatform]);
 
   // Allow Android Back button to close the guide modal cleanly
   useEffect(() => {
@@ -77,10 +83,13 @@ export function PWAInstallButton({
     return null;
   }
 
-  const buttonClasses =
-    variant === 'primary'
-      ? 'inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 bg-[#0F4C3A] text-white text-sm font-medium rounded-xl hover:bg-[#0B3A2C] transition-colors whitespace-nowrap shrink-0 cursor-pointer'
-      : 'inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 bg-white border border-[#E4E7E5] text-[#14171A] text-sm font-medium rounded-xl hover:bg-[#F1F3F2] transition-colors whitespace-nowrap shrink-0 cursor-pointer';
+  const baseButtonClasses =
+    variant === 'apple'
+      ? 'inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 bg-gradient-to-br from-[#1C1C1E] via-[#2C2C2E] to-[#111113] text-white border border-white/15 text-xs font-semibold rounded-xl hover:brightness-110 transition-all whitespace-nowrap shrink-0 cursor-pointer shadow-sm'
+      : variant === 'primary'
+        ? 'inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 bg-[#0F4C3A] text-white text-sm font-medium rounded-xl hover:bg-[#0B3A2C] transition-colors whitespace-nowrap shrink-0 cursor-pointer'
+        : 'inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 bg-white border border-[#E4E7E5] text-[#14171A] text-sm font-medium rounded-xl hover:bg-[#F1F3F2] transition-colors whitespace-nowrap shrink-0 cursor-pointer';
+  const buttonClasses = className ? `${baseButtonClasses} ${className}` : baseButtonClasses;
 
   const handleCopyUrl = async () => {
     try {
@@ -93,6 +102,11 @@ export function PWAInstallButton({
   };
 
   const handleClick = async () => {
+    if (forceGuideModal) {
+      setGuidePlatform(defaultPlatform ?? (isIOS ? 'ios' : 'android'));
+      setShowGuideModal(true);
+      return;
+    }
     if (isIOS) {
       setGuidePlatform('ios');
       setShowGuideModal(true);
@@ -110,20 +124,24 @@ export function PWAInstallButton({
     setShowGuideModal(true);
   };
 
-  const showDirectApkPrimary = Boolean(APK_DOWNLOAD_URL) && !isIOS && !inAppBrowser;
+  const showDirectApkPrimary =
+    !forceGuideModal && Boolean(APK_DOWNLOAD_URL) && !isIOS && !inAppBrowser;
 
-  const resolvedLabel = isIOS
-    ? isInstalled
-      ? 'Appli installée sur iPhone · Guide'
-      : 'Installer sur iPhone (Safari)'
-    : isInstalled
-      ? APK_DOWNLOAD_URL
-        ? 'Télécharger l’APK Android'
-        : 'Application installée · Guide'
-      : label ||
-        (showDirectApkPrimary
-          ? 'Télécharger sur votre téléphone (APK)'
-          : 'Télécharger sur votre téléphone');
+  const resolvedLabel =
+    label ||
+    (defaultPlatform === 'ios'
+      ? 'Installer sur iPhone (Safari)'
+      : isIOS
+        ? isInstalled
+          ? 'Appli installée sur iPhone · Guide'
+          : 'Installer sur iPhone (Safari)'
+        : isInstalled
+          ? APK_DOWNLOAD_URL
+            ? 'Télécharger l’APK Android'
+            : 'Application installée · Guide'
+          : showDirectApkPrimary
+            ? 'Télécharger sur votre téléphone (APK)'
+            : 'Télécharger sur votre téléphone');
 
   return (
     <>
@@ -139,7 +157,16 @@ export function PWAInstallButton({
         </a>
       ) : (
         <button type="button" onClick={handleClick} className={buttonClasses}>
-          {isIOS ? (
+          {variant === 'apple' || defaultPlatform === 'ios' ? (
+            <svg
+              viewBox="0 0 24 24"
+              fill="currentColor"
+              aria-hidden="true"
+              className="w-4 h-4 shrink-0"
+            >
+              <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.33c.64-.78 1.08-1.86.96-2.94-.93.04-2.06.62-2.72 1.4-.59.68-1.11 1.79-.97 2.84 1.04.08 2.09-.52 2.73-1.3" />
+            </svg>
+          ) : isIOS ? (
             isInstalled ? (
               <CheckCircle2 className="w-4 h-4 text-[#15803D]" aria-hidden="true" />
             ) : (

@@ -77,6 +77,7 @@ import {
 import { compressImageFile } from '../utils/media';
 import {
   buildCoordinatorContactUrl,
+  buildFullListingMessage,
   buildTelHref,
   formatFcfa,
 } from '../utils/whatsapp';
@@ -87,7 +88,11 @@ interface DirectChatSectionProps {
   isAdmin: boolean;
   conversations: ChatConversation[];
   userConversation: ChatConversation | null;
+  conversationReady?: boolean;
+  rooms?: Room[];
+  appUrl?: string;
   contextRoom: Room | null;
+  contextRequestKey?: string | null;
   onClearContextRoom: () => void;
   onInspectRoom?: (roomId: string) => void;
 }
@@ -543,7 +548,11 @@ export function DirectChatSection({
   isAdmin,
   conversations,
   userConversation,
+  conversationReady = true,
+  rooms = [],
+  appUrl = '',
   contextRoom,
+  contextRequestKey = null,
   onClearContextRoom,
   onInspectRoom,
 }: DirectChatSectionProps) {
@@ -580,6 +589,15 @@ export function DirectChatSection({
   const docInputRef = useRef<HTMLInputElement | null>(null);
   const videoInputRef = useRef<HTMLInputElement | null>(null);
   const readReceiptSentRef = useRef<Set<string>>(new Set());
+  const autoSentRequestKeysRef = useRef<Set<string>>(new Set());
+
+  const roomsById = useMemo(() => {
+    const map = new Map<string, Room>();
+    for (const r of rooms) {
+      map.set(r.id, r);
+    }
+    return map;
+  }, [rooms]);
 
   const cleanupRecordingResources = () => {
     if (recordTimerRef.current !== null) {
@@ -920,6 +938,29 @@ export function DirectChatSection({
       setSending(false);
     }
   };
+
+  // Automatically send the ENTIRE listing content whenever an interested member clicks "Chat direct"
+  // on a listing (works for the first listing AND every future listing they click).
+  useEffect(() => {
+    if (isAdmin || !conversationReady || !contextRoom || !contextRequestKey) return;
+    if (autoSentRequestKeysRef.current.has(contextRequestKey)) return;
+    if (sending) return;
+
+    autoSentRequestKeysRef.current.add(contextRequestKey);
+    const fullListingText = buildFullListingMessage(contextRoom, appUrl, {
+      header: 'Bonjour Le Labyrinthe Kolda, je suis intéressé(e) par cette annonce :',
+      footer: 'Merci de me confirmer la disponibilité pour une visite.',
+      maxLen: 980,
+    });
+    void commitChatMessage({
+      text: fullListingText,
+      messageType: 'text',
+    }).then((ok) => {
+      if (!ok) {
+        autoSentRequestKeysRef.current.delete(contextRequestKey);
+      }
+    });
+  }, [isAdmin, conversationReady, contextRoom, contextRequestKey, appUrl, sending]);
 
   const sendMessageText = async (rawText: string) => {
     const ok = await commitChatMessage({ text: rawText, messageType: 'text' });
@@ -1322,7 +1363,7 @@ export function DirectChatSection({
         {!isAdmin && (
           <div className="flex items-center gap-2 shrink-0">
             <a
-              href={buildCoordinatorContactUrl(contextRoom ?? undefined)}
+              href={buildCoordinatorContactUrl(contextRoom ?? undefined, appUrl)}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 bg-[#15803D] hover:bg-[#116430] text-white text-xs font-semibold rounded-xl transition-colors whitespace-nowrap"
@@ -1667,22 +1708,65 @@ export function DirectChatSection({
                         key={msg.id}
                         className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
                       >
-                        {msg.roomTitle && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (msg.roomId && onInspectRoom) {
-                                onInspectRoom(msg.roomId);
-                              }
-                            }}
-                            className={`mb-1 inline-flex items-center gap-1 text-[10px] font-medium hover:underline cursor-pointer ${
-                              isMine ? 'text-[#0F4C3A]' : 'text-[#525C58]'
-                            }`}
-                          >
-                            <Home className="w-3 h-3" aria-hidden="true" />
-                            <span>{msg.roomTitle}</span>
-                          </button>
-                        )}
+                        {(msg.roomTitle || msg.roomId) && (() => {
+                          const linkedRoom = msg.roomId ? roomsById.get(msg.roomId) : undefined;
+                          const canOpen = Boolean(msg.roomId && onInspectRoom && linkedRoom);
+                          if (linkedRoom) {
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (onInspectRoom) onInspectRoom(linkedRoom.id);
+                                }}
+                                className={`mb-1.5 w-full max-w-[280px] p-2 rounded-xl border text-left flex items-center gap-2.5 transition-colors cursor-pointer ${
+                                  isMine
+                                    ? 'bg-white border-[#D6E4DD] hover:border-[#0F4C3A]'
+                                    : 'bg-white border-[#E4E7E5] hover:border-[#0F4C3A] shadow-xs'
+                                }`}
+                              >
+                                {linkedRoom.imageUrl ? (
+                                  <img
+                                    src={linkedRoom.imageUrl}
+                                    alt={linkedRoom.title}
+                                    className="w-12 h-12 rounded-lg object-cover shrink-0 bg-[#E4E7E5]"
+                                  />
+                                ) : (
+                                  <div className="w-12 h-12 rounded-lg bg-[#0F4C3A]/10 text-[#0F4C3A] flex items-center justify-center shrink-0">
+                                    <Home className="w-5 h-5" aria-hidden="true" />
+                                  </div>
+                                )}
+                                <div className="flex-1 min-w-0">
+                                  <div className="text-[11px] font-bold text-[#14171A] truncate">
+                                    {linkedRoom.title}
+                                  </div>
+                                  <div className="text-[10px] text-[#525C58] truncate">
+                                    {linkedRoom.neighborhood} ·{' '}
+                                    <span className="font-mono font-semibold text-[#0F4C3A] tabular-nums">
+                                      {formatFcfa(linkedRoom.priceMonthFcfa)}/mois
+                                    </span>
+                                  </div>
+                                  <div className="mt-0.5 text-[10px] font-semibold text-[#0284C7]">
+                                    {isAdmin ? 'Ouvrir la pub (contacter bailleur) →' : 'Voir l’annonce →'}
+                                  </div>
+                                </div>
+                              </button>
+                            );
+                          }
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (canOpen && onInspectRoom) onInspectRoom(msg.roomId);
+                              }}
+                              className={`mb-1 inline-flex items-center gap-1 text-[10px] font-medium hover:underline cursor-pointer ${
+                                isMine ? 'text-[#0F4C3A]' : 'text-[#525C58]'
+                              }`}
+                            >
+                              <Home className="w-3 h-3" aria-hidden="true" />
+                              <span>{msg.roomTitle}</span>
+                            </button>
+                          );
+                        })()}
                         {msgType === 'sticker' && sticker ? (
                           <div
                             className={`px-4 py-3 rounded-2xl border shadow-xs flex flex-col items-center gap-1 min-w-[116px] ${sticker.accentClass}`}

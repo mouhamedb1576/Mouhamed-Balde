@@ -45,6 +45,7 @@ import {
   formatPhoneDisplay,
   isValidPhone,
 } from '../utils/whatsapp';
+import { PWAInstallButton } from './PWAInstallButton';
 import { SocialShareStrip } from './SocialShareStrip';
 
 export interface ProfileRegistrationPayload {
@@ -1747,23 +1748,44 @@ export function WelcomeGate({
                   </div>
                 )}
 
-                <div className="mt-5 pt-4 border-t border-[#E4E7E5] flex flex-wrap items-center justify-between gap-2 text-xs text-[#525C58]">
-                  <button
-                    type="button"
-                    onClick={onOpenPrivacy}
-                    className="inline-flex items-center gap-1.5 hover:text-[#14171A] underline underline-offset-4 cursor-pointer"
-                  >
-                    <ShieldCheck className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
-                    <span>Confidentialité & Liaison 77 938 52 43</span>
-                  </button>
-                  <a
-                    href="/logo-labyrinthe-kolda.png"
-                    download="logo-le-labyrinthe-kolda.png"
-                    className="inline-flex items-center gap-1 hover:text-[#14171A] underline underline-offset-4"
-                  >
-                    <Download className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
-                    <span>Télécharger le logo</span>
-                  </a>
+                <div className="mt-5 pt-4 border-t border-[#E4E7E5] space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 p-3 rounded-xl bg-gradient-to-br from-[#1C1C1E] via-[#252529] to-[#0F0F11] text-white border border-white/10">
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-white leading-snug">
+                        Vous utilisez un iPhone ou iPad ?
+                      </div>
+                      <div className="text-[11px] text-white/70 leading-snug">
+                        Installez gratuitement l’application via Safari en 3 étapes.
+                      </div>
+                    </div>
+                    <PWAInstallButton
+                      variant="apple"
+                      defaultPlatform="ios"
+                      forceGuideModal
+                      showFallbackTrigger
+                      label="Installer sur iPhone"
+                      className="w-full sm:w-auto border-white/20 bg-white/12 hover:bg-white/20"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#525C58]">
+                    <button
+                      type="button"
+                      onClick={onOpenPrivacy}
+                      className="inline-flex items-center gap-1.5 hover:text-[#14171A] underline underline-offset-4 cursor-pointer"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
+                      <span>Confidentialité & Liaison 77 938 52 43</span>
+                    </button>
+                    <a
+                      href="/logo-labyrinthe-kolda.png"
+                      download="logo-le-labyrinthe-kolda.png"
+                      className="inline-flex items-center gap-1 hover:text-[#14171A] underline underline-offset-4"
+                    >
+                      <Download className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
+                      <span>Télécharger le logo</span>
+                    </a>
+                  </div>
                 </div>
               </div>
 

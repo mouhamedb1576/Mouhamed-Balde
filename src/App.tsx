@@ -235,7 +235,9 @@ export default function App() {
   const [notifications, setNotifications] = useState<UserNotification[]>([]);
   const [conversations, setConversations] = useState<ChatConversation[]>([]);
   const [userConversation, setUserConversation] = useState<ChatConversation | null>(null);
+  const [userConversationReady, setUserConversationReady] = useState(false);
   const [chatContextRoom, setChatContextRoom] = useState<Room | null>(null);
+  const [chatContextRequestKey, setChatContextRequestKey] = useState<string | null>(null);
   const [showUserSpace, setShowUserSpace] = useState(false);
   const [userSpaceTab, setUserSpaceTab] = useState<UserSpaceTab>('menu');
 
@@ -822,6 +824,7 @@ export default function App() {
     if (!authReady || !user) {
       setConversations([]);
       setUserConversation(null);
+      setUserConversationReady(false);
       chatInitForKeyRef.current = null;
       prevChatMaxAtRef.current = 0;
       deliveredStampRef.current = new Set();
@@ -933,6 +936,7 @@ export default function App() {
             prevChatMaxAtRef.current = 0;
           }
           setUserConversation(null);
+          setUserConversationReady(true);
         } else {
           const conv = toConversation(snap.id, snap.data());
           if (chatInitForKeyRef.current !== listenerKey) {
@@ -956,6 +960,7 @@ export default function App() {
             }
           }
           setUserConversation(conv);
+          setUserConversationReady(true);
           // Acknowledge delivery once per message timestamp (member device received admin SMS)
           if (
             conv.lastSenderRole === 'admin' &&
@@ -1294,6 +1299,7 @@ export default function App() {
   const openDirectChat = (room?: Room) => {
     if (room) {
       setChatContextRoom(room);
+      setChatContextRequestKey(`${room.id}:${Date.now()}`);
     }
     navigateToView('chat');
   };
@@ -2651,8 +2657,15 @@ export default function App() {
               isAdmin={isAdmin}
               conversations={conversations}
               userConversation={userConversation}
+              conversationReady={isAdmin ? true : userConversationReady}
+              rooms={rooms}
+              appUrl={appUrl}
               contextRoom={chatContextRoom}
-              onClearContextRoom={() => setChatContextRoom(null)}
+              contextRequestKey={chatContextRequestKey}
+              onClearContextRoom={() => {
+                setChatContextRoom(null);
+                setChatContextRequestKey(null);
+              }}
               onInspectRoom={(roomId) => {
                 const found = rooms.find((r) => r.id === roomId);
                 if (found) setInspectedRoom(found);
