@@ -563,6 +563,35 @@
           "maxLength": 120,
           "description": "Titre du logement référencé (optionnel)"
         },
+        "messageType": {
+          "type": "string",
+          "enum": ["text", "voice", "sticker", "image", "video", "document"],
+          "description": "Type de message (texte, vocal, sticker, photo, vidéo courte ou document)"
+        },
+        "stickerId": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^[a-z0-9_]*$",
+          "description": "Identifiant du sticker intégré"
+        },
+        "mediaUrl": {
+          "type": "string",
+          "maxLength": 750000,
+          "description": "Contenu média encodé en data URL sécurisée (audio, photo compressée, vidéo courte ou document <= 520 Ko)"
+        },
+        "mediaName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Nom du fichier joint"
+        },
+        "mediaSizeBytes": {
+          "type": "integer",
+          "description": "Taille du fichier en octets (max 560000)"
+        },
+        "mediaDurationSec": {
+          "type": "integer",
+          "description": "Durée d'un message vocal ou vidéo en secondes (max 60)"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",

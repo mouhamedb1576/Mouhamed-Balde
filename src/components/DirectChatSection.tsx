@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+  type KeyboardEvent,
+} from 'react';
 import type { User } from 'firebase/auth';
 import {
   collection,
@@ -17,13 +25,23 @@ import {
   ArrowLeft,
   ChevronDown,
   ChevronRight,
+  Download,
+  FileText,
+  Film,
   Home,
+  Image as ImageIcon,
   MapPin,
   MessageCircle,
   MessageSquare,
+  Mic,
+  Paperclip,
+  Pause,
   Phone,
+  Play,
   Send,
   ShieldCheck,
+  Smile,
+  Trash2,
   X,
 } from 'lucide-react';
 import { db, handleFirestoreError, OperationType } from '../firebase';
@@ -32,9 +50,24 @@ import {
   COORDINATOR_WHATSAPP_LOCAL,
   type ChatConversation,
   type ChatMessage,
+  type ChatMessageType,
   type Room,
   type UserProfile,
 } from '../types';
+import {
+  blobToNormalizedDataUrl,
+  CHAT_STICKERS,
+  formatDurationSec,
+  formatFileSize,
+  getStickerById,
+  MAX_CHAT_MEDIA_DATA_URL_LENGTH,
+  MAX_CHAT_RAW_FILE_BYTES,
+  MAX_VOICE_SECONDS,
+  pickSupportedAudioMimeType,
+  resolveSafeFileMime,
+  triggerChatMediaDownload,
+} from '../utils/chatMedia';
+import { compressImageFile } from '../utils/media';
 import {
   buildCoordinatorContactUrl,
   buildTelHref,
@@ -95,6 +128,114 @@ function getGroupNeighborhood(raw?: string): string {
   return cleaned || 'Quartier non précisé';
 }
 
+function VoiceMessageBubble({
+  src,
+  durationSec,
+  isMine,
+}: {
+  src: string;
+  durationSec?: number;
+  isMine: boolean;
+}) {
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [totalDuration, setTotalDuration] = useState(durationSec || 0);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    const onPlay = () => setPlaying(true);
+    const onPause = () => setPlaying(false);
+    const onEnded = () => {
+      setPlaying(false);
+      setCurrentTime(0);
+    };
+    const onTimeUpdate = () => setCurrentTime(audio.currentTime || 0);
+    const onLoaded = () => {
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        setTotalDuration(Math.round(audio.duration));
+      }
+    };
+    audio.addEventListener('play', onPlay);
+    audio.addEventListener('pause', onPause);
+    audio.addEventListener('ended', onEnded);
+    audio.addEventListener('timeupdate', onTimeUpdate);
+    audio.addEventListener('loadedmetadata', onLoaded);
+    return () => {
+      audio.removeEventListener('play', onPlay);
+      audio.removeEventListener('pause', onPause);
+      audio.removeEventListener('ended', onEnded);
+      audio.removeEventListener('timeupdate', onTimeUpdate);
+      audio.removeEventListener('loadedmetadata', onLoaded);
+    };
+  }, [src]);
+
+  const togglePlay = () => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (playing) {
+      audio.pause();
+    } else {
+      audio.play().catch(() => setPlaying(false));
+    }
+  };
+
+  const progressPct =
+    totalDuration > 0 ? Math.min(100, Math.round((currentTime / totalDuration) * 100)) : 0;
+
+  return (
+    <div className="flex items-center gap-2.5 min-w-[205px] max-w-[250px] py-0.5">
+      <audio ref={audioRef} src={src} preload="metadata" className="hidden" />
+      <button
+        type="button"
+        onClick={togglePlay}
+        aria-label={playing ? 'Mettre le vocal en pause' : 'Écouter le message vocal'}
+        className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+          isMine
+            ? 'bg-[#FDE68A] text-[#082B20] hover:bg-[#F6D365]'
+            : 'bg-[#0F4C3A] text-white hover:bg-[#0B3A2C]'
+        }`}
+      >
+        {playing ? (
+          <Pause className="w-4 h-4" aria-hidden="true" />
+        ) : (
+          <Play className="w-4 h-4 ml-0.5" aria-hidden="true" />
+        )}
+      </button>
+      <div className="flex-1 min-w-0 space-y-1.5">
+        <div
+          className={`h-1.5 w-full rounded-full overflow-hidden ${
+            isMine ? 'bg-white/25' : 'bg-[#D6DFDA]'
+          }`}
+        >
+          <div
+            className={`h-full rounded-full transition-all duration-150 ${
+              isMine ? 'bg-[#FDE68A]' : 'bg-[#0F4C3A]'
+            }`}
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
+        <div
+          className={`flex items-center justify-between text-[10px] font-mono tabular-nums ${
+            isMine ? 'text-white/80' : 'text-[#525C58]'
+          }`}
+        >
+          <span className="inline-flex items-center gap-1 font-sans">
+            <Mic className="w-3 h-3" aria-hidden="true" />
+            <span>Vocal</span>
+          </span>
+          <span>
+            {playing
+              ? formatDurationSec(currentTime)
+              : formatDurationSec(totalDuration || durationSec || 0)}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function DirectChatSection({
   user,
   userProfile,
@@ -115,8 +256,54 @@ export function DirectChatSection({
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [showAttachMenu, setShowAttachMenu] = useState(false);
+  const [showStickerPicker, setShowStickerPicker] = useState(false);
+  const [lightboxImage, setLightboxImage] = useState<{ url: string; name: string } | null>(null);
+
+  // Voice recording state
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingSec, setRecordingSec] = useState(0);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const recordTimerRef = useRef<number | null>(null);
+  const recordStartedAtRef = useRef<number>(0);
+  const discardRecordingRef = useRef<boolean>(false);
+
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const docInputRef = useRef<HTMLInputElement | null>(null);
+  const videoInputRef = useRef<HTMLInputElement | null>(null);
+
+  const cleanupRecordingResources = () => {
+    if (recordTimerRef.current !== null) {
+      window.clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+      mediaStreamRef.current = null;
+    }
+    mediaRecorderRef.current = null;
+    audioChunksRef.current = [];
+    setIsRecording(false);
+    setRecordingSec(0);
+  };
+
+  useEffect(() => {
+    return () => {
+      discardRecordingRef.current = true;
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        try {
+          mediaRecorderRef.current.stop();
+        } catch {
+          // Ignore stop errors on unmount
+        }
+      }
+      cleanupRecordingResources();
+    };
+  }, []);
 
   // Sync active thread when switching role or receiving admin list on desktop
   useEffect(() => {
@@ -177,6 +364,14 @@ export function DirectChatSection({
             text: String(data.text ?? ''),
             roomId: String(data.roomId ?? ''),
             roomTitle: String(data.roomTitle ?? ''),
+            messageType: (data.messageType as ChatMessageType) || 'text',
+            stickerId: data.stickerId ? String(data.stickerId) : undefined,
+            mediaUrl: data.mediaUrl ? String(data.mediaUrl) : undefined,
+            mediaName: data.mediaName ? String(data.mediaName) : undefined,
+            mediaSizeBytes:
+              typeof data.mediaSizeBytes === 'number' ? data.mediaSizeBytes : undefined,
+            mediaDurationSec:
+              typeof data.mediaDurationSec === 'number' ? data.mediaDurationSec : undefined,
             createdAtMs: createdTs ? createdTs.toMillis() : Date.now(),
           };
         });
@@ -233,10 +428,18 @@ export function DirectChatSection({
     return (full || user.displayName || 'Membre Kolda').slice(0, 80);
   }, [isAdmin, userProfile, user.displayName]);
 
-  const sendMessageText = async (rawText: string) => {
-    const trimmed = rawText.trim().slice(0, 1000);
-    if (!trimmed || !activeConversationId || sending) return;
-    if (!VALID_ID_REGEX.test(activeConversationId)) return;
+  const commitChatMessage = async (payload: {
+    text: string;
+    messageType?: ChatMessageType;
+    stickerId?: string;
+    mediaUrl?: string;
+    mediaName?: string;
+    mediaSizeBytes?: number;
+    mediaDurationSec?: number;
+  }): Promise<boolean> => {
+    const trimmed = payload.text.trim().slice(0, 1000);
+    if (!trimmed || !activeConversationId || sending) return false;
+    if (!VALID_ID_REGEX.test(activeConversationId)) return false;
 
     setErrorMsg(null);
     setSending(true);
@@ -255,7 +458,7 @@ export function DirectChatSection({
         if (!activeConversation) {
           setErrorMsg('Sélectionnez une conversation ouverte par un membre.');
           setSending(false);
-          return;
+          return false;
         }
         batch.update(convRef, {
           lastRoomId: roomId,
@@ -295,7 +498,7 @@ export function DirectChatSection({
         });
       }
 
-      batch.set(msgRef, {
+      const msgDoc: Record<string, unknown> = {
         conversationId: activeConversationId,
         senderUid: user.uid,
         senderRole,
@@ -303,16 +506,27 @@ export function DirectChatSection({
         text: trimmed,
         roomId,
         roomTitle,
+        messageType: payload.messageType || 'text',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-      });
+      };
+      if (payload.stickerId) msgDoc.stickerId = payload.stickerId.slice(0, 40);
+      if (payload.mediaUrl) msgDoc.mediaUrl = payload.mediaUrl;
+      if (payload.mediaName) msgDoc.mediaName = payload.mediaName.slice(0, 120);
+      if (typeof payload.mediaSizeBytes === 'number') {
+        msgDoc.mediaSizeBytes = Math.min(560000, Math.max(0, Math.round(payload.mediaSizeBytes)));
+      }
+      if (typeof payload.mediaDurationSec === 'number') {
+        msgDoc.mediaDurationSec = Math.min(60, Math.max(0, Math.round(payload.mediaDurationSec)));
+      }
+
+      batch.set(msgRef, msgDoc);
 
       await batch.commit();
-      setDraft('');
       if (!isAdmin && contextRoom) {
         onClearContextRoom();
       }
-      inputRef.current?.focus();
+      return true;
     } catch (error) {
       setErrorMsg('Message non envoyé. Vérifiez votre connexion puis réessayez.');
       handleFirestoreError(
@@ -320,8 +534,236 @@ export function DirectChatSection({
         OperationType.WRITE,
         `conversations/${activeConversationId}`
       );
+      return false;
     } finally {
       setSending(false);
+    }
+  };
+
+  const sendMessageText = async (rawText: string) => {
+    const ok = await commitChatMessage({ text: rawText, messageType: 'text' });
+    if (ok) {
+      setDraft('');
+      inputRef.current?.focus();
+    }
+  };
+
+  const handleSendSticker = async (stickerId: string, label: string, emoji: string) => {
+    setShowStickerPicker(false);
+    setShowAttachMenu(false);
+    await commitChatMessage({
+      text: `${emoji} ${label}`,
+      messageType: 'sticker',
+      stickerId,
+    });
+  };
+
+  const handlePhotoSelected = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    setShowAttachMenu(false);
+    if (!file) return;
+    setErrorMsg(null);
+    setSending(true);
+    try {
+      const dataUrl = await compressImageFile(file, 920, 320000);
+      if (dataUrl.length > MAX_CHAT_MEDIA_DATA_URL_LENGTH) {
+        setErrorMsg('Photo trop volumineuse après compression. Essayez une autre photo.');
+        setSending(false);
+        return;
+      }
+      setSending(false);
+      await commitChatMessage({
+        text: '📷 Photo',
+        messageType: 'image',
+        mediaUrl: dataUrl,
+        mediaName: (file.name || 'photo.jpg').slice(0, 120),
+        mediaSizeBytes: Math.round((dataUrl.length * 3) / 4),
+      });
+    } catch (err) {
+      setSending(false);
+      setErrorMsg(err instanceof Error ? err.message : "Impossible d'envoyer la photo.");
+    }
+  };
+
+  const handleDocumentSelected = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    setShowAttachMenu(false);
+    if (!file) return;
+    setErrorMsg(null);
+
+    const safeMime = resolveSafeFileMime(file, 'document');
+    if (!safeMime) {
+      setErrorMsg('Format non supporté. Envoyez un fichier PDF, Word, Excel ou TXT.');
+      return;
+    }
+    if (file.size > MAX_CHAT_RAW_FILE_BYTES) {
+      setErrorMsg(
+        `Document trop lourd (${formatFileSize(file.size)}). Limite actuelle : 520 Ko pour l’envoi direct.`
+      );
+      return;
+    }
+
+    try {
+      const dataUrl = await blobToNormalizedDataUrl(file, safeMime);
+      if (dataUrl.length > MAX_CHAT_MEDIA_DATA_URL_LENGTH) {
+        setErrorMsg('Document trop volumineux pour le chat direct (max 520 Ko).');
+        return;
+      }
+      await commitChatMessage({
+        text: `📄 ${file.name || 'Document'}`.slice(0, 200),
+        messageType: 'document',
+        mediaUrl: dataUrl,
+        mediaName: (file.name || 'document').slice(0, 120),
+        mediaSizeBytes: file.size,
+      });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Impossible d'envoyer ce document.");
+    }
+  };
+
+  const handleVideoSelected = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    setShowAttachMenu(false);
+    if (!file) return;
+    setErrorMsg(null);
+
+    const safeMime = resolveSafeFileMime(file, 'video');
+    if (!safeMime) {
+      setErrorMsg('Format vidéo non supporté. Utilisez MP4, WebM ou MOV.');
+      return;
+    }
+    if (file.size > MAX_CHAT_RAW_FILE_BYTES) {
+      setErrorMsg(
+        `Vidéo trop volumineuse (${formatFileSize(file.size)}). Limite actuelle en direct : 520 Ko (très courte vidéo). Bientôt vous pourrez envoyer des vidéos complètes ! En attendant, envoyez des photos, un vocal, ou partagez la vidéo sur WhatsApp au ${COORDINATOR_WHATSAPP_DISPLAY}.`
+      );
+      return;
+    }
+
+    try {
+      const dataUrl = await blobToNormalizedDataUrl(file, safeMime);
+      if (dataUrl.length > MAX_CHAT_MEDIA_DATA_URL_LENGTH) {
+        setErrorMsg('Vidéo trop lourde pour le chat direct (max 520 Ko).');
+        return;
+      }
+      await commitChatMessage({
+        text: `🎬 Vidéo (${file.name || 'clip'})`.slice(0, 200),
+        messageType: 'video',
+        mediaUrl: dataUrl,
+        mediaName: (file.name || 'video.mp4').slice(0, 120),
+        mediaSizeBytes: file.size,
+      });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Impossible d'envoyer la vidéo.");
+    }
+  };
+
+  const startVoiceRecording = async () => {
+    if (isRecording || sending) return;
+    setErrorMsg(null);
+    setShowAttachMenu(false);
+    setShowStickerPicker(false);
+
+    if (
+      typeof navigator === 'undefined' ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === 'undefined'
+    ) {
+      setErrorMsg("L'enregistrement vocal n'est pas disponible sur ce navigateur.");
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const preferredMime = pickSupportedAudioMimeType();
+      const recorder = preferredMime
+        ? new MediaRecorder(stream, { mimeType: preferredMime, audioBitsPerSecond: 20000 })
+        : new MediaRecorder(stream, { audioBitsPerSecond: 20000 });
+
+      mediaStreamRef.current = stream;
+      mediaRecorderRef.current = recorder;
+      audioChunksRef.current = [];
+      discardRecordingRef.current = false;
+      recordStartedAtRef.current = Date.now();
+      setRecordingSec(0);
+      setIsRecording(true);
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          audioChunksRef.current.push(ev.data);
+        }
+      };
+
+      recorder.onstop = async () => {
+        const shouldDiscard = discardRecordingRef.current;
+        const durationSec = Math.max(
+          1,
+          Math.min(MAX_VOICE_SECONDS, Math.round((Date.now() - recordStartedAtRef.current) / 1000))
+        );
+        const chunks = [...audioChunksRef.current];
+        const fallbackMime = preferredMime || recorder.mimeType || 'audio/webm';
+        cleanupRecordingResources();
+
+        if (shouldDiscard || chunks.length === 0) return;
+
+        const blob = new Blob(chunks, { type: fallbackMime });
+        if (blob.size < 300) {
+          setErrorMsg('Vocal trop court, maintenez quelques secondes puis renvoyez.');
+          return;
+        }
+        if (blob.size > MAX_CHAT_RAW_FILE_BYTES) {
+          setErrorMsg('Vocal trop long pour le chat direct (max 45 s).');
+          return;
+        }
+
+        try {
+          const dataUrl = await blobToNormalizedDataUrl(blob, fallbackMime);
+          if (dataUrl.length > MAX_CHAT_MEDIA_DATA_URL_LENGTH) {
+            setErrorMsg('Vocal trop volumineux. Essayez un message plus court.');
+            return;
+          }
+          await commitChatMessage({
+            text: `🎤 Message vocal (${formatDurationSec(durationSec)})`,
+            messageType: 'voice',
+            mediaUrl: dataUrl,
+            mediaName: `vocal-${durationSec}s`,
+            mediaSizeBytes: blob.size,
+            mediaDurationSec: durationSec,
+          });
+        } catch {
+          setErrorMsg("Impossible de préparer le message vocal.");
+        }
+      };
+
+      recorder.start(250);
+      recordTimerRef.current = window.setInterval(() => {
+        const elapsed = Math.floor((Date.now() - recordStartedAtRef.current) / 1000);
+        setRecordingSec(elapsed);
+        if (elapsed >= MAX_VOICE_SECONDS) {
+          if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+            mediaRecorderRef.current.stop();
+          }
+        }
+      }, 250);
+    } catch {
+      cleanupRecordingResources();
+      setErrorMsg('Accès au micro refusé. Autorisez le microphone pour envoyer un vocal.');
+    }
+  };
+
+  const stopVoiceRecording = (discard: boolean) => {
+    discardRecordingRef.current = discard;
+    const rec = mediaRecorderRef.current;
+    if (rec && rec.state !== 'inactive') {
+      try {
+        rec.stop();
+      } catch {
+        cleanupRecordingResources();
+      }
+    } else {
+      cleanupRecordingResources();
     }
   };
 
@@ -780,6 +1222,8 @@ export function DirectChatSection({
                     const isMine = isAdmin
                       ? msg.senderRole === 'admin'
                       : msg.senderRole === 'user';
+                    const msgType = msg.messageType || 'text';
+                    const sticker = msgType === 'sticker' ? getStickerById(msg.stickerId) : undefined;
                     return (
                       <div
                         key={msg.id}
@@ -801,15 +1245,124 @@ export function DirectChatSection({
                             <span>{msg.roomTitle}</span>
                           </button>
                         )}
-                        <div
-                          className={`max-w-[85%] sm:max-w-[75%] px-3.5 py-2.5 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap break-words shadow-xs ${
-                            isMine
-                              ? 'bg-[#0F4C3A] text-white rounded-br-sm'
-                              : 'bg-white border border-[#E4E7E5] text-[#14171A] rounded-bl-sm'
-                          }`}
-                        >
-                          {msg.text}
-                        </div>
+                        {msgType === 'sticker' && sticker ? (
+                          <div
+                            className={`px-4 py-3 rounded-2xl border shadow-xs flex flex-col items-center gap-1 min-w-[116px] ${sticker.accentClass}`}
+                          >
+                            <span className="text-4xl leading-none" aria-hidden="true">
+                              {sticker.emoji}
+                            </span>
+                            <span className="text-xs font-bold tracking-tight">
+                              {sticker.label}
+                            </span>
+                          </div>
+                        ) : (
+                          <div
+                            className={`max-w-[85%] sm:max-w-[75%] rounded-2xl text-sm leading-relaxed whitespace-pre-wrap break-words shadow-xs ${
+                              msgType === 'image' || msgType === 'video' ? 'p-1.5' : 'px-3.5 py-2.5'
+                            } ${
+                              isMine
+                                ? 'bg-[#0F4C3A] text-white rounded-br-sm'
+                                : 'bg-white border border-[#E4E7E5] text-[#14171A] rounded-bl-sm'
+                            }`}
+                          >
+                            {msgType === 'voice' && msg.mediaUrl ? (
+                              <VoiceMessageBubble
+                                src={msg.mediaUrl}
+                                durationSec={msg.mediaDurationSec}
+                                isMine={isMine}
+                              />
+                            ) : msgType === 'image' && msg.mediaUrl ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setLightboxImage({
+                                    url: msg.mediaUrl!,
+                                    name: msg.mediaName || 'photo-chat.jpg',
+                                  })
+                                }
+                                className="block rounded-xl overflow-hidden cursor-pointer max-w-[260px]"
+                              >
+                                <img
+                                  src={msg.mediaUrl}
+                                  alt={msg.mediaName || 'Photo partagée'}
+                                  className="w-full max-h-[260px] object-cover rounded-xl"
+                                />
+                              </button>
+                            ) : msgType === 'video' && msg.mediaUrl ? (
+                              <div className="space-y-1.5 max-w-[270px]">
+                                <video
+                                  src={msg.mediaUrl}
+                                  controls
+                                  playsInline
+                                  preload="metadata"
+                                  className="w-full max-h-[240px] rounded-xl bg-black"
+                                />
+                                <div className="px-1.5 pb-0.5 flex items-center justify-between gap-2 text-[11px]">
+                                  <span className="truncate opacity-85">
+                                    {msg.mediaName || 'Vidéo'}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      triggerChatMediaDownload(
+                                        msg.mediaUrl!,
+                                        msg.mediaName || 'video.mp4'
+                                      )
+                                    }
+                                    className="inline-flex items-center gap-1 font-semibold underline cursor-pointer shrink-0"
+                                  >
+                                    <Download className="w-3 h-3" aria-hidden="true" />
+                                    <span>Enregistrer</span>
+                                  </button>
+                                </div>
+                              </div>
+                            ) : msgType === 'document' && msg.mediaUrl ? (
+                              <div className="flex items-center gap-3 min-w-[210px] max-w-[270px]">
+                                <div
+                                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                                    isMine
+                                      ? 'bg-white/15 text-[#FDE68A]'
+                                      : 'bg-[#0F4C3A]/10 text-[#0F4C3A]'
+                                  }`}
+                                >
+                                  <FileText className="w-5 h-5" aria-hidden="true" />
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <div className="text-xs font-semibold truncate">
+                                    {msg.mediaName || 'Document'}
+                                  </div>
+                                  <div
+                                    className={`text-[10px] font-mono tabular-nums ${
+                                      isMine ? 'text-white/75' : 'text-[#525C58]'
+                                    }`}
+                                  >
+                                    {formatFileSize(msg.mediaSizeBytes) || 'Fichier'}
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    triggerChatMediaDownload(
+                                      msg.mediaUrl!,
+                                      msg.mediaName || 'document'
+                                    )
+                                  }
+                                  aria-label={`Télécharger ${msg.mediaName || 'le document'}`}
+                                  className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 cursor-pointer ${
+                                    isMine
+                                      ? 'bg-[#FDE68A] text-[#082B20] hover:bg-[#F6D365]'
+                                      : 'bg-[#F1F3F2] text-[#0F4C3A] hover:bg-[#E4E7E5]'
+                                  }`}
+                                >
+                                  <Download className="w-4 h-4" aria-hidden="true" />
+                                </button>
+                              </div>
+                            ) : (
+                              msg.text
+                            )}
+                          </div>
+                        )}
                         <span className="mt-1 px-1 text-[10px] font-mono text-[#6B7672] tabular-nums">
                           {isMine ? 'Vous' : msg.senderName} ·{' '}
                           {formatMessageTime(msg.createdAtMs)}
@@ -830,38 +1383,254 @@ export function DirectChatSection({
                 </p>
               )}
 
+              {/* Hidden file inputs for phone storage */}
+              <input
+                ref={photoInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handlePhotoSelected}
+                className="hidden"
+              />
+              <input
+                ref={docInputRef}
+                type="file"
+                accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/plain"
+                onChange={handleDocumentSelected}
+                className="hidden"
+              />
+              <input
+                ref={videoInputRef}
+                type="file"
+                accept="video/mp4,video/webm,video/quicktime,video/3gpp,video/*"
+                onChange={handleVideoSelected}
+                className="hidden"
+              />
+
+              {/* Sticker Picker Tray */}
+              {showStickerPicker && (
+                <div className="p-2.5 border-t border-[#E4E7E5] bg-[#F7F8F7]">
+                  <div className="flex items-center justify-between px-1 mb-2">
+                    <span className="text-[11px] font-semibold text-[#14171A]">
+                      Stickers rapides
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowStickerPicker(false)}
+                      aria-label="Fermer les stickers"
+                      className="p-0.5 text-[#525C58] hover:text-[#14171A] cursor-pointer"
+                    >
+                      <X className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5 max-h-40 overflow-y-auto">
+                    {CHAT_STICKERS.map((st) => (
+                      <button
+                        key={st.id}
+                        type="button"
+                        disabled={sending}
+                        onClick={() => void handleSendSticker(st.id, st.label, st.emoji)}
+                        className={`p-2 rounded-xl border flex flex-col items-center gap-0.5 hover:scale-[1.03] active:scale-[0.98] transition-transform cursor-pointer ${st.accentClass}`}
+                      >
+                        <span className="text-xl leading-none" aria-hidden="true">
+                          {st.emoji}
+                        </span>
+                        <span className="text-[10px] font-semibold leading-tight text-center truncate w-full">
+                          {st.label}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Attachment Menu Tray */}
+              {showAttachMenu && (
+                <div className="px-3 py-2.5 border-t border-[#E4E7E5] bg-[#F7F8F7] grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    disabled={sending}
+                    onClick={() => photoInputRef.current?.click()}
+                    className="py-2.5 px-2 bg-white border border-[#E4E7E5] hover:border-[#0F4C3A] rounded-xl flex flex-col items-center gap-1 text-xs font-semibold text-[#14171A] cursor-pointer"
+                  >
+                    <ImageIcon className="w-5 h-5 text-[#0F4C3A]" aria-hidden="true" />
+                    <span>Photo</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={sending}
+                    onClick={() => docInputRef.current?.click()}
+                    className="py-2.5 px-2 bg-white border border-[#E4E7E5] hover:border-[#0F4C3A] rounded-xl flex flex-col items-center gap-1 text-xs font-semibold text-[#14171A] cursor-pointer"
+                  >
+                    <FileText className="w-5 h-5 text-[#1E40AF]" aria-hidden="true" />
+                    <span>Document</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={sending}
+                    onClick={() => videoInputRef.current?.click()}
+                    className="py-2.5 px-2 bg-white border border-[#E4E7E5] hover:border-[#0F4C3A] rounded-xl flex flex-col items-center gap-1 text-xs font-semibold text-[#14171A] cursor-pointer"
+                  >
+                    <Film className="w-5 h-5 text-[#9A3412]" aria-hidden="true" />
+                    <span>Vidéo courte</span>
+                  </button>
+                </div>
+              )}
+
               {/* Composer */}
-              <form
-                onSubmit={handleSubmit}
-                className="p-2.5 sm:p-3 border-t border-[#E4E7E5] bg-white flex items-end gap-2"
-              >
-                <textarea
-                  ref={inputRef}
-                  rows={1}
-                  maxLength={1000}
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  onKeyDown={handleKeyDown}
-                  placeholder={
-                    isAdmin
-                      ? 'Écrire votre réponse...'
-                      : 'Écrivez votre message au gestionnaire...'
-                  }
-                  className="flex-1 min-w-0 max-h-28 px-3.5 py-2.5 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A] resize-none"
-                />
-                <button
-                  type="submit"
-                  disabled={sending || !draft.trim()}
-                  aria-label="Envoyer le message"
-                  className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl bg-[#0F4C3A] hover:bg-[#0B3A2C] disabled:opacity-50 text-white transition-colors cursor-pointer shrink-0"
+              {isRecording ? (
+                <div className="p-2.5 sm:p-3 border-t border-[#E4E7E5] bg-[#FEF2F2] flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#DC2626] animate-pulse shrink-0" />
+                    <span className="text-xs font-semibold text-[#991B1B] truncate">
+                      Vocal en cours...
+                    </span>
+                    <span className="text-xs font-mono font-bold text-[#991B1B] tabular-nums shrink-0">
+                      {formatDurationSec(recordingSec)} / {formatDurationSec(MAX_VOICE_SECONDS)}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => stopVoiceRecording(true)}
+                      aria-label="Annuler le vocal"
+                      className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-xl bg-white border border-[#FECACA] text-[#B91C1C] hover:bg-[#FEE2E2] cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => stopVoiceRecording(false)}
+                      aria-label="Envoyer le vocal"
+                      className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white cursor-pointer"
+                    >
+                      <Send className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <form
+                  onSubmit={handleSubmit}
+                  className="p-2 sm:p-3 border-t border-[#E4E7E5] bg-white flex items-end gap-1.5 sm:gap-2"
                 >
-                  <Send className="w-4 h-4" aria-hidden="true" />
-                </button>
-              </form>
+                  <button
+                    type="button"
+                    disabled={sending}
+                    onClick={() => {
+                      setShowStickerPicker(false);
+                      setShowAttachMenu((v) => !v);
+                    }}
+                    aria-label="Joindre une photo, document ou vidéo"
+                    title="Photo / Document / Vidéo"
+                    className={`min-w-[40px] min-h-[44px] inline-flex items-center justify-center rounded-xl border transition-colors cursor-pointer shrink-0 ${
+                      showAttachMenu
+                        ? 'bg-[#0F4C3A]/10 border-[#0F4C3A]/40 text-[#0F4C3A]'
+                        : 'bg-[#F7F8F7] border-[#E4E7E5] text-[#525C58] hover:text-[#14171A]'
+                    }`}
+                  >
+                    <Paperclip className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={sending}
+                    onClick={() => {
+                      setShowAttachMenu(false);
+                      setShowStickerPicker((v) => !v);
+                    }}
+                    aria-label="Choisir un sticker"
+                    title="Stickers"
+                    className={`min-w-[40px] min-h-[44px] inline-flex items-center justify-center rounded-xl border transition-colors cursor-pointer shrink-0 ${
+                      showStickerPicker
+                        ? 'bg-[#0F4C3A]/10 border-[#0F4C3A]/40 text-[#0F4C3A]'
+                        : 'bg-[#F7F8F7] border-[#E4E7E5] text-[#525C58] hover:text-[#14171A]'
+                    }`}
+                  >
+                    <Smile className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                  <textarea
+                    ref={inputRef}
+                    rows={1}
+                    maxLength={1000}
+                    value={draft}
+                    onChange={(e) => setDraft(e.target.value)}
+                    onKeyDown={handleKeyDown}
+                    placeholder={
+                      isAdmin
+                        ? 'Écrire votre réponse...'
+                        : 'Message, vocal ou photo...'
+                    }
+                    className="flex-1 min-w-0 max-h-28 px-3 py-2.5 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A] resize-none"
+                  />
+                  {draft.trim() ? (
+                    <button
+                      type="submit"
+                      disabled={sending}
+                      aria-label="Envoyer le message"
+                      className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl bg-[#0F4C3A] hover:bg-[#0B3A2C] disabled:opacity-50 text-white transition-colors cursor-pointer shrink-0"
+                    >
+                      <Send className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={sending}
+                      onClick={() => void startVoiceRecording()}
+                      aria-label="Enregistrer un message vocal"
+                      title="Message vocal (max 45 s)"
+                      className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl bg-[#0F4C3A] hover:bg-[#0B3A2C] disabled:opacity-50 text-white transition-colors cursor-pointer shrink-0"
+                    >
+                      <Mic className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  )}
+                </form>
+              )}
             </>
           )}
         </div>
       </div>
+
+      {/* Fullscreen Photo Lightbox */}
+      {lightboxImage && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Aperçu de la photo"
+          className="fixed inset-0 z-50 bg-black/88 flex flex-col items-center justify-center p-4"
+          onClick={() => setLightboxImage(null)}
+        >
+          <div
+            className="w-full max-w-2xl flex items-center justify-between gap-3 mb-3 text-white"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <span className="text-xs font-medium truncate">{lightboxImage.name}</span>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() =>
+                  triggerChatMediaDownload(lightboxImage.url, lightboxImage.name)
+                }
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0F4C3A] hover:bg-[#15803D] text-white text-xs font-semibold rounded-lg cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Télécharger</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setLightboxImage(null)}
+                aria-label="Fermer l'aperçu"
+                className="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 cursor-pointer"
+              >
+                <X className="w-5 h-5" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+          <img
+            src={lightboxImage.url}
+            alt={lightboxImage.name}
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-full max-h-[82vh] rounded-xl object-contain shadow-2xl"
+          />
+        </div>
+      )}
     </section>
   );
 }

@@ -137,21 +137,44 @@ function saveLocalInquiries(list: RentalInquiry[]): void {
   }
 }
 
+const NOTIF_PROMPT_DISMISSED_KEY = 'le_labyrinthe_kolda_notif_prompt_dismissed_at';
+const NOTIF_PROMPT_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
+
+function shouldOfferNotifPrompt(): boolean {
+  if (typeof window === 'undefined' || typeof Notification === 'undefined') return false;
+  if (Notification.permission !== 'default') return false;
+  try {
+    const raw = localStorage.getItem(NOTIF_PROMPT_DISMISSED_KEY);
+    if (!raw) return true;
+    const ts = Number(raw);
+    if (!Number.isFinite(ts)) return true;
+    return Date.now() - ts > NOTIF_PROMPT_COOLDOWN_MS;
+  } catch {
+    return true;
+  }
+}
+
 function sendDeviceNotification(title: string, body: string, tag: string): void {
   if (typeof window === 'undefined' || typeof Notification === 'undefined') return;
   if (Notification.permission !== 'granted') return;
-  const options: NotificationOptions = {
+  const baseOptions: NotificationOptions = {
     body,
     icon: '/logo-labyrinthe-kolda.png',
     badge: '/logo-labyrinthe-kolda.png',
     tag,
   };
+  const swOptions = {
+    ...baseOptions,
+    renotify: true,
+    vibrate: [200, 100, 200],
+    data: { url: '/' },
+  } as NotificationOptions;
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.ready
-      .then((reg) => reg.showNotification(title, options))
+      .then((reg) => reg.showNotification(title, swOptions))
       .catch(() => {
         try {
-          new Notification(title, options);
+          new Notification(title, baseOptions);
         } catch {
           // Ignore browser restrictions
         }
@@ -159,7 +182,7 @@ function sendDeviceNotification(title: string, body: string, tag: string): void 
     return;
   }
   try {
-    new Notification(title, options);
+    new Notification(title, baseOptions);
   } catch {
     // Ignore browser restrictions
   }
@@ -218,22 +241,33 @@ export default function App() {
     id: number;
     title: string;
     body: string;
-    target: 'notifications' | 'chat';
+    target: 'notifications' | 'chat' | 'room' | 'update';
+    room?: Room;
   } | null>(null);
+  const [showNotifPromptBanner, setShowNotifPromptBanner] = useState<boolean>(() =>
+    shouldOfferNotifPrompt()
+  );
   const previewTimerRef = useRef<number | null>(null);
   const previewElRef = useRef<HTMLDivElement | null>(null);
   const previewArrowRef = useRef<HTMLSpanElement | null>(null);
   const lastPressedRectRef = useRef<{ rect: DOMRect; ts: number } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const activeViewRef = useRef<AppView>(activeView);
+  const userUidRef = useRef<string | null>(null);
   const notifInitForUidRef = useRef<string | null>(null);
   const seenNotifIdsRef = useRef<Set<string>>(new Set());
   const chatInitForKeyRef = useRef<string | null>(null);
   const prevChatMaxAtRef = useRef<number>(0);
+  const roomsInitRef = useRef<boolean>(false);
+  const seenRoomIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     activeViewRef.current = activeView;
   }, [activeView]);
+
+  useEffect(() => {
+    userUidRef.current = user?.uid ?? null;
+  }, [user]);
 
   useEffect(() => {
     const capturePressedRect = (event: Event) => {
@@ -282,20 +316,50 @@ export default function App() {
   const showLiveAlert = (
     title: string,
     body: string,
-    target: 'notifications' | 'chat',
+    target: 'notifications' | 'chat' | 'room' | 'update',
     tag: string,
-    showInAppBanner = true
+    showInAppBanner = true,
+    room?: Room
   ) => {
     sendDeviceNotification(title, body, tag);
     if (!showInAppBanner || typeof window === 'undefined') return;
     if (toastTimerRef.current !== null) {
       window.clearTimeout(toastTimerRef.current);
     }
-    setLiveToast({ id: Date.now(), title, body, target });
+    setLiveToast({ id: Date.now(), title, body, target, room });
     toastTimerRef.current = window.setTimeout(() => {
       setLiveToast(null);
       toastTimerRef.current = null;
     }, 6500);
+  };
+
+  const handleEnablePhoneNotifications = async () => {
+    if (typeof window === 'undefined' || typeof Notification === 'undefined') {
+      setShowNotifPromptBanner(false);
+      return;
+    }
+    try {
+      const result = await Notification.requestPermission();
+      setShowNotifPromptBanner(false);
+      if (result === 'granted') {
+        sendDeviceNotification(
+          'Alertes activées — Le Labyrinthe Kolda',
+          'Vous recevrez les nouveaux messages, nouvelles chambres et mises à jour de l’application.',
+          'notif-enabled-confirmation'
+        );
+      }
+    } catch {
+      setShowNotifPromptBanner(false);
+    }
+  };
+
+  const handleDismissNotifPrompt = () => {
+    setShowNotifPromptBanner(false);
+    try {
+      localStorage.setItem(NOTIF_PROMPT_DISMISSED_KEY, String(Date.now()));
+    } catch {
+      // Ignore storage quota errors
+    }
   };
 
   const showActionPreview = (label: string) => {
@@ -346,6 +410,11 @@ export default function App() {
       const detail = (event as CustomEvent<{ applyUpdate?: () => void }>).detail;
       if (detail && typeof detail.applyUpdate === 'function') {
         setPendingSwUpdate(() => detail.applyUpdate!);
+        sendDeviceNotification(
+          'Nouvelle mise à jour disponible',
+          'Une nouvelle version de Le Labyrinthe Kolda est prête. Ouvrez l’appli pour actualiser.',
+          'sw-update-available'
+        );
       }
     };
     window.addEventListener('sw-update-available', onSwUpdate);
@@ -677,6 +746,28 @@ export default function App() {
             createdAtMs: createdTs ? createdTs.toMillis() : undefined,
           };
         });
+        if (!roomsInitRef.current) {
+          seenRoomIdsRef.current = new Set(list.map((r) => r.id));
+          roomsInitRef.current = true;
+        } else {
+          const newestRoom = list.find(
+            (r) =>
+              !seenRoomIdsRef.current.has(r.id) &&
+              r.available &&
+              r.ownerUid !== userUidRef.current
+          );
+          list.forEach((r) => seenRoomIdsRef.current.add(r.id));
+          if (newestRoom && userUidRef.current) {
+            showLiveAlert(
+              `Nouvelle publication — ${newestRoom.neighborhood}`,
+              `${newestRoom.title} · ${formatFcfa(newestRoom.priceMonthFcfa)}/mois`,
+              'room',
+              `new-room-${newestRoom.id}`,
+              true,
+              newestRoom
+            );
+          }
+        }
         setFirestoreRooms(list);
       },
       (error) => {
@@ -2490,9 +2581,16 @@ export default function App() {
             type="button"
             onClick={() => {
               const target = liveToast.target;
+              const targetRoom = liveToast.room;
               setLiveToast(null);
               if (target === 'chat') {
                 openDirectChat();
+              } else if (target === 'room' && targetRoom) {
+                setInspectedRoom(targetRoom);
+              } else if (target === 'update' && pendingSwUpdate) {
+                const fn = pendingSwUpdate;
+                setPendingSwUpdate(null);
+                fn();
               } else {
                 openProfileTab('messages');
               }
@@ -2502,6 +2600,8 @@ export default function App() {
             <div className="w-8 h-8 rounded-xl bg-[#FDE68A]/15 text-[#FDE68A] flex items-center justify-center shrink-0 mt-0.5">
               {liveToast.target === 'chat' ? (
                 <MessageSquare className="w-4 h-4" aria-hidden="true" />
+              ) : liveToast.target === 'room' ? (
+                <Home className="w-4 h-4" aria-hidden="true" />
               ) : (
                 <Bell className="w-4 h-4" aria-hidden="true" />
               )}
@@ -2525,6 +2625,48 @@ export default function App() {
           </button>
         </div>
       )}
+
+      {/* Respectful one-tap phone notification permission prompt */}
+      {showNotifPromptBanner &&
+        !pendingSwUpdate &&
+        typeof Notification !== 'undefined' &&
+        Notification.permission === 'default' && (
+          <div
+            role="region"
+            aria-label="Activation des notifications"
+            className="fixed bottom-[68px] md:bottom-5 inset-x-3 md:inset-x-auto md:right-5 md:max-w-sm z-40 rounded-2xl bg-white border border-[#0F4C3A]/25 shadow-[0_12px_32px_rgba(8,43,32,0.18)] p-3.5 flex items-start gap-3"
+          >
+            <div className="w-9 h-9 rounded-xl bg-[#0F4C3A]/10 text-[#0F4C3A] flex items-center justify-center shrink-0 mt-0.5">
+              <Bell className="w-4 h-4" aria-hidden="true" />
+            </div>
+            <div className="flex-1 min-w-0 space-y-2">
+              <div>
+                <div className="text-xs font-semibold text-[#14171A]">
+                  Activez les notifications pour ne rien manquer
+                </div>
+                <p className="text-[11px] text-[#525C58] leading-snug mt-0.5">
+                  Recevez sur votre téléphone les nouveaux messages, nouvelles publications et mises à jour de l’APK.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleEnablePhoneNotifications()}
+                  className="px-3.5 py-1.5 bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  Activer
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDismissNotifPrompt}
+                  className="px-2.5 py-1.5 text-xs font-medium text-[#525C58] hover:text-[#14171A] cursor-pointer whitespace-nowrap"
+                >
+                  Plus tard
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
       {/* Non-disruptive App Update Banner */}
       {swUpdateBanner}

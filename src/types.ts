@@ -103,6 +103,14 @@ export interface RentalInquiry {
 
 export type ChatSenderRole = 'user' | 'admin';
 
+export type ChatMessageType =
+  | 'text'
+  | 'voice'
+  | 'sticker'
+  | 'image'
+  | 'video'
+  | 'document';
+
 export interface ChatConversation {
   id: string;
   userUid: string;
@@ -128,6 +136,12 @@ export interface ChatMessage {
   text: string;
   roomId: string;
   roomTitle: string;
+  messageType?: ChatMessageType;
+  stickerId?: string;
+  mediaUrl?: string;
+  mediaName?: string;
+  mediaSizeBytes?: number;
+  mediaDurationSec?: number;
   createdAtMs: number;
 }
 
