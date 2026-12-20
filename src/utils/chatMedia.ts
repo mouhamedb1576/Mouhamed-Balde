@@ -179,10 +179,18 @@ export function resolveSafeFileMime(file: File, kind: 'document' | 'video'): str
 
 export function triggerChatMediaDownload(dataUrl: string, filename: string): void {
   const safeName = (filename || 'fichier-labyrinthe').replace(/[^\w.\-() ]+/g, '_').slice(0, 100);
+  const converted = dataUrl.startsWith('data:') ? dataUrlToBlobUrl(dataUrl) : null;
+  const href = converted ? converted.url : dataUrl;
   const a = document.createElement('a');
-  a.href = dataUrl;
+  a.href = href;
   a.download = safeName;
+  a.rel = 'noopener';
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
+  if (converted) {
+    window.setTimeout(() => {
+      URL.revokeObjectURL(converted.url);
+    }, 10000);
+  }
 }

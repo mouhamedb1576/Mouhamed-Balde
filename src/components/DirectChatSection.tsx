@@ -623,7 +623,19 @@ export function DirectChatSection({
       },
       (error) => {
         setMessagesLoading(false);
-        setErrorMsg('Impossible de charger les messages pour le moment.');
+        const code =
+          typeof error === 'object' && error !== null && 'code' in error
+            ? String((error as { code: unknown }).code)
+            : '';
+        if (code === 'permission-denied') {
+          setErrorMsg('Accès à cette discussion refusé. Veuillez vous reconnecter.');
+        } else if (code === 'resource-exhausted') {
+          setErrorMsg('Limite quotidienne de la base atteinte. Réessayez demain.');
+        } else if (code === 'unavailable') {
+          setErrorMsg('Connexion instable. Vérifiez votre réseau internet.');
+        } else {
+          setErrorMsg('Impossible de charger les messages pour le moment.');
+        }
         handleFirestoreError(error, OperationType.LIST, path);
       }
     );
