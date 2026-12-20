@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   addDoc,
@@ -210,6 +210,9 @@ export default function App() {
   const [actionPreview, setActionPreview] = useState<{
     id: number;
     label: string;
+    anchorX: number;
+    anchorY: number;
+    placement: 'above' | 'below';
   } | null>(null);
   const [liveToast, setLiveToast] = useState<{
     id: number;
@@ -218,6 +221,9 @@ export default function App() {
     target: 'notifications' | 'chat';
   } | null>(null);
   const previewTimerRef = useRef<number | null>(null);
+  const previewElRef = useRef<HTMLDivElement | null>(null);
+  const previewArrowRef = useRef<HTMLSpanElement | null>(null);
+  const lastPressedRectRef = useRef<{ rect: DOMRect; ts: number } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const activeViewRef = useRef<AppView>(activeView);
   const notifInitForUidRef = useRef<string | null>(null);
@@ -230,7 +236,20 @@ export default function App() {
   }, [activeView]);
 
   useEffect(() => {
+    const capturePressedRect = (event: Event) => {
+      const target = event.target as HTMLElement | null;
+      const control = target?.closest?.('button, a, [role="button"]') as HTMLElement | null;
+      if (!control) return;
+      const rect = control.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        lastPressedRectRef.current = { rect, ts: Date.now() };
+      }
+    };
+    document.addEventListener('pointerdown', capturePressedRect, true);
+    document.addEventListener('click', capturePressedRect, true);
     return () => {
+      document.removeEventListener('pointerdown', capturePressedRect, true);
+      document.removeEventListener('click', capturePressedRect, true);
       if (previewTimerRef.current !== null) {
         window.clearTimeout(previewTimerRef.current);
       }
@@ -239,6 +258,26 @@ export default function App() {
       }
     };
   }, []);
+
+  useLayoutEffect(() => {
+    const el = previewElRef.current;
+    if (!actionPreview || !el || typeof window === 'undefined') return;
+    const vw = window.innerWidth;
+    const pillW = el.offsetWidth || 96;
+    const margin = 12;
+    const clampedX = Math.max(
+      margin + pillW / 2,
+      Math.min(vw - margin - pillW / 2, actionPreview.anchorX)
+    );
+    el.style.left = `${Math.round(clampedX)}px`;
+    el.style.top = `${Math.round(actionPreview.anchorY)}px`;
+    if (previewArrowRef.current) {
+      const maxOffset = Math.max(0, pillW / 2 - 14);
+      const rawOffset = actionPreview.anchorX - clampedX;
+      const arrowOffset = Math.max(-maxOffset, Math.min(maxOffset, rawOffset));
+      previewArrowRef.current.style.left = `calc(50% + ${Math.round(arrowOffset)}px)`;
+    }
+  }, [actionPreview]);
 
   const showLiveAlert = (
     title: string,
@@ -264,11 +303,41 @@ export default function App() {
     if (previewTimerRef.current !== null) {
       window.clearTimeout(previewTimerRef.current);
     }
-    setActionPreview({ id: Date.now(), label });
+
+    let rect: DOMRect | null = null;
+    const last = lastPressedRectRef.current;
+    if (last && Date.now() - last.ts < 800) {
+      rect = last.rect;
+    } else {
+      const active = document.activeElement as HTMLElement | null;
+      const activeBtn = active?.closest?.('button, a, [role="button"]') as HTMLElement | null;
+      if (activeBtn) {
+        const activeRect = activeBtn.getBoundingClientRect();
+        if (activeRect.width > 0 && activeRect.height > 0) {
+          rect = activeRect;
+        }
+      }
+    }
+
+    let anchorX = window.innerWidth / 2;
+    let anchorY = 72;
+    let placement: 'above' | 'below' = 'below';
+    if (rect) {
+      anchorX = rect.left + rect.width / 2;
+      if (rect.top >= 52) {
+        placement = 'above';
+        anchorY = rect.top - 8;
+      } else {
+        placement = 'below';
+        anchorY = rect.bottom + 8;
+      }
+    }
+
+    setActionPreview({ id: Date.now(), label, anchorX, anchorY, placement });
     previewTimerRef.current = window.setTimeout(() => {
       setActionPreview(null);
       previewTimerRef.current = null;
-    }, 1100);
+    }, 1050);
   };
 
   useEffect(() => {
@@ -2382,16 +2451,30 @@ export default function App() {
         onSignOut={handleSignOut}
       />
 
-      {/* Brief floating preview label when pressing a navigation/action button */}
+      {/* Brief floating preview label anchored right above the pressed button */}
       {actionPreview && (
         <div
+          ref={previewElRef}
           key={actionPreview.id}
           role="status"
           aria-live="polite"
-          className="fixed top-[72px] left-1/2 z-50 pointer-events-none animate-brief-preview"
+          className={`fixed left-1/2 top-0 z-[60] pointer-events-none ${
+            actionPreview.placement === 'above'
+              ? 'animate-brief-preview-above'
+              : 'animate-brief-preview-below'
+          }`}
         >
-          <span className="inline-flex items-center px-4 py-1.5 rounded-full bg-[#082B20]/92 backdrop-blur-sm border border-[#FDE68A]/40 text-[#FDE68A] text-xs font-semibold tracking-wide shadow-[0_8px_24px_rgba(8,43,32,0.28)] whitespace-nowrap">
+          <span className="relative inline-flex items-center px-3.5 py-1.5 rounded-full bg-[#082B20]/95 backdrop-blur-sm border border-[#FDE68A]/45 text-[#FDE68A] text-xs font-semibold tracking-wide shadow-[0_8px_22px_rgba(8,43,32,0.34)] whitespace-nowrap">
             {actionPreview.label}
+            <span
+              ref={previewArrowRef}
+              aria-hidden="true"
+              className={`absolute left-1/2 -translate-x-1/2 w-2 h-2 bg-[#082B20]/95 rotate-45 ${
+                actionPreview.placement === 'above'
+                  ? '-bottom-[5px] border-r border-b border-[#FDE68A]/45'
+                  : '-top-[5px] border-l border-t border-[#FDE68A]/45'
+              }`}
+            />
           </span>
         </div>
       )}
