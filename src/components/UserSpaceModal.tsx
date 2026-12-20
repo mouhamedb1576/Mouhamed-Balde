@@ -11,8 +11,10 @@ import {
   CheckCircle2,
   ChevronRight,
   ExternalLink,
+  Home,
   ImagePlus,
   LogOut,
+  MapPin,
   MessageCircle,
   MessageSquare,
   Plus,
@@ -27,6 +29,7 @@ import {
   COORDINATOR_WHATSAPP_DISPLAY,
   KOLDA_QUARTIERS,
   RENTAL_DURATION_LABELS,
+  ROOM_CATEGORY_LABELS,
   SENEGAL_REGIONS,
   type Room,
   type UserNotification,
@@ -43,7 +46,7 @@ import {
   isValidPhone,
 } from '../utils/whatsapp';
 
-export type UserSpaceTab = 'menu' | 'profile' | 'messages' | 'listings';
+export type UserSpaceTab = 'menu' | 'profile' | 'messages' | 'publications' | 'listings';
 
 interface UserSpaceModalProps {
   open: boolean;
@@ -51,6 +54,10 @@ interface UserSpaceModalProps {
   user: User;
   profile: UserProfile | null;
   notifications: UserNotification[];
+  availableRooms?: Room[];
+  lastSeenPubsAtMs?: number;
+  unseenPublicationsCount?: number;
+  onMarkPublicationsSeen?: () => void;
   myRooms: Room[];
   isAdmin: boolean;
   onClose: () => void;
@@ -87,6 +94,10 @@ export function UserSpaceModal({
   user,
   profile,
   notifications,
+  availableRooms = [],
+  lastSeenPubsAtMs = 0,
+  unseenPublicationsCount = 0,
+  onMarkPublicationsSeen,
   myRooms,
   isAdmin,
   onClose,
@@ -105,6 +116,7 @@ export function UserSpaceModal({
   onSignOut,
 }: UserSpaceModalProps) {
   const [activeTab, setActiveTab] = useState<UserSpaceTab>(initialTab);
+  const [pubsSeenCutoffMs, setPubsSeenCutoffMs] = useState<number>(lastSeenPubsAtMs);
 
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -140,11 +152,12 @@ export function UserSpaceModal({
   useEffect(() => {
     if (open) {
       setActiveTab(initialTab);
+      setPubsSeenCutoffMs(lastSeenPubsAtMs);
       if (typeof window !== 'undefined' && typeof Notification !== 'undefined') {
         setNotifPermission(Notification.permission);
       }
     }
-  }, [open, initialTab]);
+  }, [open, initialTab, lastSeenPubsAtMs]);
 
   useEffect(() => {
     if (!profile) return;
@@ -192,6 +205,8 @@ export function UserSpaceModal({
   if (!open) return null;
 
   const unreadCount = notifications.filter((n) => !n.read).length;
+  const totalMessagesUnread = unreadCount + chatUnreadCount;
+  const isNotifView = activeTab === 'messages' || activeTab === 'publications';
 
   const displayName =
     [firstName, lastName].filter(Boolean).join(' ').trim() ||
@@ -393,7 +408,9 @@ export function UserSpaceModal({
               {activeTab === 'profile'
                 ? 'Mon Profil & Photo'
                 : activeTab === 'messages'
-                ? 'Messages & Alertes'
+                ? 'Messages & Suivis'
+                : activeTab === 'publications'
+                ? 'Publications disponibles'
                 : 'Mes Publications'}
             </span>
           </div>
@@ -424,24 +441,54 @@ export function UserSpaceModal({
 
               <button
                 type="button"
+                onClick={() => setActiveTab('publications')}
+                className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F7F8F7] transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-[#ECFDF5] text-[#15803D] flex items-center justify-center shrink-0">
+                    <Home className="w-4 h-4" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-[#14171A]">Alertes publications dispos</div>
+                    <div className="text-xs text-[#525C58] truncate">
+                      Nouvelles chambres et maisons libres à Kolda
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {unseenPublicationsCount > 0 ? (
+                    <span className="px-2 py-0.5 rounded-full bg-[#15803D] text-white font-mono text-[11px] font-bold tabular-nums">
+                      +{unseenPublicationsCount}
+                    </span>
+                  ) : (
+                    <span className="font-mono text-xs text-[#525C58] tabular-nums">
+                      {availableRooms.length}
+                    </span>
+                  )}
+                  <ChevronRight className="w-4 h-4 text-[#8A9490]" aria-hidden="true" />
+                </div>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setActiveTab('messages')}
                 className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F7F8F7] transition-colors cursor-pointer"
               >
                 <div className="flex items-center gap-3.5 min-w-0">
                   <div className="w-10 h-10 rounded-xl bg-[#0F4C3A]/10 text-[#0F4C3A] flex items-center justify-center shrink-0">
-                    <Bell className="w-4 h-4" aria-hidden="true" />
+                    <MessageSquare className="w-4 h-4" aria-hidden="true" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-sm font-semibold text-[#14171A]">Messages & Alertes</div>
+                    <div className="text-sm font-semibold text-[#14171A]">Messages & Suivis</div>
                     <div className="text-xs text-[#525C58] truncate">
-                      Notifications et suivis de visites
+                      Chat direct, demandes et notifications perso
                     </div>
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  {unreadCount + chatUnreadCount > 0 ? (
-                    <span className="font-mono text-xs font-semibold text-[#0F4C3A] tabular-nums">
-                      {unreadCount + chatUnreadCount} non lu{unreadCount + chatUnreadCount > 1 ? 's' : ''}
+                  {totalMessagesUnread > 0 ? (
+                    <span className="px-2 py-0.5 rounded-full bg-[#B91C1C] text-white font-mono text-[11px] font-bold tabular-nums">
+                      {totalMessagesUnread}
                     </span>
                   ) : (
                     <span className="font-mono text-xs text-[#525C58] tabular-nums">
@@ -869,30 +916,62 @@ export function UserSpaceModal({
                 </button>
               </div>
             </form>
-          ) : activeTab === 'messages' ? (
+          ) : isNotifView ? (
             <div className="space-y-4">
-              {chatUnreadCount > 0 && onOpenChat && (
+              {/* Segmented Switcher: Publications dispos vs Messages */}
+              <div
+                role="tablist"
+                aria-label="Filtrer les notifications"
+                className="grid grid-cols-2 gap-1.5 p-1 bg-[#F1F3F2] rounded-xl border border-[#E4E7E5]"
+              >
                 <button
                   type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenChat();
-                  }}
-                  className="w-full p-3.5 bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white rounded-xl flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+                  role="tab"
+                  aria-selected={activeTab === 'messages'}
+                  onClick={() => setActiveTab('messages')}
+                  className={`min-h-[40px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                    activeTab === 'messages'
+                      ? 'bg-white text-[#0F4C3A] shadow-xs'
+                      : 'text-[#525C58] hover:text-[#14171A]'
+                  }`}
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <MessageSquare className="w-4 h-4 text-[#FDE68A] shrink-0" aria-hidden="true" />
-                    <span className="text-xs font-semibold truncate">
-                      {chatUnreadCount} message{chatUnreadCount > 1 ? 's' : ''} non lu{chatUnreadCount > 1 ? 's' : ''} dans le Chat direct
+                  <MessageSquare className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span className="truncate">Messages</span>
+                  {totalMessagesUnread > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-[#B91C1C] text-white text-[10px] font-mono font-bold tabular-nums leading-none">
+                      {totalMessagesUnread > 99 ? '99+' : totalMessagesUnread}
                     </span>
-                  </div>
-                  <span className="text-xs font-semibold text-[#FDE68A] shrink-0 whitespace-nowrap">
-                    Ouvrir le chat →
-                  </span>
+                  )}
                 </button>
-              )}
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'publications'}
+                  onClick={() => setActiveTab('publications')}
+                  className={`min-h-[40px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                    activeTab === 'publications'
+                      ? 'bg-white text-[#15803D] shadow-xs'
+                      : 'text-[#525C58] hover:text-[#14171A]'
+                  }`}
+                >
+                  <Home className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span className="truncate">Publications dispos</span>
+                  {unseenPublicationsCount > 0 ? (
+                    <span className="px-1.5 py-0.5 rounded-full bg-[#15803D] text-white text-[10px] font-mono font-bold tabular-nums leading-none">
+                      +{unseenPublicationsCount > 99 ? '99+' : unseenPublicationsCount}
+                    </span>
+                  ) : (
+                    <span className="text-[11px] font-mono text-[#6B7672] tabular-nums">
+                      ({availableRooms.length})
+                    </span>
+                  )}
+                </button>
+              </div>
 
-              {(notifPermission !== 'unsupported' || (unreadCount > 1 && onMarkAllNotificationsRead)) && (
+              {/* Shared Phone Notification Status & Contextual Mark-All Action */}
+              {(notifPermission !== 'unsupported' ||
+                (activeTab === 'messages' && unreadCount > 1 && onMarkAllNotificationsRead) ||
+                (activeTab === 'publications' && unseenPublicationsCount > 0 && onMarkPublicationsSeen)) && (
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     {notifPermission === 'default' && (
@@ -925,7 +1004,7 @@ export function UserSpaceModal({
                     )}
                   </div>
 
-                  {unreadCount > 1 && onMarkAllNotificationsRead && (
+                  {activeTab === 'messages' && unreadCount > 1 && onMarkAllNotificationsRead && (
                     <button
                       type="button"
                       disabled={markingAllRead}
@@ -943,25 +1022,182 @@ export function UserSpaceModal({
                       <span>{markingAllRead ? 'Mise à jour...' : 'Tout marquer comme lu'}</span>
                     </button>
                   )}
+
+                  {activeTab === 'publications' && unseenPublicationsCount > 0 && onMarkPublicationsSeen && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPubsSeenCutoffMs(Date.now());
+                        onMarkPublicationsSeen();
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#ECFDF5] hover:bg-[#D1FAE5] text-[#065F46] text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                    >
+                      <CheckCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Tout marquer comme vu</span>
+                    </button>
+                  )}
                 </div>
               )}
 
-              <div className="p-3.5 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl text-xs text-[#525C58] leading-relaxed">
-                <strong className="text-[#14171A]">Mise en relation sécurisée :</strong> lorsqu’un locataire s’intéresse à l’une de vos chambres, vous recevez ici son prénom et son besoin sans divulgation de numéros personnels. Répondez uniquement via la liaison{' '}
-                <span className="font-mono font-semibold text-[#14171A]">{COORDINATOR_WHATSAPP_DISPLAY}</span>.
-              </div>
+              {activeTab === 'publications' ? (
+                <div className="space-y-3">
+                  <div className="p-3 bg-[#ECFDF5] border border-[#A7F3D0] rounded-xl text-xs text-[#065F46] flex items-center justify-between gap-2">
+                    <span>
+                      <strong>{availableRooms.length}</strong> logement{availableRooms.length > 1 ? 's' : ''} actuellement disponible{availableRooms.length > 1 ? 's' : ''} à Kolda
+                    </span>
+                    {unseenPublicationsCount > 0 && (
+                      <span className="font-semibold shrink-0">
+                        {unseenPublicationsCount} nouveau{unseenPublicationsCount > 1 ? 'x' : ''}
+                      </span>
+                    )}
+                  </div>
 
-              {notifications.length === 0 ? (
-                <div className="p-8 text-center border border-[#E4E7E5] rounded-xl bg-white">
-                  <Bell className="w-6 h-6 text-[#8A9490] mx-auto mb-2" aria-hidden="true" />
-                  <p className="text-sm font-medium text-[#14171A]">
-                    Aucun message reçu pour l’instant
-                  </p>
-                  <p className="mt-1 text-xs text-[#525C58]">
-                    Vos alertes d’intérêt locatif et confirmations de compte apparaîtront ici en temps réel.
-                  </p>
+                  {availableRooms.length === 0 ? (
+                    <div className="p-8 text-center border border-[#E4E7E5] rounded-xl bg-white">
+                      <Home className="w-6 h-6 text-[#8A9490] mx-auto mb-2" aria-hidden="true" />
+                      <p className="text-sm font-medium text-[#14171A]">
+                        Aucune publication disponible pour le moment
+                      </p>
+                      <p className="mt-1 text-xs text-[#525C58]">
+                        Dès qu’une nouvelle chambre ou maison est publiée, elle apparaîtra ici et sur votre téléphone.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {availableRooms.map((room) => {
+                        const isNewPub =
+                          room.ownerUid !== user.uid &&
+                          Boolean(room.createdAtMs && room.createdAtMs > pubsSeenCutoffMs);
+                        return (
+                          <button
+                            key={room.id}
+                            type="button"
+                            onClick={() => {
+                              if (isNewPub && onMarkPublicationsSeen) {
+                                onMarkPublicationsSeen();
+                              }
+                              onClose();
+                              onInspectRoom(room);
+                            }}
+                            className={`w-full p-3 border rounded-xl text-left flex items-center gap-3 transition-colors cursor-pointer ${
+                              isNewPub
+                                ? 'bg-[#ECFDF5]/60 border-[#15803D]/45 hover:bg-[#ECFDF5]'
+                                : 'bg-white border-[#E4E7E5] hover:border-[#0F4C3A]/40 hover:bg-[#F7F8F7]'
+                            }`}
+                          >
+                            <img
+                              src={room.imageUrl}
+                              alt={room.title}
+                              referrerPolicy="no-referrer"
+                              className="w-16 h-16 rounded-lg object-cover bg-[#F1F3F2] shrink-0"
+                            />
+                            <div className="flex-1 min-w-0 space-y-0.5">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className="text-sm font-semibold text-[#14171A] truncate">
+                                  {room.title}
+                                </span>
+                                {isNewPub && (
+                                  <span className="px-1.5 py-0.5 rounded bg-[#15803D] text-white text-[10px] font-bold uppercase tracking-wide shrink-0">
+                                    Nouveau
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-1 text-xs text-[#525C58] truncate">
+                                <MapPin className="w-3 h-3 text-[#0F4C3A] shrink-0" aria-hidden="true" />
+                                <span className="truncate">{room.neighborhood}</span>
+                                <span aria-hidden="true">·</span>
+                                <span className="truncate">{ROOM_CATEGORY_LABELS[room.category]}</span>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                                <span className="font-mono font-semibold text-[#0F4C3A] tabular-nums">
+                                  {formatFcfa(room.priceMonthFcfa)}/mois
+                                </span>
+                                {room.verifiedOnSite && (
+                                  <span className="text-[11px] font-medium text-[#15803D]">
+                                    · Vérifié sur place
+                                  </span>
+                                )}
+                                {room.createdAtMs && room.createdAtMs > 0 && (
+                                  <span className="text-[11px] text-[#8A9490] tabular-nums">
+                                    ·{' '}
+                                    {new Date(room.createdAtMs).toLocaleDateString('fr-FR', {
+                                      day: '2-digit',
+                                      month: 'short',
+                                    })}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            <ChevronRight className="w-4 h-4 text-[#8A9490] shrink-0" aria-hidden="true" />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               ) : (
+                <div className="space-y-4">
+                  {onOpenChat && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenChat();
+                      }}
+                      className={`w-full p-3.5 rounded-xl flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
+                        chatUnreadCount > 0
+                          ? 'bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white'
+                          : 'bg-white border border-[#E4E7E5] hover:border-[#0F4C3A]/40 text-[#14171A]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <MessageSquare
+                          className={`w-4 h-4 shrink-0 ${
+                            chatUnreadCount > 0 ? 'text-[#FDE68A]' : 'text-[#0F4C3A]'
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold truncate">
+                            {chatUnreadCount > 0
+                              ? `${chatUnreadCount} message${chatUnreadCount > 1 ? 's' : ''} non lu${chatUnreadCount > 1 ? 's' : ''} dans le Chat direct`
+                              : 'Chat direct en ligne'}
+                          </div>
+                          <div
+                            className={`text-[11px] truncate ${
+                              chatUnreadCount > 0 ? 'text-white/80' : 'text-[#525C58]'
+                            }`}
+                          >
+                            SMS, vocaux, photos, vidéos et documents
+                          </div>
+                        </div>
+                      </div>
+                      <span
+                        className={`text-xs font-semibold shrink-0 whitespace-nowrap ${
+                          chatUnreadCount > 0 ? 'text-[#FDE68A]' : 'text-[#0F4C3A]'
+                        }`}
+                      >
+                        Ouvrir →
+                      </span>
+                    </button>
+                  )}
+
+                  <div className="p-3.5 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl text-xs text-[#525C58] leading-relaxed">
+                    <strong className="text-[#14171A]">Mise en relation sécurisée :</strong> lorsqu’un locataire s’intéresse à l’une de vos chambres, vous recevez ici son prénom et son besoin sans divulgation de numéros personnels. Répondez uniquement via la liaison{' '}
+                    <span className="font-mono font-semibold text-[#14171A]">{COORDINATOR_WHATSAPP_DISPLAY}</span>.
+                  </div>
+
+                  {notifications.length === 0 ? (
+                    <div className="p-8 text-center border border-[#E4E7E5] rounded-xl bg-white">
+                      <Bell className="w-6 h-6 text-[#8A9490] mx-auto mb-2" aria-hidden="true" />
+                      <p className="text-sm font-medium text-[#14171A]">
+                        Aucun message reçu pour l’instant
+                      </p>
+                      <p className="mt-1 text-xs text-[#525C58]">
+                        Vos suivis de demandes et confirmations de compte apparaîtront ici en temps réel.
+                      </p>
+                    </div>
+                  ) : (
                 <div className="space-y-3">
                   {notifications.map((notif) => (
                     <article
@@ -1057,6 +1293,8 @@ export function UserSpaceModal({
                       )}
                     </article>
                   ))}
+                </div>
+              )}
                 </div>
               )}
             </div>

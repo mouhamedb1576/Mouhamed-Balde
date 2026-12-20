@@ -23,6 +23,7 @@ import {
 } from 'firebase/firestore';
 import {
   ArrowLeft,
+  Camera,
   ChevronDown,
   ChevronRight,
   Download,
@@ -42,8 +43,10 @@ import {
   ShieldCheck,
   Smile,
   Trash2,
+  Video,
   X,
 } from 'lucide-react';
+import { ChatCameraModal, type CameraCaptureMode } from './ChatCameraModal';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
   COORDINATOR_WHATSAPP_DISPLAY,
@@ -259,6 +262,7 @@ export function DirectChatSection({
   const [showAttachMenu, setShowAttachMenu] = useState(false);
   const [showStickerPicker, setShowStickerPicker] = useState(false);
   const [lightboxImage, setLightboxImage] = useState<{ url: string; name: string } | null>(null);
+  const [cameraModalMode, setCameraModalMode] = useState<CameraCaptureMode | null>(null);
 
   // Voice recording state
   const [isRecording, setIsRecording] = useState(false);
@@ -273,6 +277,8 @@ export function DirectChatSection({
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraPhotoFallbackRef = useRef<HTMLInputElement | null>(null);
+  const cameraVideoFallbackRef = useRef<HTMLInputElement | null>(null);
   const docInputRef = useRef<HTMLInputElement | null>(null);
   const videoInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -558,11 +564,7 @@ export function DirectChatSection({
     });
   };
 
-  const handlePhotoSelected = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    setShowAttachMenu(false);
-    if (!file) return;
+  const sendCompressedPhotoFile = async (file: File) => {
     setErrorMsg(null);
     setSending(true);
     try {
@@ -583,6 +585,46 @@ export function DirectChatSection({
     } catch (err) {
       setSending(false);
       setErrorMsg(err instanceof Error ? err.message : "Impossible d'envoyer la photo.");
+    }
+  };
+
+  const handlePhotoSelected = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    setShowAttachMenu(false);
+    if (!file) return;
+    await sendCompressedPhotoFile(file);
+  };
+
+  const handleCameraVideoCaptured = async (
+    blob: Blob,
+    durationSec: number,
+    mimeType: string
+  ) => {
+    setErrorMsg(null);
+    if (blob.size > MAX_CHAT_RAW_FILE_BYTES) {
+      setErrorMsg(
+        `Vidéo trop volumineuse (${formatFileSize(blob.size)}). Limite actuelle : 520 Ko. Enregistrez un clip plus court ou partagez sur WhatsApp au ${COORDINATOR_WHATSAPP_DISPLAY}.`
+      );
+      return;
+    }
+    try {
+      const dataUrl = await blobToNormalizedDataUrl(blob, mimeType || 'video/webm');
+      if (dataUrl.length > MAX_CHAT_MEDIA_DATA_URL_LENGTH) {
+        setErrorMsg('Vidéo trop lourde pour le chat direct (max 520 Ko).');
+        return;
+      }
+      const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
+      await commitChatMessage({
+        text: `🎬 Vidéo (${formatDurationSec(durationSec)})`,
+        messageType: 'video',
+        mediaUrl: dataUrl,
+        mediaName: `video-camera-${durationSec}s.${ext}`,
+        mediaSizeBytes: blob.size,
+        mediaDurationSec: durationSec,
+      });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Impossible d'envoyer la vidéo.");
     }
   };
 
@@ -1383,12 +1425,28 @@ export function DirectChatSection({
                 </p>
               )}
 
-              {/* Hidden file inputs for phone storage */}
+              {/* Hidden file inputs for phone storage and native camera fallback */}
               <input
                 ref={photoInputRef}
                 type="file"
                 accept="image/*"
                 onChange={handlePhotoSelected}
+                className="hidden"
+              />
+              <input
+                ref={cameraPhotoFallbackRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                onChange={handlePhotoSelected}
+                className="hidden"
+              />
+              <input
+                ref={cameraVideoFallbackRef}
+                type="file"
+                accept="video/mp4,video/webm,video/quicktime,video/3gpp,video/*"
+                capture="environment"
+                onChange={handleVideoSelected}
                 className="hidden"
               />
               <input
@@ -1445,21 +1503,45 @@ export function DirectChatSection({
 
               {/* Attachment Menu Tray */}
               {showAttachMenu && (
-                <div className="px-3 py-2.5 border-t border-[#E4E7E5] bg-[#F7F8F7] grid grid-cols-3 gap-2">
+                <div className="px-3 py-2.5 border-t border-[#E4E7E5] bg-[#F7F8F7] grid grid-cols-3 sm:grid-cols-5 gap-2">
+                  <button
+                    type="button"
+                    disabled={sending}
+                    onClick={() => {
+                      setShowAttachMenu(false);
+                      setCameraModalMode('photo');
+                    }}
+                    className="py-2.5 px-2 bg-[#0F4C3A]/[0.07] border border-[#0F4C3A]/25 hover:border-[#0F4C3A] rounded-xl flex flex-col items-center gap-1 text-[11px] font-semibold text-[#0B3A2C] cursor-pointer"
+                  >
+                    <Camera className="w-5 h-5 text-[#0F4C3A]" aria-hidden="true" />
+                    <span>Prendre photo</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={sending}
+                    onClick={() => {
+                      setShowAttachMenu(false);
+                      setCameraModalMode('video');
+                    }}
+                    className="py-2.5 px-2 bg-[#FEF2F2] border border-[#FECACA] hover:border-[#DC2626] rounded-xl flex flex-col items-center gap-1 text-[11px] font-semibold text-[#991B1B] cursor-pointer"
+                  >
+                    <Video className="w-5 h-5 text-[#DC2626]" aria-hidden="true" />
+                    <span>Filmer vidéo</span>
+                  </button>
                   <button
                     type="button"
                     disabled={sending}
                     onClick={() => photoInputRef.current?.click()}
-                    className="py-2.5 px-2 bg-white border border-[#E4E7E5] hover:border-[#0F4C3A] rounded-xl flex flex-col items-center gap-1 text-xs font-semibold text-[#14171A] cursor-pointer"
+                    className="py-2.5 px-2 bg-white border border-[#E4E7E5] hover:border-[#0F4C3A] rounded-xl flex flex-col items-center gap-1 text-[11px] font-semibold text-[#14171A] cursor-pointer"
                   >
                     <ImageIcon className="w-5 h-5 text-[#0F4C3A]" aria-hidden="true" />
-                    <span>Photo</span>
+                    <span>Galerie</span>
                   </button>
                   <button
                     type="button"
                     disabled={sending}
                     onClick={() => docInputRef.current?.click()}
-                    className="py-2.5 px-2 bg-white border border-[#E4E7E5] hover:border-[#0F4C3A] rounded-xl flex flex-col items-center gap-1 text-xs font-semibold text-[#14171A] cursor-pointer"
+                    className="py-2.5 px-2 bg-white border border-[#E4E7E5] hover:border-[#0F4C3A] rounded-xl flex flex-col items-center gap-1 text-[11px] font-semibold text-[#14171A] cursor-pointer"
                   >
                     <FileText className="w-5 h-5 text-[#1E40AF]" aria-hidden="true" />
                     <span>Document</span>
@@ -1468,10 +1550,10 @@ export function DirectChatSection({
                     type="button"
                     disabled={sending}
                     onClick={() => videoInputRef.current?.click()}
-                    className="py-2.5 px-2 bg-white border border-[#E4E7E5] hover:border-[#0F4C3A] rounded-xl flex flex-col items-center gap-1 text-xs font-semibold text-[#14171A] cursor-pointer"
+                    className="py-2.5 px-2 bg-white border border-[#E4E7E5] hover:border-[#0F4C3A] rounded-xl flex flex-col items-center gap-1 text-[11px] font-semibold text-[#14171A] cursor-pointer"
                   >
                     <Film className="w-5 h-5 text-[#9A3412]" aria-hidden="true" />
-                    <span>Vidéo courte</span>
+                    <span>Vidéo fichier</span>
                   </button>
                 </div>
               )}
@@ -1630,6 +1712,23 @@ export function DirectChatSection({
             className="max-w-full max-h-[82vh] rounded-xl object-contain shadow-2xl"
           />
         </div>
+      )}
+
+      {/* Direct Camera Capture Modal (Photo + Compact Video) */}
+      {cameraModalMode && (
+        <ChatCameraModal
+          initialMode={cameraModalMode}
+          onClose={() => setCameraModalMode(null)}
+          onCapturePhoto={sendCompressedPhotoFile}
+          onCaptureVideo={handleCameraVideoCaptured}
+          onFallbackNativeCamera={(fallbackMode) => {
+            if (fallbackMode === 'photo') {
+              cameraPhotoFallbackRef.current?.click();
+            } else {
+              cameraVideoFallbackRef.current?.click();
+            }
+          }}
+        />
       )}
     </section>
   );

@@ -21,6 +21,8 @@ export const CHAT_STICKERS: ChatStickerItem[] = [
 ];
 
 export const MAX_VOICE_SECONDS = 45;
+export const MAX_CAMERA_VIDEO_SECONDS = 15;
+export const MAX_CAMERA_VIDEO_BYTES = 490 * 1024;
 export const MAX_CHAT_RAW_FILE_BYTES = 520 * 1024;
 export const MAX_CHAT_MEDIA_DATA_URL_LENGTH = 740000;
 
@@ -62,6 +64,25 @@ export function pickSupportedAudioMimeType(): string {
   return '';
 }
 
+export function pickSupportedVideoMimeType(): string {
+  if (typeof MediaRecorder === 'undefined') return '';
+  const candidates = [
+    'video/webm;codecs=vp8,opus',
+    'video/webm;codecs=vp9,opus',
+    'video/webm;codecs=vp8',
+    'video/webm',
+    'video/mp4',
+  ];
+  for (const mime of candidates) {
+    try {
+      if (MediaRecorder.isTypeSupported(mime)) return mime;
+    } catch {
+      // Skip unsupported probe
+    }
+  }
+  return '';
+}
+
 function normalizeMimeForStorage(rawMime: string, fallbackMime: string): string {
   const base = (rawMime || fallbackMime || '').split(';')[0].trim().toLowerCase();
   if (base === 'audio/mp4' || base === 'audio/x-m4a' || base === 'audio/aac') return 'audio/mp4';
@@ -69,7 +90,12 @@ function normalizeMimeForStorage(rawMime: string, fallbackMime: string): string 
   if (base === 'audio/mpeg' || base === 'audio/mp3') return 'audio/mpeg';
   if (base === 'audio/wav') return 'audio/wav';
   if (base === 'audio/webm') return 'audio/webm';
-  return base || fallbackMime;
+  if (base === 'video/mp4') return 'video/mp4';
+  if (base === 'video/webm') return 'video/webm';
+  if (base === 'video/quicktime') return 'video/quicktime';
+  if (base === 'video/3gpp') return 'video/3gpp';
+  if (base === 'image/jpg') return 'image/jpeg';
+  return base || fallbackMime.split(';')[0].trim().toLowerCase();
 }
 
 export function blobToNormalizedDataUrl(blob: Blob, fallbackMime: string): Promise<string> {

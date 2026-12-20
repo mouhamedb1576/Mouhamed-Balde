@@ -188,6 +188,24 @@ function sendDeviceNotification(title: string, body: string, tag: string): void 
   }
 }
 
+const LAST_SEEN_PUBS_KEY = 'le_labyrinthe_kolda_last_seen_pubs_at';
+
+function readInitialLastSeenPubsAtMs(): number {
+  if (typeof window === 'undefined') return Date.now();
+  try {
+    const raw = window.localStorage.getItem(LAST_SEEN_PUBS_KEY);
+    if (raw) {
+      const parsed = Number(raw);
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
+    const now = Date.now();
+    window.localStorage.setItem(LAST_SEEN_PUBS_KEY, String(now));
+    return now;
+  } catch {
+    return Date.now();
+  }
+}
+
 export default function App() {
   const isOnline = useOnlineStatus();
   const [user, setUser] = useState<User | null>(null);
@@ -246,6 +264,9 @@ export default function App() {
   } | null>(null);
   const [showNotifPromptBanner, setShowNotifPromptBanner] = useState<boolean>(() =>
     shouldOfferNotifPrompt()
+  );
+  const [lastSeenPubsAtMs, setLastSeenPubsAtMs] = useState<number>(() =>
+    readInitialLastSeenPubsAtMs()
   );
   const previewTimerRef = useRef<number | null>(null);
   const previewElRef = useRef<HTMLDivElement | null>(null);
@@ -977,7 +998,33 @@ export default function App() {
     return userConversation?.unreadForUser ?? 0;
   }, [isAdmin, conversations, userConversation]);
 
-  const totalUnreadBadge = unreadNotificationsCount + chatUnreadCount;
+  const availableRooms: Room[] = useMemo(() => {
+    return rooms
+      .filter((r) => r.available)
+      .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+  }, [rooms]);
+
+  const unseenPublicationsCount = useMemo(() => {
+    if (!user) return 0;
+    return availableRooms.filter(
+      (r) =>
+        r.ownerUid !== user.uid &&
+        Boolean(r.createdAtMs && r.createdAtMs > lastSeenPubsAtMs)
+    ).length;
+  }, [availableRooms, user, lastSeenPubsAtMs]);
+
+  const handleMarkPublicationsSeen = () => {
+    const now = Date.now();
+    setLastSeenPubsAtMs(now);
+    try {
+      window.localStorage.setItem(LAST_SEEN_PUBS_KEY, String(now));
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
+  const totalUnreadBadge =
+    unreadNotificationsCount + chatUnreadCount + unseenPublicationsCount;
 
   const openDirectChat = (room?: Room) => {
     if (room) {
@@ -1627,7 +1674,12 @@ export default function App() {
               type="button"
               onClick={() => {
                 showActionPreview('Notifications');
-                openProfileTab('messages');
+                openProfileTab(
+                  unseenPublicationsCount > 0 &&
+                    unreadNotificationsCount + chatUnreadCount === 0
+                    ? 'publications'
+                    : 'messages'
+                );
               }}
               aria-label={
                 totalUnreadBadge > 0
@@ -2708,6 +2760,10 @@ export default function App() {
             user={user}
             profile={userProfile}
             notifications={notifications}
+            availableRooms={availableRooms}
+            lastSeenPubsAtMs={lastSeenPubsAtMs}
+            unseenPublicationsCount={unseenPublicationsCount}
+            onMarkPublicationsSeen={handleMarkPublicationsSeen}
             myRooms={myRooms}
             isAdmin={isAdmin}
             onClose={() => setShowUserSpace(false)}
