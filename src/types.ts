@@ -125,6 +125,10 @@ export interface ChatConversation {
   createdAtMs: number;
   updatedAtMs: number;
   lastMessageAtMs: number;
+  adminDeliveredAtMs?: number;
+  adminReadAtMs?: number;
+  userDeliveredAtMs?: number;
+  userReadAtMs?: number;
 }
 
 export interface ChatMessage {
@@ -143,6 +147,7 @@ export interface ChatMessage {
   mediaSizeBytes?: number;
   mediaDurationSec?: number;
   createdAtMs: number;
+  isPending?: boolean;
 }
 
 export const SENEGAL_REGIONS = [

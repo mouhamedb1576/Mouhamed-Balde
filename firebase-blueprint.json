@@ -500,6 +500,26 @@
           "type": "string",
           "format": "date-time",
           "description": "Horodatage serveur du dernier message"
+        },
+        "adminDeliveredAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de réception des messages côté administrateur"
+        },
+        "adminReadAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de lecture des messages côté administrateur"
+        },
+        "userDeliveredAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de réception des messages côté membre"
+        },
+        "userReadAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de lecture des messages côté membre"
         }
       },
       "required": [

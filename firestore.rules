@@ -226,6 +226,7 @@ service cloud.firestore {
       data.keys().hasOnly([
         'userUid', 'userName', 'userNeighborhood', 'lastRoomId', 'lastRoomTitle',
         'lastMessageText', 'lastSenderRole', 'unreadForAdmin', 'unreadForUser',
+        'adminDeliveredAt', 'adminReadAt', 'userDeliveredAt', 'userReadAt',
         'createdAt', 'updatedAt', 'lastMessageAt'
       ]) &&
       data.userUid is string && data.userUid.size() >= 1 && data.userUid.size() <= 128 &&
@@ -238,6 +239,10 @@ service cloud.firestore {
       data.lastSenderRole in ['user', 'admin'] &&
       data.unreadForAdmin is int && data.unreadForAdmin >= 0 && data.unreadForAdmin <= 9999 &&
       data.unreadForUser is int && data.unreadForUser >= 0 && data.unreadForUser <= 9999 &&
+      (!('adminDeliveredAt' in data) || data.adminDeliveredAt is timestamp) &&
+      (!('adminReadAt' in data) || data.adminReadAt is timestamp) &&
+      (!('userDeliveredAt' in data) || data.userDeliveredAt is timestamp) &&
+      (!('userReadAt' in data) || data.userReadAt is timestamp) &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp &&
       data.lastMessageAt is timestamp;
@@ -526,11 +531,19 @@ service cloud.firestore {
               'lastMessageAt', 'updatedAt'
             ])
           ) ||
+          // Action: Member acknowledges delivery of admin messages
+          (
+            request.auth.uid == userId &&
+            incoming().userDeliveredAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['userDeliveredAt', 'updatedAt'])
+          ) ||
           // Action: Member marks thread as read
           (
             request.auth.uid == userId &&
             incoming().unreadForUser == 0 &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['unreadForUser', 'updatedAt'])
+            incoming().userDeliveredAt == request.time &&
+            incoming().userReadAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['unreadForUser', 'userDeliveredAt', 'userReadAt', 'updatedAt'])
           ) ||
           // Action: Admin replies to member
           (
@@ -544,11 +557,19 @@ service cloud.firestore {
               'lastSenderRole', 'unreadForUser', 'lastMessageAt', 'updatedAt'
             ])
           ) ||
+          // Action: Admin acknowledges delivery of member messages
+          (
+            isAdmin() &&
+            incoming().adminDeliveredAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['adminDeliveredAt', 'updatedAt'])
+          ) ||
           // Action: Admin marks thread as read
           (
             isAdmin() &&
             incoming().unreadForAdmin == 0 &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['unreadForAdmin', 'updatedAt'])
+            incoming().adminDeliveredAt == request.time &&
+            incoming().adminReadAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['unreadForAdmin', 'adminDeliveredAt', 'adminReadAt', 'updatedAt'])
           )
         );
 

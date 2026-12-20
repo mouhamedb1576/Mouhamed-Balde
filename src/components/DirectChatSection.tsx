@@ -24,6 +24,8 @@ import {
 import {
   ArrowLeft,
   Camera,
+  Check,
+  CheckCheck,
   ChevronDown,
   ChevronRight,
   Download,
@@ -131,6 +133,102 @@ function getInitials(name: string): string {
 function getGroupNeighborhood(raw?: string): string {
   const cleaned = (raw ?? '').trim();
   return cleaned || 'Quartier non précisé';
+}
+
+type MessageReceiptStatus = 'sent' | 'delivered' | 'read';
+
+function getMessageReceiptStatus(
+  msg: ChatMessage,
+  isAdmin: boolean,
+  conversation: ChatConversation | null
+): MessageReceiptStatus {
+  if (!conversation || msg.isPending || !msg.createdAtMs) return 'sent';
+  const recipientReadAt = isAdmin
+    ? conversation.userReadAtMs ?? 0
+    : conversation.adminReadAtMs ?? 0;
+  const recipientDeliveredAt = isAdmin
+    ? conversation.userDeliveredAtMs ?? 0
+    : conversation.adminDeliveredAtMs ?? 0;
+  const recipientUnread = isAdmin
+    ? conversation.unreadForUser
+    : conversation.unreadForAdmin;
+
+  if (recipientReadAt > 0 && msg.createdAtMs <= recipientReadAt) {
+    return 'read';
+  }
+  // Fallback for older conversations created before read timestamps existed
+  if (
+    recipientReadAt === 0 &&
+    recipientUnread === 0 &&
+    conversation.lastMessageAtMs > 0 &&
+    msg.createdAtMs <= conversation.lastMessageAtMs
+  ) {
+    return 'read';
+  }
+  if (recipientDeliveredAt > 0 && msg.createdAtMs <= recipientDeliveredAt) {
+    return 'delivered';
+  }
+  return 'sent';
+}
+
+function getConversationPreviewReceipt(
+  conv: ChatConversation
+): MessageReceiptStatus {
+  const userReadAt = conv.userReadAtMs ?? 0;
+  const userDeliveredAt = conv.userDeliveredAtMs ?? 0;
+  if (conv.unreadForUser === 0) return 'read';
+  if (userReadAt > 0 && conv.lastMessageAtMs > 0 && conv.lastMessageAtMs <= userReadAt) {
+    return 'read';
+  }
+  if (
+    userDeliveredAt > 0 &&
+    conv.lastMessageAtMs > 0 &&
+    conv.lastMessageAtMs <= userDeliveredAt
+  ) {
+    return 'delivered';
+  }
+  return 'sent';
+}
+
+function MessageReceiptIndicator({
+  status,
+  showReadLabel = true,
+}: {
+  status: MessageReceiptStatus;
+  showReadLabel?: boolean;
+}) {
+  if (status === 'read') {
+    return (
+      <span
+        className="inline-flex items-center gap-0.5 text-[#0284C7] font-semibold"
+        title="Message lu"
+        aria-label="Lu"
+      >
+        <CheckCheck className="w-3.5 h-3.5 shrink-0" strokeWidth={2.4} aria-hidden="true" />
+        {showReadLabel && <span>Lu</span>}
+      </span>
+    );
+  }
+  if (status === 'delivered') {
+    return (
+      <span
+        className="inline-flex items-center text-[#8A9490]"
+        title="Reçu, pas encore lu"
+        aria-label="Reçu"
+      >
+        <CheckCheck className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} aria-hidden="true" />
+      </span>
+    );
+  }
+  return (
+    <span
+      className="inline-flex items-center text-[#8A9490]"
+      title="Envoyé, pas encore ouvert"
+      aria-label="Envoyé"
+    >
+      <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} aria-hidden="true" />
+    </span>
+  );
 }
 
 function VoiceMessageBubble({
@@ -481,6 +579,7 @@ export function DirectChatSection({
   const cameraVideoFallbackRef = useRef<HTMLInputElement | null>(null);
   const docInputRef = useRef<HTMLInputElement | null>(null);
   const videoInputRef = useRef<HTMLInputElement | null>(null);
+  const readReceiptSentRef = useRef<Set<string>>(new Set());
 
   const cleanupRecordingResources = () => {
     if (recordTimerRef.current !== null) {
@@ -616,6 +715,7 @@ export function DirectChatSection({
             mediaDurationSec:
               typeof data.mediaDurationSec === 'number' ? data.mediaDurationSec : undefined,
             createdAtMs: createdTs ? createdTs.toMillis() : Date.now(),
+            isPending: !createdTs,
           };
         });
         setMessages(list);
@@ -642,22 +742,44 @@ export function DirectChatSection({
     return unsubscribe;
   }, [activeConversationId]);
 
-  // Auto-mark unread messages as read when the user/admin views this active thread
+  // Auto-mark unread messages as read (with server timestamps) when viewing this active thread
   useEffect(() => {
     if (!activeConversation || !activeConversationId) return;
-    if (isAdmin && activeConversation.unreadForAdmin > 0) {
+    if (isAdmin) {
+      const needsAdminRead =
+        activeConversation.unreadForAdmin > 0 ||
+        (activeConversation.lastSenderRole === 'user' &&
+          activeConversation.lastMessageAtMs > 0 &&
+          activeConversation.lastMessageAtMs > (activeConversation.adminReadAtMs ?? 0));
+      if (!needsAdminRead) return;
+      const key = `admin:${activeConversationId}:${activeConversation.lastMessageAtMs}:${activeConversation.unreadForAdmin}`;
+      if (readReceiptSentRef.current.has(key)) return;
+      readReceiptSentRef.current.add(key);
       updateDoc(doc(db, 'conversations', activeConversationId), {
         unreadForAdmin: 0,
+        adminDeliveredAt: serverTimestamp(),
+        adminReadAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       }).catch(() => {
-        // Non-critical read receipt update
+        readReceiptSentRef.current.delete(key);
       });
-    } else if (!isAdmin && activeConversation.unreadForUser > 0) {
+    } else {
+      const needsUserRead =
+        activeConversation.unreadForUser > 0 ||
+        (activeConversation.lastSenderRole === 'admin' &&
+          activeConversation.lastMessageAtMs > 0 &&
+          activeConversation.lastMessageAtMs > (activeConversation.userReadAtMs ?? 0));
+      if (!needsUserRead) return;
+      const key = `user:${activeConversationId}:${activeConversation.lastMessageAtMs}:${activeConversation.unreadForUser}`;
+      if (readReceiptSentRef.current.has(key)) return;
+      readReceiptSentRef.current.add(key);
       updateDoc(doc(db, 'conversations', activeConversationId), {
         unreadForUser: 0,
+        userDeliveredAt: serverTimestamp(),
+        userReadAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       }).catch(() => {
-        // Non-critical read receipt update
+        readReceiptSentRef.current.delete(key);
       });
     }
   }, [
@@ -665,6 +787,10 @@ export function DirectChatSection({
     activeConversationId,
     activeConversation?.unreadForAdmin,
     activeConversation?.unreadForUser,
+    activeConversation?.lastSenderRole,
+    activeConversation?.lastMessageAtMs,
+    activeConversation?.adminReadAtMs,
+    activeConversation?.userReadAtMs,
   ]);
 
   // Smooth scroll to newest message
@@ -1356,9 +1482,17 @@ export function DirectChatSection({
                                     </div>
                                   )}
                                   <div className="mt-0.5 flex items-center justify-between gap-2">
-                                    <span className="text-xs text-[#525C58] truncate">
-                                      {conv.lastSenderRole === 'admin' ? 'Vous : ' : ''}
-                                      {conv.lastMessageText}
+                                    <span className="text-xs text-[#525C58] truncate inline-flex items-center gap-1 min-w-0">
+                                      {conv.lastSenderRole === 'admin' && (
+                                        <MessageReceiptIndicator
+                                          status={getConversationPreviewReceipt(conv)}
+                                          showReadLabel={false}
+                                        />
+                                      )}
+                                      <span className="truncate">
+                                        {conv.lastSenderRole === 'admin' ? 'Vous : ' : ''}
+                                        {conv.lastMessageText}
+                                      </span>
                                     </span>
                                     {conv.unreadForAdmin > 0 && (
                                       <span className="px-1.5 py-0.5 rounded-full bg-[#0F4C3A] text-white text-[10px] font-mono font-bold tabular-nums shrink-0">
@@ -1645,10 +1779,21 @@ export function DirectChatSection({
                             )}
                           </div>
                         )}
-                        <span className="mt-1 px-1 text-[10px] font-mono text-[#6B7672] tabular-nums">
-                          {isMine ? 'Vous' : msg.senderName} ·{' '}
-                          {formatMessageTime(msg.createdAtMs)}
-                        </span>
+                        <div className="mt-1 px-1 flex items-center gap-1.5 text-[10px] font-mono text-[#6B7672] tabular-nums">
+                          <span>
+                            {isMine ? 'Vous' : msg.senderName} ·{' '}
+                            {formatMessageTime(msg.createdAtMs)}
+                          </span>
+                          {isMine && (
+                            <MessageReceiptIndicator
+                              status={getMessageReceiptStatus(
+                                msg,
+                                isAdmin,
+                                activeConversation
+                              )}
+                            />
+                          )}
+                        </div>
                       </div>
                     );
                   })

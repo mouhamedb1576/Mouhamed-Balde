@@ -292,6 +292,7 @@ export default function App() {
   const seenNotifIdsRef = useRef<Set<string>>(new Set());
   const chatInitForKeyRef = useRef<string | null>(null);
   const prevChatMaxAtRef = useRef<number>(0);
+  const deliveredStampRef = useRef<Set<string>>(new Set());
   const roomsInitRef = useRef<boolean>(false);
   const seenRoomIdsRef = useRef<Set<string>>(new Set());
 
@@ -823,6 +824,7 @@ export default function App() {
       setUserConversation(null);
       chatInitForKeyRef.current = null;
       prevChatMaxAtRef.current = 0;
+      deliveredStampRef.current = new Set();
       return;
     }
 
@@ -832,6 +834,10 @@ export default function App() {
       const createdTs = data.createdAt as Timestamp | undefined;
       const updatedTs = data.updatedAt as Timestamp | undefined;
       const lastTs = data.lastMessageAt as Timestamp | undefined;
+      const adminDeliveredTs = data.adminDeliveredAt as Timestamp | undefined;
+      const adminReadTs = data.adminReadAt as Timestamp | undefined;
+      const userDeliveredTs = data.userDeliveredAt as Timestamp | undefined;
+      const userReadTs = data.userReadAt as Timestamp | undefined;
       return {
         id,
         userUid: String(data.userUid ?? id),
@@ -846,6 +852,10 @@ export default function App() {
         createdAtMs: createdTs ? createdTs.toMillis() : 0,
         updatedAtMs: updatedTs ? updatedTs.toMillis() : 0,
         lastMessageAtMs: lastTs ? lastTs.toMillis() : 0,
+        adminDeliveredAtMs: adminDeliveredTs ? adminDeliveredTs.toMillis() : 0,
+        adminReadAtMs: adminReadTs ? adminReadTs.toMillis() : 0,
+        userDeliveredAtMs: userDeliveredTs ? userDeliveredTs.toMillis() : 0,
+        userReadAtMs: userReadTs ? userReadTs.toMillis() : 0,
       };
     };
 
@@ -886,6 +896,26 @@ export default function App() {
             }
           }
           setConversations(list);
+          // Acknowledge delivery once per conversation/message timestamp (admin device received SMS)
+          list.forEach((conv) => {
+            if (
+              conv.lastSenderRole === 'user' &&
+              conv.unreadForAdmin > 0 &&
+              conv.lastMessageAtMs > 0 &&
+              conv.lastMessageAtMs > (conv.adminDeliveredAtMs ?? 0)
+            ) {
+              const stampKey = `admin:${conv.id}:${conv.lastMessageAtMs}`;
+              if (!deliveredStampRef.current.has(stampKey)) {
+                deliveredStampRef.current.add(stampKey);
+                updateDoc(doc(db, 'conversations', conv.id), {
+                  adminDeliveredAt: serverTimestamp(),
+                  updatedAt: serverTimestamp(),
+                }).catch(() => {
+                  deliveredStampRef.current.delete(stampKey);
+                });
+              }
+            }
+          });
         },
         (error) => {
           console.error('Erreur chargement discussions chat:', error);
@@ -926,6 +956,24 @@ export default function App() {
             }
           }
           setUserConversation(conv);
+          // Acknowledge delivery once per message timestamp (member device received admin SMS)
+          if (
+            conv.lastSenderRole === 'admin' &&
+            conv.unreadForUser > 0 &&
+            conv.lastMessageAtMs > 0 &&
+            conv.lastMessageAtMs > (conv.userDeliveredAtMs ?? 0)
+          ) {
+            const stampKey = `user:${conv.id}:${conv.lastMessageAtMs}`;
+            if (!deliveredStampRef.current.has(stampKey)) {
+              deliveredStampRef.current.add(stampKey);
+              updateDoc(doc(db, 'conversations', conv.id), {
+                userDeliveredAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              }).catch(() => {
+                deliveredStampRef.current.delete(stampKey);
+              });
+            }
+          }
         }
       },
       (error) => {
