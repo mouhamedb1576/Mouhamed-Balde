@@ -10,6 +10,7 @@ import {
   MapPin,
   MessageCircle,
   Navigation,
+  Pencil,
   RefreshCw,
   ShieldCheck,
   Star,
@@ -36,18 +37,26 @@ import {
   buildLandlordToCoordinatorUrl,
   formatFcfa,
 } from '../utils/whatsapp';
+import {
+  clampToMaxDigits,
+  countDigits,
+  hasTooManyDigits,
+  MAX_ALLOWED_DIGITS,
+} from '../utils/textGuard';
 
 interface AdminRoomModalProps {
   open: boolean;
   user: User | null;
   userProfile?: UserProfile | null;
   myRooms: Room[];
+  editingRoom?: Room | null;
   onClose: () => void;
   onSignIn: () => Promise<void>;
   onOpenAuthPage?: () => void;
   onReloadUser?: () => Promise<void>;
   onResendVerification?: () => Promise<void>;
   onCreateRoom: (room: Omit<Room, 'id' | 'inFirestore'>) => Promise<void>;
+  onUpdateRoom?: (roomId: string, room: Omit<Room, 'id' | 'inFirestore' | 'ownerUid' | 'verifiedOnSite'>) => Promise<void>;
   onToggleAvailability: (room: Room) => Promise<void>;
   onDeleteRoom: (room: Room) => Promise<void>;
 }
@@ -78,18 +87,25 @@ export function AdminRoomModal({
   user,
   userProfile,
   myRooms,
+  editingRoom = null,
   onClose,
   onSignIn,
   onOpenAuthPage,
   onReloadUser,
   onResendVerification,
   onCreateRoom,
+  onUpdateRoom,
   onToggleAvailability,
   onDeleteRoom,
 }: AdminRoomModalProps) {
   const [activeTab, setActiveTab] = useState<'publish' | 'manage'>('publish');
+  const [localEditingRoom, setLocalEditingRoom] = useState<Room | null>(null);
+  const [availableEdit, setAvailableEdit] = useState(true);
   const [verifyMsg, setVerifyMsg] = useState<string | null>(null);
   const [checkingVerify, setCheckingVerify] = useState(false);
+
+  const activeEditRoom = localEditingRoom ?? editingRoom;
+  const isEditing = Boolean(activeEditRoom);
 
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<RoomCategory>('chambre_climatisee');
@@ -127,18 +143,77 @@ export function AdminRoomModal({
     setCameraOpen(false);
   };
 
+  const resetFormToEmpty = () => {
+    setTitle('');
+    setCategory('chambre_climatisee');
+    setNeighborhood(
+      userProfile?.neighborhood && KOLDA_QUARTIERS.includes(userProfile.neighborhood)
+        ? userProfile.neighborhood
+        : 'Sikilo, Kolda'
+    );
+    setLocationDetails('');
+    setLocationCoords('');
+    setPriceMonthFcfa('45000');
+    setPriceNightFcfa('0');
+    setSurfaceM2('20');
+    setCapacity('2');
+    setDescription('');
+    setAmenitiesText('');
+    setPhotos([IMAGE_PRESETS[0].url]);
+    setHasCustomPhoto(false);
+    setAvailableEdit(true);
+    setAcceptedTerms(false);
+    setErrorMsg(null);
+  };
+
+  const loadRoomIntoForm = (target: Room) => {
+    setTitle(target.title || '');
+    setCategory(target.category || 'chambre_climatisee');
+    setNeighborhood(target.neighborhood || 'Sikilo, Kolda');
+    setLocationDetails(target.locationDetails || '');
+    setLocationCoords(target.locationCoords || '');
+    setPriceMonthFcfa(String(target.priceMonthFcfa || 45000));
+    setPriceNightFcfa(String(target.priceNightFcfa || 0));
+    setSurfaceM2(String(target.surfaceM2 || 20));
+    setCapacity(String(target.capacity || 2));
+    setDescription(target.description || '');
+    setAmenitiesText((target.amenities || []).join(', '));
+    const roomPhotos = [target.imageUrl, ...(target.galleryUrls || [])].filter(Boolean);
+    if (roomPhotos.length > 0) {
+      setPhotos(roomPhotos.slice(0, MAX_PHOTOS));
+      setHasCustomPhoto(true);
+    } else {
+      setPhotos([IMAGE_PRESETS[0].url]);
+      setHasCustomPhoto(false);
+    }
+    setAvailableEdit(Boolean(target.available));
+    setAcceptedTerms(true);
+    setErrorMsg(null);
+    setActiveTab('publish');
+  };
+
   useEffect(() => {
-    if (open && user && userProfile?.neighborhood && KOLDA_QUARTIERS.includes(userProfile.neighborhood)) {
-      setNeighborhood(userProfile.neighborhood);
+    if (open) {
+      if (editingRoom) {
+        setLocalEditingRoom(null);
+        loadRoomIntoForm(editingRoom);
+      } else {
+        setLocalEditingRoom(null);
+        if (user && userProfile?.neighborhood && KOLDA_QUARTIERS.includes(userProfile.neighborhood)) {
+          setNeighborhood(userProfile.neighborhood);
+        }
+      }
     }
     if (!open) {
       stopCameraStream();
+      setLocalEditingRoom(null);
       setActiveTab('publish');
+      resetFormToEmpty();
     }
     return () => {
       stopCameraStream();
     };
-  }, [open, user, userProfile]);
+  }, [open, editingRoom, user?.uid, userProfile?.neighborhood]);
 
   if (!open) return null;
 
@@ -274,7 +349,7 @@ export function AdminRoomModal({
       setErrorMsg('Indiquez le quartier à Kolda.');
       return;
     }
-    if (!acceptedTerms) {
+    if (!isEditing && !acceptedTerms) {
       setErrorMsg('Veuillez confirmer que les échanges passent par le 77 938 52 43.');
       return;
     }
@@ -290,9 +365,15 @@ export function AdminRoomModal({
       .slice(0, 10);
 
     const trimmedDesc = description.trim();
+    if (trimmedDesc && hasTooManyDigits(trimmedDesc)) {
+      setErrorMsg(
+        `La description ne peut pas contenir plus de ${MAX_ALLOWED_DIGITS} chiffres (aucun numéro de téléphone autorisé).`
+      );
+      return;
+    }
     const fallbackDesc = `${ROOM_CATEGORY_LABELS[category]} disponible à ${neighborhood.trim()}${
       locationDetails.trim() ? ` (${locationDetails.trim()})` : ''
-    }. Pour visiter ou louer, contactez uniquement Le Labyrinthe Kolda au ${COORDINATOR_WHATSAPP_DISPLAY}.`;
+    }. Pour visiter ou louer, contactez uniquement Le Labyrinthe Kolda via le chat direct ou WhatsApp officiel.`;
     const finalDescription = (trimmedDesc.length >= 10 ? trimmedDesc : fallbackDesc).slice(0, 800);
 
     const primaryImage = photos[0] || IMAGE_PRESETS[0].url;
@@ -300,36 +381,58 @@ export function AdminRoomModal({
 
     setSaving(true);
     try {
-      await onCreateRoom({
-        title: title.trim().slice(0, 100),
-        category,
-        neighborhood: neighborhood.trim().slice(0, 80),
-        locationDetails: locationDetails.trim().slice(0, 200),
-        locationCoords: locationCoords.trim().slice(0, 60),
-        priceMonthFcfa: month,
-        priceNightFcfa: night,
-        surfaceM2: surface,
-        capacity: cap,
-        description: finalDescription,
-        amenities,
-        imageUrl: primaryImage,
-        galleryUrls,
-        available: true,
-        verifiedOnSite: false,
-        contactName: '',
-        contactPhone: '',
-      });
-      setTitle('');
-      setLocationDetails('');
-      setLocationCoords('');
-      setDescription('');
-      setAmenitiesText('');
-      setPhotos([IMAGE_PRESETS[0].url]);
-      setHasCustomPhoto(false);
-      setAcceptedTerms(false);
+      if (activeEditRoom && onUpdateRoom) {
+        await onUpdateRoom(activeEditRoom.id, {
+          title: title.trim().slice(0, 100),
+          category,
+          neighborhood: neighborhood.trim().slice(0, 80),
+          locationDetails: locationDetails.trim().slice(0, 200),
+          locationCoords: locationCoords.trim().slice(0, 60),
+          priceMonthFcfa: month,
+          priceNightFcfa: night,
+          surfaceM2: surface,
+          capacity: cap,
+          description: finalDescription,
+          amenities,
+          imageUrl: primaryImage,
+          galleryUrls,
+          available: availableEdit,
+          contactName: activeEditRoom.contactName || '',
+          contactPhone: activeEditRoom.contactPhone || '',
+          ownerName: activeEditRoom.ownerName,
+        });
+      } else {
+        await onCreateRoom({
+          title: title.trim().slice(0, 100),
+          category,
+          neighborhood: neighborhood.trim().slice(0, 80),
+          locationDetails: locationDetails.trim().slice(0, 200),
+          locationCoords: locationCoords.trim().slice(0, 60),
+          priceMonthFcfa: month,
+          priceNightFcfa: night,
+          surfaceM2: surface,
+          capacity: cap,
+          description: finalDescription,
+          amenities,
+          imageUrl: primaryImage,
+          galleryUrls,
+          available: true,
+          verifiedOnSite: false,
+          contactName: '',
+          contactPhone: '',
+        });
+      }
+      setLocalEditingRoom(null);
+      resetFormToEmpty();
       onClose();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Erreur lors de la publication.');
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : isEditing
+            ? 'Erreur lors de la modification.'
+            : 'Erreur lors de la publication.'
+      );
     } finally {
       setSaving(false);
     }
@@ -350,10 +453,12 @@ export function AdminRoomModal({
         <div className="flex items-center justify-between pb-4 border-b border-[#E4E7E5]">
           <div>
             <h2 id="admin-room-modal-title" className="font-display text-xl font-semibold text-[#14171A]">
-              Espace Bailleur — Le Labyrinthe Kolda
+              {isEditing ? 'Modifier la publication' : 'Espace Bailleur — Le Labyrinthe Kolda'}
             </h2>
             <p className="text-xs text-[#525C58] mt-0.5">
-              Publiez jusqu’à 10 photos HD et gérez vos logements en toute confidentialité ({COORDINATOR_WHATSAPP_DISPLAY}).
+              {isEditing
+                ? 'Mettez à jour les photos, le prix, le quartier ou la description de cette annonce.'
+                : `Publiez jusqu’à 10 photos HD et gérez vos logements en toute confidentialité (${COORDINATOR_WHATSAPP_DISPLAY}).`}
             </p>
           </div>
           <button
@@ -557,7 +662,20 @@ export function AdminRoomModal({
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          {onUpdateRoom && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setLocalEditingRoom(room);
+                                loadRoomIntoForm(room);
+                              }}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#0F4C3A]/10 text-[#0F4C3A] text-xs font-semibold rounded-lg hover:bg-[#0F4C3A]/20 cursor-pointer"
+                            >
+                              <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>Modifier</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => onToggleAvailability(room)}
@@ -943,14 +1061,25 @@ export function AdminRoomModal({
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-medium text-[#14171A] mb-1">
-                        Description courte
-                      </label>
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <label className="block text-[11px] font-medium text-[#14171A]">
+                          Description courte
+                        </label>
+                        <span
+                          className={`text-[10px] font-mono tabular-nums ${
+                            countDigits(description) >= MAX_ALLOWED_DIGITS
+                              ? 'text-[#B42318] font-semibold'
+                              : 'text-[#525C58]'
+                          }`}
+                        >
+                          {countDigits(description)}/{MAX_ALLOWED_DIGITS} chiffres max
+                        </span>
+                      </div>
                       <textarea
                         rows={2}
                         value={description}
-                        onChange={(e) => setDescription(e.target.value)}
-                        placeholder="Eau/électricité, cour, accès..."
+                        onChange={(e) => setDescription(clampToMaxDigits(e.target.value))}
+                        placeholder="Eau/électricité, cour, accès... (pas de numéro de téléphone)"
                         className="w-full px-3 py-2 border border-[#E4E7E5] rounded-lg text-xs resize-none"
                       />
                     </div>
@@ -987,6 +1116,18 @@ export function AdminRoomModal({
                   </div>
                 </div>
 
+                {isEditing && (
+                  <label className="flex items-center gap-2.5 p-3 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl text-xs font-medium text-[#14171A] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={availableEdit}
+                      onChange={(e) => setAvailableEdit(e.target.checked)}
+                      className="w-4 h-4 accent-[#0F4C3A] rounded"
+                    />
+                    <span>Logement actuellement disponible à la location</span>
+                  </label>
+                )}
+
                 {errorMsg && (
                   <p className="text-xs font-medium text-[#8C3B2B]" role="alert">
                     {errorMsg}
@@ -996,7 +1137,10 @@ export function AdminRoomModal({
                 <div className="flex justify-end gap-3 pt-2">
                   <button
                     type="button"
-                    onClick={onClose}
+                    onClick={() => {
+                      setLocalEditingRoom(null);
+                      onClose();
+                    }}
                     className="px-4 py-2.5 bg-[#F1F3F2] text-[#14171A] text-xs font-medium rounded-lg hover:bg-[#E4E7E5] cursor-pointer"
                   >
                     Annuler
@@ -1006,7 +1150,11 @@ export function AdminRoomModal({
                     disabled={saving || processingPhoto}
                     className="px-5 py-2.5 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C] disabled:opacity-60 cursor-pointer"
                   >
-                    {saving ? 'Publication...' : 'Publier sur l’application'}
+                    {saving
+                      ? 'Enregistrement...'
+                      : isEditing
+                        ? 'Enregistrer les modifications'
+                        : 'Publier sur l’application'}
                   </button>
                 </div>
               </form>

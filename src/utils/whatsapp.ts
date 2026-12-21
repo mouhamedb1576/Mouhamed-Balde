@@ -241,6 +241,20 @@ export function buildAdminToLandlordSmsUrl(room: Room, appUrl?: string): string 
 }
 
 /**
+ * Admin-only: full listing message sent automatically in Direct Chat to the listing creator/owner.
+ */
+export function buildAdminToLandlordChatMessage(room: Room, appUrl?: string): string {
+  const displayName = (room.contactName || room.ownerName || '').trim();
+  const greeting = displayName ? `Bonjour ${displayName}` : 'Bonjour';
+  const propertyPhrase = getLandlordPropertyPhrase(room.category);
+  return buildFullListingMessage(room, appUrl, {
+    header: `${greeting}, ici Le Labyrinthe Kolda (${COORDINATOR_WHATSAPP_DISPLAY}). Une personne est intéressée par ${propertyPhrase} ci-dessous :`,
+    footer: `Merci de me confirmer la disponibilité (tout échange reste centralisé via le ${COORDINATOR_WHATSAPP_DISPLAY}).`,
+    maxLen: 980,
+  });
+}
+
+/**
  * Generates a WhatsApp link targeting the USER'S OWN WhatsApp number (never 779385243)
  * so they send/confirm their 6-digit verification code on their own WhatsApp account.
  */

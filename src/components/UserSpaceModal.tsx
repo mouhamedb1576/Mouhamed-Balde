@@ -38,6 +38,12 @@ import {
 } from '../types';
 import { captureVideoFrame, compressImageFile } from '../utils/media';
 import {
+  clampToMaxDigits,
+  countDigits,
+  hasTooManyDigits,
+  MAX_ALLOWED_DIGITS,
+} from '../utils/textGuard';
+import {
   buildCoordinatorContactUrl,
   buildCoordinatorInterestResponseUrl,
   buildOwnWhatsappAlertCopyUrl,
@@ -304,6 +310,12 @@ export function UserSpaceModal({
 
     if (firstName.trim().length < 1 || lastName.trim().length < 1) {
       setProfileErr('Votre prénom et votre nom sont requis.');
+      return;
+    }
+    if (hasTooManyDigits(`${firstName.trim()}${lastName.trim()}`)) {
+      setProfileErr(
+        `Votre nom complet ne peut pas contenir plus de ${MAX_ALLOWED_DIGITS} chiffres (aucun numéro de téléphone autorisé).`
+      );
       return;
     }
     if (resolvedNeighborhood.length < 2) {
@@ -742,7 +754,10 @@ export function UserSpaceModal({
                     type="text"
                     required
                     value={firstName}
-                    onChange={(e) => setFirstName(e.target.value)}
+                    onChange={(e) => {
+                      const remaining = Math.max(0, MAX_ALLOWED_DIGITS - countDigits(lastName));
+                      setFirstName(clampToMaxDigits(e.target.value, remaining));
+                    }}
                     className="w-full min-w-0 px-2.5 sm:px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-[13px] sm:text-sm text-[#14171A]"
                   />
                 </div>
@@ -755,7 +770,10 @@ export function UserSpaceModal({
                     type="text"
                     required
                     value={lastName}
-                    onChange={(e) => setLastName(e.target.value)}
+                    onChange={(e) => {
+                      const remaining = Math.max(0, MAX_ALLOWED_DIGITS - countDigits(firstName));
+                      setLastName(clampToMaxDigits(e.target.value, remaining));
+                    }}
                     className="w-full min-w-0 px-2.5 sm:px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-[13px] sm:text-sm text-[#14171A]"
                   />
                 </div>

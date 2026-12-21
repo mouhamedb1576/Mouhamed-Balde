@@ -39,6 +39,12 @@ import {
   type UserRole,
 } from '../types';
 import {
+  clampToMaxDigits,
+  countDigits,
+  hasTooManyDigits,
+  MAX_ALLOWED_DIGITS,
+} from '../utils/textGuard';
+import {
   buildCoordinatorContactUrl,
   buildOwnWhatsappVerificationUrl,
   formatFcfa,
@@ -170,6 +176,9 @@ export function WelcomeGate({
     }
     if (lastName.trim().length < 2) {
       return 'Veuillez saisir votre nom de famille.';
+    }
+    if (hasTooManyDigits(`${firstName.trim()}${lastName.trim()}`)) {
+      return `Votre nom complet ne peut pas contenir plus de ${MAX_ALLOWED_DIGITS} chiffres (aucun numéro de téléphone autorisé).`;
     }
     if (!region.trim()) {
       return 'Veuillez sélectionner votre région.';
@@ -528,7 +537,10 @@ export function WelcomeGate({
             type="text"
             required
             value={firstName}
-            onChange={(e) => setFirstName(e.target.value)}
+            onChange={(e) => {
+              const remaining = Math.max(0, MAX_ALLOWED_DIGITS - countDigits(lastName));
+              setFirstName(clampToMaxDigits(e.target.value, remaining));
+            }}
             placeholder="Ex : Moussa"
             className="w-full min-w-0 px-2.5 sm:px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-[13px] sm:text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
           />
@@ -545,7 +557,10 @@ export function WelcomeGate({
             type="text"
             required
             value={lastName}
-            onChange={(e) => setLastName(e.target.value)}
+            onChange={(e) => {
+              const remaining = Math.max(0, MAX_ALLOWED_DIGITS - countDigits(firstName));
+              setLastName(clampToMaxDigits(e.target.value, remaining));
+            }}
             placeholder="Ex : Baldé"
             className="w-full min-w-0 px-2.5 sm:px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-[13px] sm:text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
           />

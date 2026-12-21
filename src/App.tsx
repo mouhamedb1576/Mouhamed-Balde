@@ -60,6 +60,9 @@ const InquiryFormSection = lazy(() =>
 const PrivacyPolicyModal = lazy(() =>
   import('./components/PrivacyPolicyModal').then((m) => ({ default: m.PrivacyPolicyModal }))
 );
+const PublisherProfileModal = lazy(() =>
+  import('./components/PublisherProfileModal').then((m) => ({ default: m.PublisherProfileModal }))
+);
 const RentersDirectorySection = lazy(() =>
   import('./components/RentersDirectorySection').then((m) => ({
     default: m.RentersDirectorySection,
@@ -135,6 +138,7 @@ import {
   type RankedRoomEntry,
   type UserHabitsData,
 } from './utils/userHabits';
+import { clampToMaxDigits, MAX_ALLOWED_DIGITS } from './utils/textGuard';
 
 const LOCAL_INQUIRIES_KEY = 'le_labyrinthe_kolda_local_inquiries_v1';
 
@@ -260,6 +264,16 @@ export default function App() {
   const [userConversationReady, setUserConversationReady] = useState(false);
   const [chatContextRoom, setChatContextRoom] = useState<Room | null>(null);
   const [chatContextRequestKey, setChatContextRequestKey] = useState<string | null>(null);
+  const [adminChatTargetOwner, setAdminChatTargetOwner] = useState<{
+    ownerUid: string;
+    ownerName: string;
+    neighborhood?: string;
+  } | null>(null);
+  const [publisherProfileTarget, setPublisherProfileTarget] = useState<{
+    ownerUid: string;
+    ownerName: string;
+  } | null>(null);
+  const [editingRoom, setEditingRoom] = useState<Room | null>(null);
   const [showUserSpace, setShowUserSpace] = useState(false);
   const [userSpaceTab, setUserSpaceTab] = useState<UserSpaceTab>('menu');
 
@@ -307,6 +321,7 @@ export default function App() {
   const overlayRef = useRef({
     showPrivacyModal: false,
     showAddRoomModal: false,
+    publisherProfileTarget: null as { ownerUid: string; ownerName: string } | null,
     inspectedRoom: null as Room | null,
     showUserSpace: false,
     showNavDrawer: false,
@@ -328,11 +343,12 @@ export default function App() {
     overlayRef.current = {
       showPrivacyModal,
       showAddRoomModal,
+      publisherProfileTarget,
       inspectedRoom,
       showUserSpace,
       showNavDrawer,
     };
-  }, [showPrivacyModal, showAddRoomModal, inspectedRoom, showUserSpace, showNavDrawer]);
+  }, [showPrivacyModal, showAddRoomModal, publisherProfileTarget, inspectedRoom, showUserSpace, showNavDrawer]);
 
   useEffect(() => {
     userUidRef.current = user?.uid ?? null;
@@ -440,9 +456,13 @@ export default function App() {
       } else if (ov.showAddRoomModal) {
         closedOverlay = true;
         setShowAddRoomModal(false);
+        setEditingRoom(null);
       } else if (ov.inspectedRoom) {
         closedOverlay = true;
         setInspectedRoom(null);
+      } else if (ov.publisherProfileTarget) {
+        closedOverlay = true;
+        setPublisherProfileTarget(null);
       } else if (ov.showUserSpace) {
         closedOverlay = true;
         setShowUserSpace(false);
@@ -695,16 +715,18 @@ export default function App() {
 
   const isAdmin = Boolean(
     user &&
-      user.emailVerified &&
-      (user.email?.toLowerCase() === ADMIN_EMAIL || isAdminDoc)
+      (
+        (user.emailVerified && user.email?.toLowerCase() === ADMIN_EMAIL) ||
+        (isUserVerified(user) && isAdminDoc)
+      )
   );
 
   useEffect(() => {
-    if (!authReady || !user || !user.emailVerified) {
+    if (!authReady || !user || !isUserVerified(user)) {
       setIsAdminDoc(false);
       return;
     }
-    if (user.email?.toLowerCase() === ADMIN_EMAIL) {
+    if (user.emailVerified && user.email?.toLowerCase() === ADMIN_EMAIL) {
       setIsAdminDoc(true);
       return;
     }
@@ -1055,6 +1077,7 @@ export default function App() {
             contactName: String(data.contactName ?? ''),
             contactPhone: String(data.contactPhone ?? ''),
             ownerUid: String(data.ownerUid ?? ''),
+            ownerName: String(data.ownerName ?? ''),
             inFirestore: true,
             createdAtMs: createdTs ? createdTs.toMillis() : undefined,
           };
@@ -1356,7 +1379,23 @@ export default function App() {
     updateUserHabits((prev) => recordRoomContact(prev, room));
   };
 
-  const handleToggleFollowOwner = (ownerUid: string) => {
+  const showBriefToast = (title: string, body: string, durationMs = 1400) => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setLiveToast({
+      id: Date.now(),
+      title,
+      body,
+      target: 'notifications',
+    });
+    toastTimerRef.current = window.setTimeout(() => {
+      setLiveToast(null);
+      toastTimerRef.current = null;
+    }, durationMs);
+  };
+
+  const handleToggleFollowOwner = (ownerUid: string, ownerName?: string) => {
     if (!ownerUid || !user?.uid) return;
     let nowFollowing = false;
     setUserHabits((prev) => {
@@ -1365,25 +1404,61 @@ export default function App() {
       saveUserHabits(user.uid, result.habits);
       return result.habits;
     });
-    setLiveToast({
-      id: Date.now(),
-      title: nowFollowing ? 'Propriétaire suivi' : 'Abonnement retiré',
-      body: nowFollowing
-        ? 'Ses prochaines annonces apparaîtront en priorité dans votre fil.'
-        : 'Vous ne suivez plus cet annonceur.',
-      target: 'notifications',
-    });
+    const label = (ownerName || '').trim();
+    showBriefToast(
+      nowFollowing
+        ? label
+          ? `Abonné à ${label}`
+          : 'Abonné'
+        : label
+          ? `Vous ne suivez plus ${label}`
+          : 'Abonnement retiré',
+      nowFollowing
+        ? 'Ses annonces seront priorisées dans votre fil.'
+        : 'Ne plus suivre confirmé.',
+      1400
+    );
   };
 
   const handleResetHabits = () => {
     setUserHabits(clearUserHabits(user?.uid));
     setFeedMode('for_you');
-    setLiveToast({
-      id: Date.now(),
-      title: 'Préférences réinitialisées',
-      body: 'Votre fil dynamique repart à zéro sur cet appareil.',
-      target: 'notifications',
+    showBriefToast(
+      'Préférences réinitialisées',
+      'Votre fil dynamique repart à zéro sur cet appareil.',
+      2000
+    );
+  };
+
+  const handleOpenPublisherProfile = (ownerUid: string, ownerName: string) => {
+    setPublisherProfileTarget({
+      ownerUid,
+      ownerName: ownerName || 'Le Labyrinthe Kolda',
     });
+  };
+
+  const handleAdminChatOwner = (ownerUid: string, ownerName: string, room?: Room) => {
+    if (!isAdmin || !ownerUid) return;
+    setAdminChatTargetOwner({
+      ownerUid,
+      ownerName: ownerName || 'Propriétaire',
+      neighborhood: room?.neighborhood || 'Kolda',
+    });
+    if (room) {
+      setChatContextRoom(room);
+      setChatContextRequestKey(`admin:${room.id}:${ownerUid}:${Date.now()}`);
+    } else {
+      setChatContextRoom(null);
+      setChatContextRequestKey(null);
+    }
+    navigateToView('chat');
+  };
+
+  const handleEditRoom = (room: Room) => {
+    if (!user || !room.inFirestore) return;
+    if (!(isAdmin || room.ownerUid === user.uid)) return;
+    setEditingRoom(room);
+    setShowAddRoomModal(true);
   };
 
   const handleSelectCategoryFilter = (cat: 'all' | RoomCategory) => {
@@ -1697,6 +1772,16 @@ export default function App() {
       const roomRef = doc(collection(db, path));
       const privRef = doc(db, 'roomPrivateContacts', roomRef.id);
 
+      const publicOwnerName = clampToMaxDigits(
+        (userProfile ? `${userProfile.firstName} ${userProfile.lastName}`.trim() : '') ||
+          user.displayName ||
+          roomInput.ownerName ||
+          'Publieur Kolda',
+        MAX_ALLOWED_DIGITS
+      )
+        .trim()
+        .slice(0, 80);
+
       batch.set(roomRef, {
         title: roomInput.title,
         category: roomInput.category,
@@ -1714,6 +1799,7 @@ export default function App() {
         available: roomInput.available,
         verifiedOnSite: isAdmin ? Boolean(roomInput.verifiedOnSite) : false,
         ownerUid: user.uid,
+        ownerName: publicOwnerName,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -1758,6 +1844,61 @@ export default function App() {
         available: !room.available,
         updatedAt: serverTimestamp(),
       });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
+    }
+  };
+
+  const handleUpdateRoom = async (
+    roomId: string,
+    updates: Omit<Room, 'id' | 'inFirestore' | 'ownerUid' | 'verifiedOnSite'>
+  ) => {
+    if (!user) return;
+    const existing = rooms.find((r) => r.id === roomId);
+    if (!existing || !existing.inFirestore) return;
+    const canEdit = isAdmin || existing.ownerUid === user.uid;
+    if (!canEdit) return;
+    const path = `rooms/${roomId}`;
+    const resolvedOwnerName = clampToMaxDigits(
+      existing.ownerName?.trim() ||
+        (existing.ownerUid === user.uid && userProfile
+          ? `${userProfile.firstName} ${userProfile.lastName}`.trim()
+          : '') ||
+        (existing.ownerUid === user.uid ? user.displayName || '' : '') ||
+        updates.ownerName ||
+        '',
+      MAX_ALLOWED_DIGITS
+    )
+      .trim()
+      .slice(0, 80);
+
+    try {
+      const payload: Record<string, unknown> = {
+        title: updates.title,
+        category: updates.category,
+        neighborhood: updates.neighborhood,
+        locationDetails: updates.locationDetails,
+        locationCoords: updates.locationCoords,
+        priceMonthFcfa: Math.round(updates.priceMonthFcfa),
+        priceNightFcfa: Math.round(updates.priceNightFcfa),
+        surfaceM2: Math.round(updates.surfaceM2),
+        capacity: Math.round(updates.capacity),
+        description: updates.description,
+        amenities: updates.amenities,
+        imageUrl: updates.imageUrl,
+        galleryUrls: updates.galleryUrls.slice(0, 9),
+        available: updates.available,
+        updatedAt: serverTimestamp(),
+      };
+      if (resolvedOwnerName) {
+        payload.ownerName = resolvedOwnerName;
+      }
+      await updateDoc(doc(db, 'rooms', roomId), payload);
+      showBriefToast(
+        'Annonce mise à jour',
+        `« ${updates.title} » a bien été enregistrée.`,
+        2000
+      );
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, path);
     }
@@ -2614,12 +2755,16 @@ export default function App() {
                         appUrl={appUrl}
                         isAdmin={isAdmin}
                         canManage={canManage}
+                        currentUserUid={user?.uid}
                         proximityLabel={roomProximityMap[room.id]?.proximityLabel}
                         recommendationReason={reason}
                         isRecent={recentIdsSet.has(room.id)}
                         isFollowingOwner={Boolean(room.ownerUid && followedOwnerSet.has(room.ownerUid))}
                         canFollowOwner={canFollowOwner}
                         onToggleFollowOwner={handleToggleFollowOwner}
+                        onOpenPublisherProfile={handleOpenPublisherProfile}
+                        onAdminChatOwner={handleAdminChatOwner}
+                        onEdit={handleEditRoom}
                         onContactTrack={handleTrackContact}
                         onInspect={handleInspectRoom}
                         onRentRequest={scrollToInquiryForm}
@@ -2682,11 +2827,15 @@ export default function App() {
                         appUrl={appUrl}
                         isAdmin={isAdmin}
                         canManage={canManage}
+                        currentUserUid={user?.uid}
                         proximityLabel={roomProximityMap[room.id]?.proximityLabel}
                         isRecent
                         isFollowingOwner={Boolean(room.ownerUid && followedOwnerSet.has(room.ownerUid))}
                         canFollowOwner={canFollowOwner}
                         onToggleFollowOwner={handleToggleFollowOwner}
+                        onOpenPublisherProfile={handleOpenPublisherProfile}
+                        onAdminChatOwner={handleAdminChatOwner}
+                        onEdit={handleEditRoom}
                         onContactTrack={handleTrackContact}
                         onInspect={handleInspectRoom}
                         onRentRequest={scrollToInquiryForm}
@@ -2938,11 +3087,15 @@ export default function App() {
                         appUrl={appUrl}
                         isAdmin={isAdmin}
                         canManage={canManage}
+                        currentUserUid={user?.uid}
                         proximityLabel={roomProximityMap[room.id]?.proximityLabel}
                         isRecent={recentIdsSet.has(room.id)}
                         isFollowingOwner={Boolean(room.ownerUid && followedOwnerSet.has(room.ownerUid))}
                         canFollowOwner={canFollowOwner}
                         onToggleFollowOwner={handleToggleFollowOwner}
+                        onOpenPublisherProfile={handleOpenPublisherProfile}
+                        onAdminChatOwner={handleAdminChatOwner}
+                        onEdit={handleEditRoom}
                         onContactTrack={handleTrackContact}
                         onInspect={handleInspectRoom}
                         onRentRequest={scrollToInquiryForm}
@@ -2978,10 +3131,12 @@ export default function App() {
               appUrl={appUrl}
               contextRoom={chatContextRoom}
               contextRequestKey={chatContextRequestKey}
+              adminTargetOwner={adminChatTargetOwner}
               onClearContextRoom={() => {
                 setChatContextRoom(null);
                 setChatContextRequestKey(null);
               }}
+              onClearAdminTargetOwner={() => setAdminChatTargetOwner(null)}
               onInspectRoom={(roomId) => {
                 const found = rooms.find((r) => r.id === roomId);
                 if (found) handleInspectRoom(found);
@@ -3339,11 +3494,46 @@ export default function App() {
 
       {/* Lazy-Loaded Modals */}
       <Suspense fallback={null}>
+        {publisherProfileTarget && (
+          <PublisherProfileModal
+            target={publisherProfileTarget}
+            rooms={rooms}
+            appUrl={appUrl}
+            currentUserUid={user?.uid}
+            isAdmin={isAdmin}
+            isFollowing={Boolean(
+              publisherProfileTarget.ownerUid &&
+                followedOwnerSet.has(publisherProfileTarget.ownerUid)
+            )}
+            proximityMap={Object.fromEntries(
+              Object.entries(roomProximityMap).map(([id, meta]) => [id, meta.proximityLabel])
+            )}
+            onClose={() => setPublisherProfileTarget(null)}
+            onToggleFollow={handleToggleFollowOwner}
+            onInspectRoom={handleInspectRoom}
+            onRentRequest={scrollToInquiryForm}
+            onOpenChat={openDirectChat}
+            onAdminChatOwner={handleAdminChatOwner}
+            onContactTrack={handleTrackContact}
+            onEditRoom={handleEditRoom}
+            onToggleAvailability={handleToggleRoomAvailability}
+            onToggleVerified={isAdmin ? handleToggleRoomVerified : undefined}
+            onDeleteRoom={handleDeleteRoom}
+            onOpenPublish={openPublishModal}
+          />
+        )}
+
         {activeInspectedRoom && (
           <RoomDetailModal
             room={activeInspectedRoom}
             appUrl={appUrl}
             isAdmin={isAdmin}
+            canManage={Boolean(
+              user &&
+                activeInspectedRoom.inFirestore &&
+                (isAdmin || activeInspectedRoom.ownerUid === user.uid)
+            )}
+            currentUserUid={user?.uid}
             canFollowOwner={Boolean(
               user && activeInspectedRoom.ownerUid && activeInspectedRoom.ownerUid !== user.uid
             )}
@@ -3351,6 +3541,10 @@ export default function App() {
               activeInspectedRoom.ownerUid && followedOwnerSet.has(activeInspectedRoom.ownerUid)
             )}
             onToggleFollowOwner={handleToggleFollowOwner}
+            onOpenPublisherProfile={handleOpenPublisherProfile}
+            onAdminChatOwner={handleAdminChatOwner}
+            onEdit={handleEditRoom}
+            onDelete={handleDeleteRoom}
             onContactTrack={handleTrackContact}
             onClose={() => setInspectedRoom(null)}
             onRentRequest={scrollToInquiryForm}
@@ -3364,12 +3558,17 @@ export default function App() {
             user={user}
             userProfile={userProfile}
             myRooms={myRooms}
-            onClose={() => setShowAddRoomModal(false)}
+            editingRoom={editingRoom}
+            onClose={() => {
+              setShowAddRoomModal(false);
+              setEditingRoom(null);
+            }}
             onSignIn={handleSignIn}
             onOpenAuthPage={handleOpenEntryPage}
             onReloadUser={handleReloadUser}
             onResendVerification={resendCurrentUserVerificationEmail}
             onCreateRoom={handleCreateRoom}
+            onUpdateRoom={handleUpdateRoom}
             onToggleAvailability={handleToggleRoomAvailability}
             onDeleteRoom={handleDeleteRoom}
           />

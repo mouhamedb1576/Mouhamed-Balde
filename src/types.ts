@@ -77,6 +77,7 @@ export interface Room {
   contactName: string;
   contactPhone: string;
   ownerUid?: string;
+  ownerName?: string;
   inFirestore?: boolean;
   createdAtMs?: number;
 }

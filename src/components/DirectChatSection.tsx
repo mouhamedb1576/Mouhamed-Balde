@@ -76,6 +76,7 @@ import {
 } from '../utils/chatMedia';
 import { compressImageFile } from '../utils/media';
 import {
+  buildAdminToLandlordChatMessage,
   buildCoordinatorContactUrl,
   buildFullListingMessage,
   buildTelHref,
@@ -93,7 +94,9 @@ interface DirectChatSectionProps {
   appUrl?: string;
   contextRoom: Room | null;
   contextRequestKey?: string | null;
+  adminTargetOwner?: { ownerUid: string; ownerName: string; neighborhood?: string } | null;
   onClearContextRoom: () => void;
+  onClearAdminTargetOwner?: () => void;
   onInspectRoom?: (roomId: string) => void;
 }
 
@@ -553,7 +556,9 @@ export function DirectChatSection({
   appUrl = '',
   contextRoom,
   contextRequestKey = null,
+  adminTargetOwner = null,
   onClearContextRoom,
+  onClearAdminTargetOwner,
   onInspectRoom,
 }: DirectChatSectionProps) {
   const [selectedUserId, setSelectedUserId] = useState<string | null>(() =>
@@ -665,10 +670,19 @@ export function DirectChatSection({
     return () => window.removeEventListener('lk-back-press', onBackPress);
   }, [cameraModalMode, lightboxImage, showStickerPicker, showAttachMenu, isAdmin, selectedUserId]);
 
+  // When admin jumps from a listing to chat directly with its creator/owner, select that thread immediately.
+  useEffect(() => {
+    if (!isAdmin || !adminTargetOwner?.ownerUid) return;
+    setSelectedUserId(adminTargetOwner.ownerUid);
+  }, [isAdmin, adminTargetOwner?.ownerUid, contextRequestKey]);
+
   // Sync active thread when switching role or receiving admin list on desktop
   useEffect(() => {
     if (!isAdmin) {
       setSelectedUserId(user.uid);
+      return;
+    }
+    if (adminTargetOwner?.ownerUid && selectedUserId === adminTargetOwner.ownerUid) {
       return;
     }
     if (
@@ -680,11 +694,12 @@ export function DirectChatSection({
     if (
       typeof window !== 'undefined' &&
       window.innerWidth >= 1024 &&
-      conversations.length > 0
+      conversations.length > 0 &&
+      !adminTargetOwner?.ownerUid
     ) {
       setSelectedUserId(conversations[0].userUid);
     }
-  }, [isAdmin, user.uid, conversations, selectedUserId]);
+  }, [isAdmin, user.uid, conversations, selectedUserId, adminTargetOwner?.ownerUid]);
 
   const activeConversationId = isAdmin ? selectedUserId : user.uid;
 
@@ -855,19 +870,45 @@ export function DirectChatSection({
 
       if (isAdmin) {
         if (!activeConversation) {
-          setErrorMsg('Sélectionnez une conversation ouverte par un membre.');
-          setSending(false);
-          return false;
+          if (adminTargetOwner?.ownerUid === activeConversationId) {
+            const targetName = (adminTargetOwner.ownerName || 'Propriétaire').trim().slice(0, 80) || 'Propriétaire';
+            const targetNeighborhood = (
+              adminTargetOwner.neighborhood ||
+              contextRoom?.neighborhood ||
+              'Kolda'
+            )
+              .trim()
+              .slice(0, 80);
+            batch.set(convRef, {
+              userUid: activeConversationId,
+              userName: targetName,
+              userNeighborhood: targetNeighborhood,
+              lastRoomId: roomId,
+              lastRoomTitle: roomTitle,
+              lastMessageText: preview,
+              lastSenderRole: 'admin',
+              unreadForAdmin: 0,
+              unreadForUser: 1,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+              lastMessageAt: serverTimestamp(),
+            });
+          } else {
+            setErrorMsg('Sélectionnez une conversation ouverte par un membre.');
+            setSending(false);
+            return false;
+          }
+        } else {
+          batch.update(convRef, {
+            lastRoomId: roomId,
+            lastRoomTitle: roomTitle,
+            lastMessageText: preview,
+            lastSenderRole: 'admin',
+            unreadForUser: increment(1),
+            lastMessageAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
         }
-        batch.update(convRef, {
-          lastRoomId: roomId,
-          lastRoomTitle: roomTitle,
-          lastMessageText: preview,
-          lastSenderRole: 'admin',
-          unreadForUser: increment(1),
-          lastMessageAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
       } else if (!userConversation) {
         batch.set(convRef, {
           userUid: user.uid,
@@ -924,6 +965,8 @@ export function DirectChatSection({
       await batch.commit();
       if (!isAdmin && contextRoom) {
         onClearContextRoom();
+      } else if (isAdmin && contextRoom) {
+        onClearContextRoom();
       }
       return true;
     } catch (error) {
@@ -961,6 +1004,34 @@ export function DirectChatSection({
       }
     });
   }, [isAdmin, conversationReady, contextRoom, contextRequestKey, appUrl, sending]);
+
+  // Automatically send the ENTIRE listing content when Admin jumps directly from a listing
+  // into the chat thread of the listing creator/owner.
+  useEffect(() => {
+    if (!isAdmin || !adminTargetOwner?.ownerUid || !contextRoom || !contextRequestKey) return;
+    if (activeConversationId !== adminTargetOwner.ownerUid) return;
+    if (autoSentRequestKeysRef.current.has(contextRequestKey)) return;
+    if (sending) return;
+
+    autoSentRequestKeysRef.current.add(contextRequestKey);
+    const fullListingText = buildAdminToLandlordChatMessage(contextRoom, appUrl);
+    void commitChatMessage({
+      text: fullListingText,
+      messageType: 'text',
+    }).then((ok) => {
+      if (!ok) {
+        autoSentRequestKeysRef.current.delete(contextRequestKey);
+      }
+    });
+  }, [
+    isAdmin,
+    adminTargetOwner,
+    activeConversationId,
+    contextRoom,
+    contextRequestKey,
+    appUrl,
+    sending,
+  ]);
 
   const sendMessageText = async (rawText: string) => {
     const ok = await commitChatMessage({ text: rawText, messageType: 'text' });
@@ -1498,7 +1569,12 @@ export function DirectChatSection({
                               <button
                                 key={conv.id}
                                 type="button"
-                                onClick={() => setSelectedUserId(conv.userUid)}
+                                onClick={() => {
+                                  if (adminTargetOwner && conv.userUid !== adminTargetOwner.ownerUid) {
+                                    onClearAdminTargetOwner?.();
+                                  }
+                                  setSelectedUserId(conv.userUid);
+                                }}
                                 className={`w-full px-4 py-3 text-left flex items-start gap-3 transition-colors cursor-pointer ${
                                   isActive
                                     ? 'bg-[#0F4C3A]/[0.08]'
@@ -1596,14 +1672,26 @@ export function DirectChatSection({
                         className="w-full h-full object-cover"
                       />
                     ) : (
-                      <span>{getInitials(activeConversation?.userName || 'M')}</span>
+                      <span>
+                        {getInitials(
+                          activeConversation?.userName ||
+                            (adminTargetOwner?.ownerUid === activeConversationId
+                              ? adminTargetOwner.ownerName
+                              : '') ||
+                            'M'
+                        )}
+                      </span>
                     )}
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
                       <span className="text-sm font-semibold text-[#14171A] truncate">
                         {isAdmin
-                          ? activeConversation?.userName || 'Membre'
+                          ? activeConversation?.userName ||
+                            (adminTargetOwner?.ownerUid === activeConversationId
+                              ? adminTargetOwner.ownerName
+                              : '') ||
+                            'Membre'
                           : 'Gestionnaire · Le Labyrinthe Kolda'}
                       </span>
                       {!isAdmin && (
@@ -1615,9 +1703,15 @@ export function DirectChatSection({
                     </div>
                     <p className="text-[11px] text-[#525C58] truncate">
                       {isAdmin
-                        ? `${activeConversation?.userNeighborhood || 'Kolda'}${
-                            activeConversation?.lastRoomTitle
-                              ? ` · Sujet : ${activeConversation.lastRoomTitle}`
+                        ? `${
+                            activeConversation?.userNeighborhood ||
+                            (adminTargetOwner?.ownerUid === activeConversationId
+                              ? adminTargetOwner.neighborhood
+                              : '') ||
+                            'Kolda'
+                          }${
+                            activeConversation?.lastRoomTitle || contextRoom?.title
+                              ? ` · Sujet : ${activeConversation?.lastRoomTitle || contextRoom?.title}`
                               : ''
                           }`
                         : `Liaison officielle (${COORDINATOR_WHATSAPP_DISPLAY}) · Échange sécurisé`}

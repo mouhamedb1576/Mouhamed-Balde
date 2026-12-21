@@ -39,10 +39,15 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isSignedIn() &&
-        request.auth.token.email_verified == true && (
-        request.auth.token.email == 'medzaa98@gmail.com' ||
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      return isSignedIn() && (
+        (
+          request.auth.token.email_verified == true &&
+          request.auth.token.email == 'medzaa98@gmail.com'
+        ) ||
+        (
+          isVerifiedUser() &&
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        )
       );
     }
 
@@ -71,6 +76,11 @@ service cloud.firestore {
           uri.matches('^https://[^\\s]+$')
         )
       );
+    }
+
+    // Prevent publishers from embedding phone numbers (> 5 digits) in public names or ad descriptions.
+    function hasAtMostFiveDigits(value) {
+      return value is string && !value.matches('(?s)([^0-9]*[0-9]){6}.*');
     }
 
     // --- Validation Blueprint: Unique Member Profile ---
@@ -137,7 +147,7 @@ service cloud.firestore {
         'priceMonthFcfa', 'priceNightFcfa', 'surfaceM2', 'capacity', 'description',
         'amenities', 'imageUrl', 'galleryUrls', 'videoUrl', 'videoDurationSec',
         'available', 'verifiedOnSite', 'contactName', 'contactPhone',
-        'ownerUid', 'createdAt', 'updatedAt'
+        'ownerUid', 'ownerName', 'createdAt', 'updatedAt'
       ]) &&
       data.title is string && data.title.size() >= 3 && data.title.size() <= 100 &&
       data.category in ['chambre_simple', 'chambre_ventilee', 'chambre_climatisee', 'studio_meuble', 'suite_familiale', 'maison'] &&
@@ -168,6 +178,7 @@ service cloud.firestore {
       (!('verifiedOnSite' in data) || data.verifiedOnSite is bool) &&
       (!('contactName' in data) || (data.contactName is string && data.contactName.size() <= 80)) &&
       (!('contactPhone' in data) || (data.contactPhone is string && data.contactPhone.size() <= 20)) &&
+      (!('ownerName' in data) || (data.ownerName is string && data.ownerName.size() <= 80)) &&
       data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
@@ -306,6 +317,7 @@ service cloud.firestore {
         isValidUserProfile(incoming()) &&
         incoming().uid == request.auth.uid &&
         (incoming().phoneVerified == false || isAdmin()) &&
+        hasAtMostFiveDigits(incoming().firstName + incoming().lastName) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
 
@@ -316,6 +328,10 @@ service cloud.firestore {
         incoming().uid == existing().uid &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
+        (
+          !incoming().diff(existing()).affectedKeys().hasAny(['firstName', 'lastName']) ||
+          hasAtMostFiveDigits(incoming().firstName + incoming().lastName)
+        ) &&
         (
           isAdmin() ||
           incoming().phoneVerified == false ||
@@ -336,7 +352,7 @@ service cloud.firestore {
     // --- Collection: userNotifications (Personal inbox, zero tenant phone PII) ---
     match /userNotifications/{notifId} {
       allow get: if isValidId(notifId) && isSignedIn() && (existing().targetUid == request.auth.uid || isAdmin());
-      allow list: if isAdmin() || (isSignedIn() && resource.data.targetUid == request.auth.uid);
+      allow list: if (isSignedIn() && resource.data.targetUid == request.auth.uid) || isAdmin();
 
       allow create: if isSignedIn() &&
         isValidId(notifId) &&
@@ -384,6 +400,8 @@ service cloud.firestore {
         !('contactPhone' in incoming()) &&
         (incoming().verifiedOnSite == false || isAdmin()) &&
         incoming().ownerUid == request.auth.uid &&
+        hasAtMostFiveDigits(incoming().description) &&
+        (!('ownerName' in incoming()) || hasAtMostFiveDigits(incoming().ownerName)) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
 
@@ -394,6 +412,15 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         (
+          !incoming().diff(existing()).affectedKeys().hasAny(['description']) ||
+          hasAtMostFiveDigits(incoming().description)
+        ) &&
+        (
+          !incoming().diff(existing()).affectedKeys().hasAny(['ownerName']) ||
+          !('ownerName' in incoming()) ||
+          hasAtMostFiveDigits(incoming().ownerName)
+        ) &&
+        (
           (
             isAdmin() &&
             (
@@ -403,7 +430,7 @@ service cloud.firestore {
                 'title', 'category', 'neighborhood', 'locationDetails', 'locationCoords',
                 'priceMonthFcfa', 'priceNightFcfa', 'surfaceM2', 'capacity', 'description',
                 'amenities', 'imageUrl', 'galleryUrls', 'videoUrl', 'videoDurationSec',
-                'available', 'verifiedOnSite', 'updatedAt'
+                'available', 'verifiedOnSite', 'ownerName', 'updatedAt'
               ])
             )
           ) ||
@@ -415,7 +442,7 @@ service cloud.firestore {
                 'title', 'category', 'neighborhood', 'locationDetails', 'locationCoords',
                 'priceMonthFcfa', 'priceNightFcfa', 'surfaceM2', 'capacity', 'description',
                 'amenities', 'imageUrl', 'galleryUrls', 'videoUrl', 'videoDurationSec',
-                'available', 'updatedAt'
+                'available', 'ownerName', 'updatedAt'
               ])
             )
           )
@@ -479,7 +506,6 @@ service cloud.firestore {
       allow update: if isAdmin() &&
         isValidId(inquiryId) &&
         isValidRentalInquiry(incoming()) &&
-        (existing().status != 'archive' || isAdmin()) &&
         incoming().createdAt == existing().createdAt &&
         incoming().authorUid == existing().authorUid &&
         incoming().updatedAt == request.time &&
@@ -501,15 +527,26 @@ service cloud.firestore {
 
       allow create: if isSignedIn() &&
         isValidId(userId) &&
-        request.auth.uid == userId &&
         isValidConversation(incoming()) &&
-        incoming().userUid == request.auth.uid &&
-        incoming().lastSenderRole == 'user' &&
-        incoming().unreadForUser == 0 &&
-        incoming().unreadForAdmin <= 1 &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
-        incoming().lastMessageAt == request.time;
+        incoming().lastMessageAt == request.time &&
+        (
+          (
+            request.auth.uid == userId &&
+            incoming().userUid == request.auth.uid &&
+            incoming().lastSenderRole == 'user' &&
+            incoming().unreadForUser == 0 &&
+            incoming().unreadForAdmin <= 1
+          ) ||
+          (
+            isAdmin() &&
+            incoming().userUid == userId &&
+            incoming().lastSenderRole == 'admin' &&
+            incoming().unreadForAdmin == 0 &&
+            incoming().unreadForUser <= 1
+          )
+        );
 
       allow update: if isSignedIn() &&
         isValidId(userId) &&
@@ -584,8 +621,8 @@ service cloud.firestore {
 
         allow list: if isSignedIn() &&
           (
-            isAdmin() ||
-            request.auth.uid == userId
+            request.auth.uid == userId ||
+            isAdmin()
           );
 
         allow create: if isSignedIn() &&

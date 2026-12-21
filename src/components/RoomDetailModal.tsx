@@ -12,10 +12,14 @@ import {
   MessageSquare,
   MessageSquareText,
   Phone,
+  Pencil,
   Share2,
   ShieldCheck,
+  Trash2,
   X,
 } from 'lucide-react';
+import { FollowOwnerButton } from './FollowOwnerButton';
+import { getPublicPublisherName, PublisherAvatar } from './PublisherAvatar';
 import {
   COORDINATOR_WHATSAPP_DISPLAY,
   COORDINATOR_WHATSAPP_LOCAL,
@@ -39,9 +43,15 @@ interface RoomDetailModalProps {
   room: Room | null;
   appUrl: string;
   isAdmin: boolean;
+  canManage?: boolean;
+  currentUserUid?: string | null;
   canFollowOwner?: boolean;
   isFollowingOwner?: boolean;
-  onToggleFollowOwner?: (ownerUid: string) => void;
+  onToggleFollowOwner?: (ownerUid: string, ownerName?: string) => void;
+  onOpenPublisherProfile?: (ownerUid: string, ownerName: string) => void;
+  onAdminChatOwner?: (ownerUid: string, ownerName: string, room: Room) => void;
+  onEdit?: (room: Room) => void;
+  onDelete?: (room: Room) => void;
   onContactTrack?: (room: Room) => void;
   onClose: () => void;
   onRentRequest: (room: Room) => void;
@@ -52,9 +62,15 @@ export function RoomDetailModal({
   room,
   appUrl,
   isAdmin,
+  canManage = false,
+  currentUserUid,
   canFollowOwner = false,
   isFollowingOwner = false,
   onToggleFollowOwner,
+  onOpenPublisherProfile,
+  onAdminChatOwner,
+  onEdit,
+  onDelete,
   onContactTrack,
   onClose,
   onRentRequest,
@@ -79,6 +95,10 @@ export function RoomDetailModal({
   const contactUrl = buildCoordinatorContactUrl(room, appUrl);
   const mapsUrl = buildMapsUrl(room);
   const hasLandlordPhone = Boolean(room.contactPhone && room.contactPhone.trim().length >= 8);
+  const publisherName = getPublicPublisherName(room);
+  const canAdminChatOwner = Boolean(
+    isAdmin && room.ownerUid && room.ownerUid !== currentUserUid && onAdminChatOwner
+  );
 
   const handleCopy = async () => {
     try {
@@ -113,20 +133,25 @@ export function RoomDetailModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-4 sm:px-6 py-3 border-b border-[#E4E7E5]">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="p-[2px] rounded-full bg-gradient-to-tr from-[#0F4C3A] via-[#15803D] to-[#F6D365] shrink-0">
-              <img
-                src="/logo-labyrinthe-kolda.png"
-                alt="Le Labyrinthe Kolda"
-                className="w-8 h-8 rounded-full object-cover bg-white ring-1 ring-white"
-              />
-            </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (onOpenPublisherProfile) {
+                onClose();
+                onOpenPublisherProfile(room.ownerUid || '', publisherName);
+              }
+            }}
+            className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer group/pub"
+          >
+            <PublisherAvatar name={publisherName} size="sm" />
             <div className="min-w-0">
               <div className="flex items-center gap-1">
-                <span className="text-xs font-bold text-[#14171A] truncate">
-                  Le Labyrinthe Kolda
+                <span className="text-xs font-bold text-[#14171A] truncate group-hover/pub:text-[#0F4C3A] transition-colors">
+                  {publisherName}
                 </span>
-                <BadgeCheck className="w-3.5 h-3.5 text-[#0284C7] shrink-0" aria-hidden="true" />
+                {room.verifiedOnSite && (
+                  <BadgeCheck className="w-3.5 h-3.5 text-[#0284C7] shrink-0" aria-hidden="true" />
+                )}
               </div>
               <div className="text-[11px] text-[#525C58] flex flex-wrap items-center gap-1.5">
                 <span>{ROOM_CATEGORY_LABELS[room.category]}</span>
@@ -143,21 +168,16 @@ export function RoomDetailModal({
                 )}
               </div>
             </div>
-          </div>
+          </button>
           <div className="flex items-center gap-2 shrink-0">
             {canFollowOwner && room.ownerUid && onToggleFollowOwner && (
-              <button
-                type="button"
-                onClick={() => onToggleFollowOwner(room.ownerUid!)}
-                aria-pressed={isFollowingOwner}
-                className={`min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                  isFollowingOwner
-                    ? 'bg-[#0F4C3A]/10 text-[#0F4C3A] border border-[#0F4C3A]/25'
-                    : 'bg-[#0F4C3A] text-white hover:bg-[#0B3A2C]'
-                }`}
-              >
-                {isFollowingOwner ? 'Suivi' : 'Suivre'}
-              </button>
+              <FollowOwnerButton
+                ownerUid={room.ownerUid}
+                ownerName={publisherName}
+                isFollowing={isFollowingOwner}
+                onToggle={onToggleFollowOwner}
+                size="sm"
+              />
             )}
             <button
               type="button"
@@ -323,45 +343,94 @@ export function RoomDetailModal({
                 )}
               </div>
 
+              {/* Owner / Admin Edit & Delete controls */}
+              {canManage && (onEdit || onDelete) && (
+                <div className="mt-4 flex flex-wrap items-center gap-2">
+                  {onEdit && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onEdit(room);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#0F4C3A]/10 hover:bg-[#0F4C3A]/20 text-[#0F4C3A] text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Modifier l’annonce</span>
+                    </button>
+                  )}
+                  {onDelete && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onDelete(room);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#FDF2F0] hover:bg-[#F9DFDA] text-[#B42318] text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Supprimer</span>
+                    </button>
+                  )}
+                </div>
+              )}
+
               {/* Admin-only landlord contact block (loaded from isolated collection) */}
-              {isAdmin && hasLandlordPhone && (
+              {isAdmin && (hasLandlordPhone || canAdminChatOwner) && (
                 <div className="mt-4 p-3.5 bg-[#F4F8F6] border border-[#DCE7E1] rounded-xl space-y-2.5">
                   <div className="flex items-center justify-between gap-3">
                     <div className="text-xs text-[#525C58]">
                       <div className="font-medium text-[#0F4C3A]">Propriétaire (admin uniquement)</div>
                       <div className="text-sm font-semibold text-[#14171A]">
-                        {room.contactName || 'Annonceur'}
+                        {room.contactName || publisherName}
                       </div>
                     </div>
-                    <span className="font-mono text-sm font-semibold text-[#0F4C3A] tabular-nums">
-                      {formatPhoneDisplay(room.contactPhone)}
-                    </span>
+                    {hasLandlordPhone && (
+                      <span className="font-mono text-sm font-semibold text-[#0F4C3A] tabular-nums">
+                        {formatPhoneDisplay(room.contactPhone)}
+                      </span>
+                    )}
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    <a
-                      href={buildAdminToLandlordWhatsappUrl(room, appUrl)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center justify-center gap-1.5 py-2 px-3 bg-[#15803D] hover:bg-[#116430] text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap"
+                  {canAdminChatOwner && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onAdminChatOwner?.(room.ownerUid!, room.contactName || publisherName, room);
+                      }}
+                      className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-3 bg-[#14171A] hover:bg-[#2A2F35] text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                     >
-                      <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>WhatsApp (pub)</span>
-                    </a>
-                    <a
-                      href={buildAdminToLandlordSmsUrl(room, appUrl)}
-                      className="inline-flex items-center justify-center gap-1.5 py-2 px-3 bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap"
-                    >
-                      <MessageSquareText className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>SMS (pub entière)</span>
-                    </a>
-                    <a
-                      href={buildTelHref(room.contactPhone)}
-                      className="inline-flex items-center justify-center gap-1.5 py-2 px-3 bg-white border border-[#DCE7E1] text-[#14171A] text-xs font-semibold rounded-lg hover:bg-[#E4ECE8] transition-colors whitespace-nowrap"
-                    >
-                      <Phone className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
-                      <span>Appeler</span>
-                    </a>
-                  </div>
+                      <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Chat direct avec le publieur (envoyer la pub)</span>
+                    </button>
+                  )}
+                  {hasLandlordPhone && (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <a
+                        href={buildAdminToLandlordWhatsappUrl(room, appUrl)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-1.5 py-2 px-3 bg-[#15803D] hover:bg-[#116430] text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>WhatsApp (pub)</span>
+                      </a>
+                      <a
+                        href={buildAdminToLandlordSmsUrl(room, appUrl)}
+                        className="inline-flex items-center justify-center gap-1.5 py-2 px-3 bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap"
+                      >
+                        <MessageSquareText className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>SMS (pub entière)</span>
+                      </a>
+                      <a
+                        href={buildTelHref(room.contactPhone)}
+                        className="inline-flex items-center justify-center gap-1.5 py-2 px-3 bg-white border border-[#DCE7E1] text-[#14171A] text-xs font-semibold rounded-lg hover:bg-[#E4ECE8] transition-colors whitespace-nowrap"
+                      >
+                        <Phone className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
+                        <span>Appeler</span>
+                      </a>
+                    </div>
+                  )}
                 </div>
               )}
 

@@ -271,6 +271,11 @@
           "type": "boolean",
           "description": "Indique si le logement a été vérifié sur place par l'équipe Le Labyrinthe Kolda"
         },
+        "ownerName": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Nom public du publieur affiché sur l'annonce (sans numéro ni e-mail privé)"
+        },
         "ownerUid": {
           "type": "string",
           "maxLength": 128,
