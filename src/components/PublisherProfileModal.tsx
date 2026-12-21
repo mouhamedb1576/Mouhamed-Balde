@@ -1,16 +1,21 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { doc, getDoc } from 'firebase/firestore';
 import {
   BadgeCheck,
   Grid3X3,
   LayoutList,
+  Mail,
   MapPin,
   MessageSquare,
+  Phone,
   Plus,
   ShieldCheck,
+  UserRound,
   X,
 } from 'lucide-react';
-import { ROOM_CATEGORY_LABELS, type Room } from '../types';
-import { formatFcfa } from '../utils/whatsapp';
+import { db } from '../firebase';
+import { ROOM_CATEGORY_LABELS, type Room, type UserProfile } from '../types';
+import { buildTelHref, formatFcfa } from '../utils/whatsapp';
 import { FollowOwnerButton } from './FollowOwnerButton';
 import { PublisherAvatar } from './PublisherAvatar';
 import { RoomCard } from './RoomCard';
@@ -64,6 +69,38 @@ export function PublisherProfileModal({
   onOpenPublish,
 }: PublisherProfileModalProps) {
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [memberProfile, setMemberProfile] = useState<Partial<UserProfile> | null>(null);
+
+  const targetOwnerUid = target?.ownerUid ?? '';
+  const isOwnProfileTarget = Boolean(currentUserUid && targetOwnerUid && currentUserUid === targetOwnerUid);
+
+  useEffect(() => {
+    setMemberProfile(null);
+    if (!isAdmin || !targetOwnerUid || isOwnProfileTarget) return;
+    let cancelled = false;
+    getDoc(doc(db, 'users', targetOwnerUid))
+      .then((snap) => {
+        if (cancelled || !snap.exists()) return;
+        const data = snap.data() as Record<string, unknown>;
+        setMemberProfile({
+          uid: String(data.uid ?? targetOwnerUid),
+          firstName: String(data.firstName ?? ''),
+          lastName: String(data.lastName ?? ''),
+          region: String(data.region ?? ''),
+          neighborhood: String(data.neighborhood ?? ''),
+          phone: String(data.phone ?? ''),
+          email: String(data.email ?? ''),
+          photoUrl: String(data.photoUrl ?? ''),
+          role: data.role === 'bailleur' ? 'bailleur' : 'locataire',
+        });
+      })
+      .catch(() => {
+        // Non-critical: member may not have created a /users profile document yet.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdmin, targetOwnerUid, isOwnProfileTarget]);
 
   const publisherRooms = useMemo(() => {
     if (!target) return [];
@@ -71,7 +108,7 @@ export function PublisherProfileModal({
       if (target.ownerUid) {
         return r.ownerUid === target.ownerUid;
       }
-      return !r.ownerUid;
+      return !r.ownerUid || r.ownerName?.trim() === 'Le Labyrinthe Kolda';
     });
     return [...list].sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
   }, [target, rooms]);
@@ -108,10 +145,30 @@ export function PublisherProfileModal({
 
   const isOwnProfile = Boolean(currentUserUid && target.ownerUid && currentUserUid === target.ownerUid);
   const canFollow = Boolean(currentUserUid && target.ownerUid && !isOwnProfile);
+  const profileFullName =
+    memberProfile && (memberProfile.firstName || memberProfile.lastName)
+      ? `${memberProfile.firstName || ''} ${memberProfile.lastName || ''}`.trim()
+      : '';
   const displayName =
     publisherRooms.find((r) => r.ownerName?.trim())?.ownerName?.trim() ||
+    profileFullName ||
     target.ownerName.trim() ||
     'Le Labyrinthe Kolda';
+  const roleLabel =
+    memberProfile?.role === 'bailleur'
+      ? 'Bailleur inscrit'
+      : memberProfile?.role === 'locataire'
+        ? 'Locataire inscrit'
+        : null;
+  const adminMemberPhone = isAdmin && !isOwnProfile ? (memberProfile?.phone || '').trim() : '';
+  const adminMemberEmail = isAdmin && !isOwnProfile ? (memberProfile?.email || '').trim() : '';
+  const adminMemberLocation =
+    isAdmin && !isOwnProfile
+      ? [memberProfile?.neighborhood, memberProfile?.region]
+          .map((s) => (s || '').trim())
+          .filter(Boolean)
+          .join(', ')
+      : '';
 
   return (
     <div
@@ -148,7 +205,7 @@ export function PublisherProfileModal({
         {/* Instagram Profile Header */}
         <div className="px-4 sm:px-6 pt-5 pb-4">
           <div className="flex items-center gap-5 sm:gap-8">
-            <PublisherAvatar name={displayName} size="lg" />
+            <PublisherAvatar name={displayName} size="lg" photoUrl={memberProfile?.photoUrl} />
 
             {/* 3-Column Real Stats (No fake followers!) */}
             <div className="flex-1 grid grid-cols-3 gap-2 text-center">
@@ -226,8 +283,43 @@ export function PublisherProfileModal({
               </p>
             )}
 
+            {isAdmin && roleLabel && (
+              <p className="text-xs text-[#525C58] flex items-center gap-1.5">
+                <UserRound className="w-3.5 h-3.5 text-[#0F4C3A] shrink-0" aria-hidden="true" />
+                <span>
+                  Statut : <strong className="font-medium text-[#14171A]">{roleLabel}</strong>
+                  {adminMemberLocation ? ` · ${adminMemberLocation}` : ''}
+                </span>
+              </p>
+            )}
+
+            {isAdmin && (adminMemberPhone || adminMemberEmail) && (
+              <div className="flex flex-wrap items-center gap-3 pt-0.5 text-xs">
+                {adminMemberPhone && (
+                  <a
+                    href={buildTelHref(adminMemberPhone)}
+                    className="inline-flex items-center gap-1 font-medium text-[#0F4C3A] hover:underline tabular-nums"
+                  >
+                    <Phone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>{adminMemberPhone}</span>
+                  </a>
+                )}
+                {adminMemberEmail && (
+                  <a
+                    href={`mailto:${adminMemberEmail}`}
+                    className="inline-flex items-center gap-1 font-medium text-[#525C58] hover:text-[#14171A] hover:underline truncate max-w-full"
+                  >
+                    <Mail className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{adminMemberEmail}</span>
+                  </a>
+                )}
+              </div>
+            )}
+
             <p className="text-[11px] text-[#525C58] pt-0.5">
-              Aucun contact personnel affiché ici. Toute visite passe par la médiation officielle Le Labyrinthe Kolda.
+              {isAdmin && !isOwnProfile && target.ownerUid
+                ? 'Les coordonnées ci-dessus sont visibles uniquement par l’administrateur.'
+                : 'Aucun contact personnel affiché ici. Toute visite passe par la médiation officielle Le Labyrinthe Kolda.'}
             </p>
           </div>
 

@@ -18,10 +18,12 @@ export function getPublisherInitials(name: string): string {
 interface PublisherAvatarProps {
   name?: string | null;
   size?: 'sm' | 'md' | 'lg';
+  photoUrl?: string | null;
 }
 
-export function PublisherAvatar({ name, size = 'sm' }: PublisherAvatarProps) {
+export function PublisherAvatar({ name, size = 'sm', photoUrl }: PublisherAvatarProps) {
   const cleanName = (name || '').trim();
+  const cleanPhoto = (photoUrl || '').trim();
   const isDefaultBrand = !cleanName || cleanName === 'Le Labyrinthe Kolda';
 
   const outerSize =
@@ -32,7 +34,14 @@ export function PublisherAvatar({ name, size = 'sm' }: PublisherAvatarProps) {
     <div
       className={`${outerSize} rounded-full bg-gradient-to-tr from-[#0F4C3A] via-[#15803D] to-[#F6D365] shrink-0`}
     >
-      {isDefaultBrand ? (
+      {cleanPhoto ? (
+        <img
+          src={cleanPhoto}
+          alt={cleanName || 'Profil'}
+          referrerPolicy="no-referrer"
+          className="w-full h-full rounded-full object-cover bg-white ring-1 ring-white"
+        />
+      ) : isDefaultBrand ? (
         <img
           src="/logo-labyrinthe-kolda.png"
           alt="Le Labyrinthe Kolda"

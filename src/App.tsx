@@ -3331,6 +3331,7 @@ export default function App() {
                 if (found) handleInspectRoom(found);
               }}
               onBackToHome={() => navigateToView('home')}
+              onOpenPublisherProfile={handleOpenPublisherProfile}
               onStartVoiceCall={(target) => {
                 let fallbackPhone: string | undefined;
                 if (isAdmin) {

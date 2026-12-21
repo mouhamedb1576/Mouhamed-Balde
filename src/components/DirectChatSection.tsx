@@ -101,6 +101,7 @@ interface DirectChatSectionProps {
   onClearAdminTargetOwner?: () => void;
   onInspectRoom?: (roomId: string) => void;
   onBackToHome?: () => void;
+  onOpenPublisherProfile?: (ownerUid: string, ownerName: string) => void;
   onStartVoiceCall?: (target: {
     memberUid: string;
     calleeName: string;
@@ -570,6 +571,7 @@ export function DirectChatSection({
   onClearAdminTargetOwner,
   onInspectRoom,
   onBackToHome,
+  onOpenPublisherProfile,
   onStartVoiceCall,
 }: DirectChatSectionProps) {
   const [selectedUserId, setSelectedUserId] = useState<string | null>(() =>
@@ -1577,25 +1579,42 @@ export function DirectChatSection({
                           {group.items.map((conv) => {
                             const isActive = conv.userUid === selectedUserId;
                             return (
-                              <button
+                              <div
                                 key={conv.id}
-                                type="button"
-                                onClick={() => {
-                                  if (adminTargetOwner && conv.userUid !== adminTargetOwner.ownerUid) {
-                                    onClearAdminTargetOwner?.();
-                                  }
-                                  setSelectedUserId(conv.userUid);
-                                }}
-                                className={`w-full px-4 py-3 text-left flex items-start gap-3 transition-colors cursor-pointer ${
+                                className={`w-full px-4 py-3 flex items-start gap-3 transition-colors ${
                                   isActive
                                     ? 'bg-[#0F4C3A]/[0.08]'
                                     : 'hover:bg-[#F7F8F7]'
                                 }`}
                               >
-                                <div className="w-10 h-10 rounded-full bg-[#0F4C3A] text-white flex items-center justify-center text-xs font-semibold shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (onOpenPublisherProfile) {
+                                      onOpenPublisherProfile(conv.userUid, conv.userName || 'Membre');
+                                    } else {
+                                      if (adminTargetOwner && conv.userUid !== adminTargetOwner.ownerUid) {
+                                        onClearAdminTargetOwner?.();
+                                      }
+                                      setSelectedUserId(conv.userUid);
+                                    }
+                                  }}
+                                  aria-label={`Voir la page de ${conv.userName || 'ce membre'}`}
+                                  title="Voir la page"
+                                  className="w-10 h-10 rounded-full bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white flex items-center justify-center text-xs font-semibold shrink-0 cursor-pointer ring-offset-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C3A] transition-transform active:scale-95"
+                                >
                                   {getInitials(conv.userName)}
-                                </div>
-                                <div className="flex-1 min-w-0">
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (adminTargetOwner && conv.userUid !== adminTargetOwner.ownerUid) {
+                                      onClearAdminTargetOwner?.();
+                                    }
+                                    setSelectedUserId(conv.userUid);
+                                  }}
+                                  className="flex-1 min-w-0 text-left cursor-pointer"
+                                >
                                   <div className="flex items-center justify-between gap-2">
                                     <span className="text-sm font-semibold text-[#14171A] truncate">
                                       {conv.userName}
@@ -1635,8 +1654,8 @@ export function DirectChatSection({
                                       </span>
                                     )}
                                   </div>
-                                </div>
-                              </button>
+                                </button>
+                              </div>
                             );
                           })}
                         </div>
@@ -1693,59 +1712,69 @@ export function DirectChatSection({
                       </button>
                     )
                   )}
-                  <div className="w-9 h-9 rounded-full overflow-hidden bg-[#0F4C3A] text-white flex items-center justify-center text-xs font-semibold shrink-0 border border-[#0F4C3A]/20">
-                    {!isAdmin ? (
-                      <img
-                        src="/logo-labyrinthe-kolda.png"
-                        alt="Le Labyrinthe Kolda"
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <span>
-                        {getInitials(
-                          activeConversation?.userName ||
-                            (adminTargetOwner?.ownerUid === activeConversationId
-                              ? adminTargetOwner.ownerName
-                              : '') ||
-                            'M'
-                        )}
-                      </span>
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-sm font-semibold text-[#14171A] truncate">
-                        {isAdmin
-                          ? activeConversation?.userName ||
-                            (adminTargetOwner?.ownerUid === activeConversationId
-                              ? adminTargetOwner.ownerName
-                              : '') ||
-                            'Membre'
-                          : 'Gestionnaire · Le Labyrinthe Kolda'}
-                      </span>
-                      {!isAdmin && (
-                        <ShieldCheck
-                          className="w-3.5 h-3.5 text-[#0F4C3A] shrink-0"
-                          aria-hidden="true"
-                        />
-                      )}
-                    </div>
-                    <p className="text-[11px] text-[#525C58] truncate">
-                      {isAdmin
-                        ? `${
-                            activeConversation?.userNeighborhood ||
-                            (adminTargetOwner?.ownerUid === activeConversationId
-                              ? adminTargetOwner.neighborhood
-                              : '') ||
-                            'Kolda'
-                          }${
-                            activeConversation?.lastRoomTitle || contextRoom?.title
-                              ? ` · Sujet : ${activeConversation?.lastRoomTitle || contextRoom?.title}`
-                              : ''
-                          }`
-                        : `Liaison officielle (${COORDINATOR_WHATSAPP_DISPLAY}) · Échange sécurisé`}
-                    </p>
-                  </div>
+                  {(() => {
+                    const correspondentUid = isAdmin ? activeConversationId : '';
+                    const correspondentName = isAdmin
+                      ? activeConversation?.userName ||
+                        (adminTargetOwner?.ownerUid === activeConversationId
+                          ? adminTargetOwner.ownerName
+                          : '') ||
+                        'Membre'
+                      : 'Le Labyrinthe Kolda';
+                    const handleOpenCorrespondent = () => {
+                      onOpenPublisherProfile?.(correspondentUid, correspondentName);
+                    };
+                    const subtitle = isAdmin
+                      ? `${
+                          activeConversation?.userNeighborhood ||
+                          (adminTargetOwner?.ownerUid === activeConversationId
+                            ? adminTargetOwner.neighborhood
+                            : '') ||
+                          'Kolda'
+                        }${
+                          activeConversation?.lastRoomTitle || contextRoom?.title
+                            ? ` · Sujet : ${activeConversation?.lastRoomTitle || contextRoom?.title}`
+                            : ''
+                        }`
+                      : `Liaison officielle (${COORDINATOR_WHATSAPP_DISPLAY}) · Échange sécurisé`;
+
+                    return (
+                      <button
+                        type="button"
+                        onClick={handleOpenCorrespondent}
+                        disabled={!onOpenPublisherProfile}
+                        aria-label={`Voir la page de ${correspondentName}`}
+                        title={`Voir la page de ${correspondentName}`}
+                        className="flex items-center gap-2.5 min-w-0 text-left rounded-xl pr-2 py-0.5 transition-colors hover:bg-white/80 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C3A] cursor-pointer disabled:cursor-default disabled:hover:bg-transparent group"
+                      >
+                        <div className="w-9 h-9 rounded-full overflow-hidden bg-[#0F4C3A] text-white flex items-center justify-center text-xs font-semibold shrink-0 border border-[#0F4C3A]/20 group-hover:ring-2 group-hover:ring-[#0F4C3A]/30 transition-all">
+                          {!isAdmin ? (
+                            <img
+                              src="/logo-labyrinthe-kolda.png"
+                              alt="Le Labyrinthe Kolda"
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <span>{getInitials(correspondentName || 'M')}</span>
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-sm font-semibold text-[#14171A] group-hover:text-[#0F4C3A] truncate transition-colors">
+                              {isAdmin ? correspondentName : 'Gestionnaire · Le Labyrinthe Kolda'}
+                            </span>
+                            {!isAdmin && (
+                              <ShieldCheck
+                                className="w-3.5 h-3.5 text-[#0F4C3A] shrink-0"
+                                aria-hidden="true"
+                              />
+                            )}
+                          </div>
+                          <p className="text-[11px] text-[#525C58] truncate">{subtitle}</p>
+                        </div>
+                      </button>
+                    );
+                  })()}
                 </div>
 
                 {onStartVoiceCall && activeConversationId && (
