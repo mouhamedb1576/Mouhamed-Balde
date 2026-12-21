@@ -7,6 +7,7 @@ import {
   type FormEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check,
   Crop,
@@ -16,11 +17,13 @@ import {
   Plus,
   RotateCcw,
   RotateCw,
+  SkipForward,
   SlidersHorizontal,
   Trash2,
   Type,
   Undo2,
   X,
+  ZoomIn,
 } from 'lucide-react';
 import {
   drawStrokesAndTextOnContext,
@@ -70,6 +73,7 @@ const INK_COLORS = [
   { id: 'emerald', label: 'Vert', value: '#10B981' },
   { id: 'red', label: 'Rouge', value: '#EF4444' },
   { id: 'sky', label: 'Bleu', value: '#38BDF8' },
+  { id: 'orange', label: 'Orange', value: '#FB923C' },
   { id: 'dark', label: 'Noir', value: '#111827' },
 ];
 
@@ -79,7 +83,7 @@ const BRUSH_SIZES = [
   { id: 'thick', label: 'Épais', sizeFrac: 0.026 },
 ];
 
-type DragHandle = 'move' | 'nw' | 'ne' | 'sw' | 'se';
+type DragHandle = 'move' | 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'w' | 'e';
 
 interface CropBox {
   x: number;
@@ -93,11 +97,13 @@ interface PhotoEditorModalProps {
   mode: PhotoEditorMode;
   title?: string;
   queueBadge?: string;
+  canSkip?: boolean;
+  onSkip?: () => void;
   onConfirm: (editedDataUrl: string) => void;
   onCancel: () => void;
 }
 
-const MIN_CROP_FRAC = 0.14;
+const MIN_CROP_FRAC = 0.16;
 
 function computeDefaultCropBox(
   imgW: number,
@@ -132,6 +138,8 @@ export function PhotoEditorModal({
   mode,
   title,
   queueBadge,
+  canSkip = false,
+  onSkip,
   onConfirm,
   onCancel,
 }: PhotoEditorModalProps) {
@@ -149,11 +157,15 @@ export function PhotoEditorModal({
   const [contrast, setContrast] = useState(100);
   const [saturate, setSaturate] = useState(100);
   const [cropBox, setCropBox] = useState<CropBox>({ x: 0.05, y: 0.05, w: 0.9, h: 0.9 });
+  const [baseCropSize, setBaseCropSize] = useState<{ w: number; h: number }>({
+    w: 0.92,
+    h: 0.92,
+  });
 
   // Drawing state
   const [strokes, setStrokes] = useState<PhotoStroke[]>([]);
   const [activeStroke, setActiveStroke] = useState<PhotoStroke | null>(null);
-  const [inkColor, setInkColor] = useState<string>('#FDE68A');
+  const [inkColor, setInkColor] = useState<string>('#FFFFFF');
   const [brushSizeFrac, setBrushSizeFrac] = useState<number>(BRUSH_SIZES[1].sizeFrac);
 
   // Text overlay state
@@ -198,6 +210,27 @@ export function PhotoEditorModal({
     return { w: swap ? natH : natW, h: swap ? natW : natH };
   }, [loadedImg, rotationDeg]);
 
+  // Derived zoom level (100%..250%) from current crop box relative to max fit
+  const currentZoomPct = useMemo(() => {
+    if (baseCropSize.w <= 0 || cropBox.w <= 0) return 100;
+    const ratio = baseCropSize.w / cropBox.w;
+    return Math.round(Math.max(100, Math.min(250, ratio * 100)));
+  }, [baseCropSize.w, cropBox.w]);
+
+  // Handle Escape key cleanly without bubbling to parent modals
+  useEffect(() => {
+    if (!source) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onCancel();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [source, onCancel]);
+
   // Load File or string URL cleanly
   useEffect(() => {
     if (!source) {
@@ -222,6 +255,7 @@ export function PhotoEditorModal({
     setTextOverlays([]);
     setTextDraft('');
     setSelectedTextId(null);
+    setInkColor(mode === 'profile' ? '#FFFFFF' : '#FDE68A');
     setAspectId(mode === 'profile' ? '1:1' : '4:3');
 
     const img = new Image();
@@ -232,13 +266,13 @@ export function PhotoEditorModal({
       if (cancelled) return;
       setLoadedImg(img);
       const initRatio = mode === 'profile' ? 1 : 4 / 3;
-      setCropBox(
-        computeDefaultCropBox(
-          img.naturalWidth || img.width,
-          img.naturalHeight || img.height,
-          initRatio
-        )
+      const box = computeDefaultCropBox(
+        img.naturalWidth || img.width,
+        img.naturalHeight || img.height,
+        initRatio
       );
+      setCropBox(box);
+      setBaseCropSize({ w: box.w, h: box.h });
     };
     img.onerror = () => {
       if (cancelled) return;
@@ -262,7 +296,9 @@ export function PhotoEditorModal({
 
   const refitCropBox = useCallback(
     (nextW: number, nextH: number, nextRatio: number | null) => {
-      setCropBox(computeDefaultCropBox(nextW, nextH, nextRatio));
+      const box = computeDefaultCropBox(nextW, nextH, nextRatio);
+      setCropBox(box);
+      setBaseCropSize({ w: box.w, h: box.h });
     },
     []
   );
@@ -272,7 +308,7 @@ export function PhotoEditorModal({
     const canvas = previewCanvasRef.current;
     if (!canvas || !loadedImg) return;
 
-    const maxPreviewSide = 780;
+    const maxPreviewSide = 820;
     const scale = Math.min(
       1,
       maxPreviewSide / Math.max(orientedDimensions.w, orientedDimensions.h)
@@ -332,7 +368,7 @@ export function PhotoEditorModal({
     };
   };
 
-  // Crop dragging
+  // Crop dragging (supports move, 4 corners, and 4 side edges)
   const handleStartCropDrag = (
     e: ReactPointerEvent<HTMLElement>,
     handle: DragHandle
@@ -360,10 +396,11 @@ export function PhotoEditorModal({
     }
   };
 
-  // Freehand draw + crop + text stage pointer handlers
+  // Freehand draw stage pointer down
   const handleStagePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (activeTool !== 'draw') return;
     e.preventDefault();
+    e.stopPropagation();
     const pt = toStageNormalizedPoint(e.clientX, e.clientY);
     if (!pt) return;
     setActiveStroke({
@@ -382,6 +419,7 @@ export function PhotoEditorModal({
     // 1. Freehand draw
     if (activeTool === 'draw' && activeStroke) {
       e.preventDefault();
+      e.stopPropagation();
       const pt = toStageNormalizedPoint(e.clientX, e.clientY);
       if (!pt) return;
       setActiveStroke((prev) =>
@@ -394,6 +432,7 @@ export function PhotoEditorModal({
     const td = textDragRef.current;
     if (td) {
       e.preventDefault();
+      e.stopPropagation();
       const dx = (e.clientX - td.startClientX) / td.stageW;
       const dy = (e.clientY - td.startClientY) / td.stageH;
       const nx = Math.max(0.08, Math.min(0.92, td.startX + dx));
@@ -404,10 +443,11 @@ export function PhotoEditorModal({
       return;
     }
 
-    // 3. Crop resize / move
+    // 3. Crop move / 8-handle resize
     const d = cropDragRef.current;
     if (!d) return;
     e.preventDefault();
+    e.stopPropagation();
 
     const dx = (e.clientX - d.startClientX) / d.stageW;
     const dy = (e.clientY - d.startClientY) / d.stageH;
@@ -428,66 +468,92 @@ export function PhotoEditorModal({
     let right = s.x + s.w;
     let bottom = s.y + s.h;
 
-    if (d.handle === 'nw' || d.handle === 'sw') {
+    if (d.handle === 'nw' || d.handle === 'sw' || d.handle === 'w') {
       left = Math.max(0, Math.min(right - MIN_CROP_FRAC, s.x + dx));
     }
-    if (d.handle === 'ne' || d.handle === 'se') {
+    if (d.handle === 'ne' || d.handle === 'se' || d.handle === 'e') {
       right = Math.min(1, Math.max(left + MIN_CROP_FRAC, s.x + s.w + dx));
     }
-    if (d.handle === 'nw' || d.handle === 'ne') {
+    if (d.handle === 'nw' || d.handle === 'ne' || d.handle === 'n') {
       top = Math.max(0, Math.min(bottom - MIN_CROP_FRAC, s.y + dy));
     }
-    if (d.handle === 'sw' || d.handle === 'se') {
+    if (d.handle === 'sw' || d.handle === 'se' || d.handle === 's') {
       bottom = Math.min(1, Math.max(top + MIN_CROP_FRAC, s.y + s.h + dy));
     }
 
     if (normRatio) {
-      let w = right - left;
-      let h = w / normRatio;
-
-      if (d.handle === 'nw' || d.handle === 'ne') {
-        if (bottom - h < 0) {
-          h = bottom;
-          w = h * normRatio;
+      if (d.handle === 'n' || d.handle === 's') {
+        const h = Math.max(MIN_CROP_FRAC, bottom - top);
+        let w = h * normRatio;
+        const cx = (s.x + s.x + s.w) / 2;
+        if (w > 1) {
+          w = 1;
+          const adjH = w / normRatio;
+          if (d.handle === 'n') top = bottom - adjH;
+          else bottom = top + adjH;
         }
-        if (d.handle === 'nw') {
-          if (right - w < 0) {
-            w = right;
-            h = w / normRatio;
-          }
-          left = right - w;
-        } else {
-          if (left + w > 1) {
-            w = 1 - left;
-            h = w / normRatio;
-          }
-          right = left + w;
+        left = Math.max(0, Math.min(1 - w, cx - w / 2));
+        right = left + w;
+      } else if (d.handle === 'w' || d.handle === 'e') {
+        const w = Math.max(MIN_CROP_FRAC, right - left);
+        let h = w / normRatio;
+        const cy = (s.y + s.y + s.h) / 2;
+        if (h > 1) {
+          h = 1;
+          const adjW = h * normRatio;
+          if (d.handle === 'w') left = right - adjW;
+          else right = left + adjW;
         }
-        top = bottom - h;
-      } else {
-        if (top + h > 1) {
-          h = 1 - top;
-          w = h * normRatio;
-        }
-        if (d.handle === 'sw') {
-          if (right - w < 0) {
-            w = right;
-            h = w / normRatio;
-          }
-          left = right - w;
-        } else {
-          if (left + w > 1) {
-            w = 1 - left;
-            h = w / normRatio;
-          }
-          right = left + w;
-        }
+        top = Math.max(0, Math.min(1 - h, cy - h / 2));
         bottom = top + h;
+      } else {
+        let w = right - left;
+        let h = w / normRatio;
+
+        if (d.handle === 'nw' || d.handle === 'ne') {
+          if (bottom - h < 0) {
+            h = bottom;
+            w = h * normRatio;
+          }
+          if (d.handle === 'nw') {
+            if (right - w < 0) {
+              w = right;
+              h = w / normRatio;
+            }
+            left = right - w;
+          } else {
+            if (left + w > 1) {
+              w = 1 - left;
+              h = w / normRatio;
+            }
+            right = left + w;
+          }
+          top = bottom - h;
+        } else {
+          if (top + h > 1) {
+            h = 1 - top;
+            w = h * normRatio;
+          }
+          if (d.handle === 'sw') {
+            if (right - w < 0) {
+              w = right;
+              h = w / normRatio;
+            }
+            left = right - w;
+          } else {
+            if (left + w > 1) {
+              w = 1 - left;
+              h = w / normRatio;
+            }
+            right = left + w;
+          }
+          bottom = top + h;
+        }
       }
     }
 
-    const finalW = Math.max(MIN_CROP_FRAC, right - left);
-    const finalH = Math.max(MIN_CROP_FRAC, bottom - top);
+    const finalW = Math.max(MIN_CROP_FRAC, Math.min(1, right - left));
+    const finalH = Math.max(MIN_CROP_FRAC, Math.min(1, bottom - top));
     setCropBox({
       x: Math.max(0, Math.min(1 - finalW, left)),
       y: Math.max(0, Math.min(1 - finalH, top)),
@@ -496,7 +562,8 @@ export function PhotoEditorModal({
     });
   };
 
-  const handleStagePointerUp = () => {
+  const handleStagePointerUp = (e: ReactPointerEvent<HTMLElement>) => {
+    e.stopPropagation();
     if (activeStroke) {
       setStrokes((prev) => [...prev, activeStroke]);
       setActiveStroke(null);
@@ -505,10 +572,25 @@ export function PhotoEditorModal({
     textDragRef.current = null;
   };
 
+  const handleZoomChange = (nextPct: number) => {
+    const zoom = Math.max(1, Math.min(2.5, nextPct / 100));
+    const targetW = Math.max(MIN_CROP_FRAC, Math.min(1, baseCropSize.w / zoom));
+    const targetH = Math.max(MIN_CROP_FRAC, Math.min(1, baseCropSize.h / zoom));
+    setCropBox((prev) => {
+      const cx = prev.x + prev.w / 2;
+      const cy = prev.y + prev.h / 2;
+      return {
+        x: Math.max(0, Math.min(1 - targetW, cx - targetW / 2)),
+        y: Math.max(0, Math.min(1 - targetH, cy - targetH / 2)),
+        w: targetW,
+        h: targetH,
+      };
+    });
+  };
+
   const handleRotate = () => {
     const nextRot = ((rotationDeg + 90) % 360) as 0 | 90 | 180 | 270;
     setRotationDeg(nextRot);
-    // Keep existing strokes & text pinned to rotated photo coordinates: (x, y) -> (1 - y, x)
     setStrokes((prev) =>
       prev.map((st) => ({
         ...st,
@@ -529,7 +611,6 @@ export function PhotoEditorModal({
 
   const handleFlipX = () => {
     setFlipX((prev) => !prev);
-    // Keep existing strokes & text pinned to mirrored coordinates: (x, y) -> (1 - x, y)
     setStrokes((prev) =>
       prev.map((st) => ({
         ...st,
@@ -550,6 +631,7 @@ export function PhotoEditorModal({
 
   const handleAddTextOverlay = (e: FormEvent) => {
     e.preventDefault();
+    e.stopPropagation();
     const trimmed = textDraft.trim().slice(0, 48);
     if (!trimmed) return;
     const id = `txt_${Date.now()}`;
@@ -641,6 +723,7 @@ export function PhotoEditorModal({
       const maxDim = mode === 'profile' ? 450 : 760;
       const maxBytes = mode === 'profile' ? 140000 : 82000;
       const dataUrl = renderEditedPhotoDataUrl(loadedImg, params, maxDim, maxBytes);
+      setSaving(false);
       onConfirm(dataUrl);
     } catch (err) {
       setLoadError(
@@ -650,7 +733,7 @@ export function PhotoEditorModal({
     }
   };
 
-  if (!source) return null;
+  if (!source || typeof document === 'undefined') return null;
 
   const hasEdits =
     rotationDeg !== 0 ||
@@ -659,43 +742,50 @@ export function PhotoEditorModal({
     contrast !== 100 ||
     saturate !== 100 ||
     strokes.length > 0 ||
-    textOverlays.length > 0;
+    textOverlays.length > 0 ||
+    currentZoomPct > 100;
 
-  return (
+  const showSideColorPalette = activeTool === 'draw' || activeTool === 'text';
+
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-label={title || 'Studio photo'}
-      className="fixed inset-0 z-[130] bg-[#06130E] text-white flex flex-col select-none"
+      onClick={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
+      className="fixed inset-0 z-[140] bg-black text-white flex flex-col select-none"
     >
-      {/* Top Messenger-Style Floating Action Header */}
-      <div className="px-3 sm:px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2.5 flex items-center justify-between gap-2 bg-black/45 border-b border-white/10 shrink-0">
+      {/* WhatsApp-Style Pure Black Top Toolbar */}
+      <div className="px-3 sm:px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2.5 flex items-center justify-between gap-2 bg-gradient-to-b from-black/95 to-black/60 shrink-0 z-30">
         <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
-            onClick={onCancel}
+            onClick={(e) => {
+              e.stopPropagation();
+              onCancel();
+            }}
             aria-label="Fermer"
-            title="Annuler"
-            className="w-10 h-10 rounded-full flex items-center justify-center bg-white/10 hover:bg-white/20 text-white transition cursor-pointer shrink-0"
+            title="Fermer sans enregistrer"
+            className="w-10 h-10 rounded-full flex items-center justify-center bg-white/12 hover:bg-white/22 text-white transition cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
-          <div className="min-w-0 hidden sm:block">
-            <div className="text-xs font-semibold text-white truncate">
-              {title || (mode === 'profile' ? 'Photo de profil' : 'Photo du logement')}
+
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-white truncate max-w-[140px] sm:max-w-xs">
+              {title || (mode === 'profile' ? 'Photo de profil' : 'Modifier la photo')}
             </div>
             {queueBadge && (
-              <div className="text-[11px] font-mono text-[#FDE68A]">{queueBadge}</div>
+              <div className="text-[11px] font-mono text-[#25D366] font-semibold">
+                Photo {queueBadge}
+              </div>
             )}
           </div>
-          {queueBadge && (
-            <span className="sm:hidden text-xs font-mono font-semibold text-[#FDE68A]">
-              {queueBadge}
-            </span>
-          )}
         </div>
 
-        {/* WhatsApp-Inspired Top Right Tool Icons */}
+        {/* Right Tool Icons (Crop, Draw, Text, Filters + Undo/Reset) */}
         <div className="flex items-center gap-1.5">
           {activeTool === 'draw' && strokes.length > 0 && (
             <button
@@ -703,7 +793,7 @@ export function PhotoEditorModal({
               onClick={handleUndoStroke}
               aria-label="Annuler le dernier tracé"
               title="Annuler le dernier tracé"
-              className="w-10 h-10 rounded-full flex items-center justify-center bg-white/10 hover:bg-white/20 text-white transition cursor-pointer"
+              className="w-10 h-10 rounded-full flex items-center justify-center bg-white/12 hover:bg-white/22 text-white transition cursor-pointer"
             >
               <Undo2 className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -712,11 +802,23 @@ export function PhotoEditorModal({
             <button
               type="button"
               onClick={handleResetAll}
-              aria-label="Tout réinitialiser"
-              title="Réinitialiser"
-              className="w-10 h-10 rounded-full flex items-center justify-center bg-white/10 hover:bg-white/20 text-white/85 transition cursor-pointer"
+              aria-label="Réinitialiser"
+              title="Tout réinitialiser"
+              className="w-10 h-10 rounded-full flex items-center justify-center bg-white/12 hover:bg-white/22 text-white/85 transition cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" aria-hidden="true" />
+            </button>
+          )}
+          {canSkip && onSkip && (
+            <button
+              type="button"
+              onClick={onSkip}
+              aria-label="Passer cette photo"
+              title="Passer cette photo"
+              className="h-10 px-2.5 rounded-full flex items-center gap-1 bg-white/12 hover:bg-white/22 text-white text-xs font-medium transition cursor-pointer"
+            >
+              <SkipForward className="w-3.5 h-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Passer</span>
             </button>
           )}
 
@@ -727,8 +829,8 @@ export function PhotoEditorModal({
             title="Rogner & Pivoter"
             className={`w-10 h-10 rounded-full flex items-center justify-center transition cursor-pointer ${
               activeTool === 'crop'
-                ? 'bg-[#FDE68A] text-[#082B20]'
-                : 'bg-white/10 text-white hover:bg-white/20'
+                ? 'bg-[#25D366] text-[#052311]'
+                : 'bg-white/12 text-white hover:bg-white/22'
             }`}
           >
             <Crop className="w-4 h-4" aria-hidden="true" />
@@ -737,12 +839,12 @@ export function PhotoEditorModal({
           <button
             type="button"
             onClick={() => setActiveTool('draw')}
-            aria-label="Dessiner sur la photo"
+            aria-label="Dessiner"
             title="Dessiner"
             className={`w-10 h-10 rounded-full flex items-center justify-center transition cursor-pointer ${
               activeTool === 'draw'
-                ? 'bg-[#FDE68A] text-[#082B20]'
-                : 'bg-white/10 text-white hover:bg-white/20'
+                ? 'bg-[#25D366] text-[#052311]'
+                : 'bg-white/12 text-white hover:bg-white/22'
             }`}
           >
             <Pencil className="w-4 h-4" aria-hidden="true" />
@@ -751,12 +853,12 @@ export function PhotoEditorModal({
           <button
             type="button"
             onClick={() => setActiveTool('text')}
-            aria-label="Ajouter un texte"
-            title="Texte"
+            aria-label="Texte"
+            title="Ajouter du texte"
             className={`w-10 h-10 rounded-full flex items-center justify-center transition cursor-pointer ${
               activeTool === 'text'
-                ? 'bg-[#FDE68A] text-[#082B20]'
-                : 'bg-white/10 text-white hover:bg-white/20'
+                ? 'bg-[#25D366] text-[#052311]'
+                : 'bg-white/12 text-white hover:bg-white/22'
             }`}
           >
             <Type className="w-4 h-4" aria-hidden="true" />
@@ -765,12 +867,12 @@ export function PhotoEditorModal({
           <button
             type="button"
             onClick={() => setActiveTool('adjust')}
-            aria-label="Filtres et luminosité"
+            aria-label="Filtres et lumière"
             title="Filtres & Retouches"
             className={`w-10 h-10 rounded-full flex items-center justify-center transition cursor-pointer ${
               activeTool === 'adjust'
-                ? 'bg-[#FDE68A] text-[#082B20]'
-                : 'bg-white/10 text-white hover:bg-white/20'
+                ? 'bg-[#25D366] text-[#052311]'
+                : 'bg-white/12 text-white hover:bg-white/22'
             }`}
           >
             <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
@@ -778,10 +880,39 @@ export function PhotoEditorModal({
         </div>
       </div>
 
-      {/* Center Full-Screen Canvas Stage */}
-      <div className="flex-1 min-h-0 flex items-center justify-center p-3 sm:p-6 overflow-hidden">
+      {/* Center Full-Screen Photo Stage */}
+      <div className="relative flex-1 min-h-0 flex items-center justify-center px-3 py-2 sm:p-5 overflow-hidden bg-black">
+        {/* WhatsApp-style Vertical Color Bar on the right for Draw & Text */}
+        {showSideColorPalette && loadedImg && !loadError && (
+          <div className="absolute right-3 top-1/2 -translate-y-1/2 z-30 flex flex-col items-center gap-2 py-2.5 px-1.5 rounded-full bg-black/55 backdrop-blur-xs border border-white/15">
+            {INK_COLORS.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                aria-label={`Couleur ${c.label}`}
+                onClick={() => {
+                  setInkColor(c.value);
+                  if (activeTool === 'text' && selectedTextId) {
+                    setTextOverlays((prev) =>
+                      prev.map((item) =>
+                        item.id === selectedTextId ? { ...item, color: c.value } : item
+                      )
+                    );
+                  }
+                }}
+                style={{ backgroundColor: c.value }}
+                className={`w-6 h-6 rounded-full border-2 transition cursor-pointer ${
+                  inkColor === c.value
+                    ? 'border-[#25D366] scale-125 ring-2 ring-white/40'
+                    : 'border-white/50 hover:scale-110'
+                }`}
+              />
+            ))}
+          </div>
+        )}
+
         {loadError ? (
-          <div className="py-10 px-5 text-center space-y-3 max-w-sm rounded-2xl bg-black/50 border border-white/15">
+          <div className="py-8 px-5 text-center space-y-3 max-w-sm rounded-2xl bg-[#111] border border-white/15">
             <p className="text-xs text-[#FCA5A5] leading-relaxed">{loadError}</p>
             <button
               type="button"
@@ -793,7 +924,7 @@ export function PhotoEditorModal({
           </div>
         ) : !loadedImg ? (
           <div className="flex flex-col items-center gap-2 text-xs text-white/75">
-            <Loader2 className="w-7 h-7 animate-spin text-[#FDE68A]" aria-hidden="true" />
+            <Loader2 className="w-7 h-7 animate-spin text-[#25D366]" aria-hidden="true" />
             <span>Préparation de la photo…</span>
           </div>
         ) : (
@@ -803,7 +934,7 @@ export function PhotoEditorModal({
             onPointerMove={handleStagePointerMove}
             onPointerUp={handleStagePointerUp}
             onPointerCancel={handleStagePointerUp}
-            className={`relative inline-block max-w-full max-h-full touch-none overflow-hidden rounded-lg shadow-2xl ${
+            className={`relative inline-block max-w-full max-h-full touch-none overflow-hidden rounded-md ${
               activeTool === 'draw' ? 'cursor-crosshair' : ''
             }`}
             style={{
@@ -816,52 +947,30 @@ export function PhotoEditorModal({
               className="block w-full h-full object-contain pointer-events-none"
             />
 
-            {/* Interactive Crop Frame (visible cleanly as subtle frame outside crop tool, active handles in crop tool) */}
-            <div
-              onPointerDown={(e) => handleStartCropDrag(e, 'move')}
-              style={{
-                left: `${cropBox.x * 100}%`,
-                top: `${cropBox.y * 100}%`,
-                width: `${cropBox.w * 100}%`,
-                height: `${cropBox.h * 100}%`,
-                boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.56)',
-              }}
-              className={`absolute ${
-                activeTool === 'crop'
-                  ? 'border-2 border-white cursor-move touch-none'
-                  : 'border border-white/40 pointer-events-none'
-              }`}
-            >
-              {mode === 'profile' && (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 rounded-full border border-white/80"
-                />
-              )}
-
-              {activeTool === 'crop' && (
-                <>
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 grid grid-cols-3 grid-rows-3"
-                  >
-                    <div className="border-r border-b border-white/25" />
-                    <div className="border-r border-b border-white/25" />
-                    <div className="border-b border-white/25" />
-                    <div className="border-r border-b border-white/25" />
-                    <div className="border-r border-b border-white/25" />
-                    <div className="border-b border-white/25" />
-                    <div className="border-r border-white/25" />
-                    <div className="border-r border-white/25" />
-                    <div />
-                  </div>
-
-                  {(
+            {/* Crop Frame & WhatsApp Circular Profile Cutout */}
+            {mode === 'profile' ? (
+              <div
+                onPointerDown={(e) => handleStartCropDrag(e, 'move')}
+                style={{
+                  left: `${cropBox.x * 100}%`,
+                  top: `${cropBox.y * 100}%`,
+                  width: `${cropBox.w * 100}%`,
+                  height: `${cropBox.h * 100}%`,
+                  boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.66)',
+                }}
+                className={`absolute rounded-full border-2 ${
+                  activeTool === 'crop'
+                    ? 'border-white cursor-move touch-none'
+                    : 'border-white/55 pointer-events-none'
+                }`}
+              >
+                {activeTool === 'crop' &&
+                  (
                     [
-                      { id: 'nw', pos: '-top-5 -left-5', corner: 'top-4 left-4 border-t-4 border-l-4' },
-                      { id: 'ne', pos: '-top-5 -right-5', corner: 'top-4 right-4 border-t-4 border-r-4' },
-                      { id: 'sw', pos: '-bottom-5 -left-5', corner: 'bottom-4 left-4 border-b-4 border-l-4' },
-                      { id: 'se', pos: '-bottom-5 -right-5', corner: 'bottom-4 right-4 border-b-4 border-r-4' },
+                      { id: 'nw', pos: '-top-5 -left-5', corner: 'top-4 left-4 border-t-4 border-l-4', cursor: 'cursor-nwse-resize' },
+                      { id: 'ne', pos: '-top-5 -right-5', corner: 'top-4 right-4 border-t-4 border-r-4', cursor: 'cursor-nesw-resize' },
+                      { id: 'sw', pos: '-bottom-5 -left-5', corner: 'bottom-4 left-4 border-b-4 border-l-4', cursor: 'cursor-nesw-resize' },
+                      { id: 'se', pos: '-bottom-5 -right-5', corner: 'bottom-4 right-4 border-b-4 border-r-4', cursor: 'cursor-nwse-resize' },
                     ] as const
                   ).map((h) => (
                     <button
@@ -869,18 +978,109 @@ export function PhotoEditorModal({
                       type="button"
                       aria-label={`Redimensionner coin ${h.id}`}
                       onPointerDown={(e) => handleStartCropDrag(e, h.id)}
-                      className={`absolute ${h.pos} w-11 h-11 flex items-center justify-center touch-none cursor-nwse-resize z-10`}
+                      className={`absolute ${h.pos} w-11 h-11 flex items-center justify-center touch-none ${h.cursor} z-10`}
                     >
                       <span
-                        className={`pointer-events-none absolute w-4 h-4 border-[#FDE68A] ${h.corner}`}
+                        className={`pointer-events-none absolute w-4 h-4 rounded-sm border-white ${h.corner}`}
                       />
                     </button>
                   ))}
-                </>
-              )}
-            </div>
+              </div>
+            ) : (
+              <div
+                onPointerDown={(e) => handleStartCropDrag(e, 'move')}
+                style={{
+                  left: `${cropBox.x * 100}%`,
+                  top: `${cropBox.y * 100}%`,
+                  width: `${cropBox.w * 100}%`,
+                  height: `${cropBox.h * 100}%`,
+                  boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.62)',
+                }}
+                className={`absolute ${
+                  activeTool === 'crop'
+                    ? 'border-2 border-white cursor-move touch-none'
+                    : 'border border-white/50 pointer-events-none'
+                }`}
+              >
+                {activeTool === 'crop' && (
+                  <>
+                    {/* Rule-of-thirds grid */}
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 grid grid-cols-3 grid-rows-3"
+                    >
+                      <div className="border-r border-b border-white/30" />
+                      <div className="border-r border-b border-white/30" />
+                      <div className="border-b border-white/30" />
+                      <div className="border-r border-b border-white/30" />
+                      <div className="border-r border-b border-white/30" />
+                      <div className="border-b border-white/30" />
+                      <div className="border-r border-white/30" />
+                      <div className="border-r border-white/30" />
+                      <div />
+                    </div>
 
-            {/* Interactive Text Drag Targets when Text Tool is active */}
+                    {/* 4 Corner Handles (44px touch targets) */}
+                    {(
+                      [
+                        { id: 'nw', pos: '-top-5 -left-5', corner: 'top-4 left-4 border-t-4 border-l-4', cursor: 'cursor-nwse-resize' },
+                        { id: 'ne', pos: '-top-5 -right-5', corner: 'top-4 right-4 border-t-4 border-r-4', cursor: 'cursor-nesw-resize' },
+                        { id: 'sw', pos: '-bottom-5 -left-5', corner: 'bottom-4 left-4 border-b-4 border-l-4', cursor: 'cursor-nesw-resize' },
+                        { id: 'se', pos: '-bottom-5 -right-5', corner: 'bottom-4 right-4 border-b-4 border-r-4', cursor: 'cursor-nwse-resize' },
+                      ] as const
+                    ).map((h) => (
+                      <button
+                        key={h.id}
+                        type="button"
+                        aria-label={`Redimensionner coin ${h.id}`}
+                        onPointerDown={(e) => handleStartCropDrag(e, h.id)}
+                        className={`absolute ${h.pos} w-11 h-11 flex items-center justify-center touch-none ${h.cursor} z-10`}
+                      >
+                        <span
+                          className={`pointer-events-none absolute w-4 h-4 border-[#25D366] ${h.corner}`}
+                        />
+                      </button>
+                    ))}
+
+                    {/* 4 Side Edge Handles (WhatsApp-style edge crop dragging) */}
+                    <button
+                      type="button"
+                      aria-label="Ajuster bord haut"
+                      onPointerDown={(e) => handleStartCropDrag(e, 'n')}
+                      className="absolute -top-4 left-1/2 -translate-x-1/2 w-12 h-8 flex items-center justify-center touch-none cursor-ns-resize z-10"
+                    >
+                      <span className="pointer-events-none w-7 h-1 rounded-full bg-white shadow" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Ajuster bord bas"
+                      onPointerDown={(e) => handleStartCropDrag(e, 's')}
+                      className="absolute -bottom-4 left-1/2 -translate-x-1/2 w-12 h-8 flex items-center justify-center touch-none cursor-ns-resize z-10"
+                    >
+                      <span className="pointer-events-none w-7 h-1 rounded-full bg-white shadow" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Ajuster bord gauche"
+                      onPointerDown={(e) => handleStartCropDrag(e, 'w')}
+                      className="absolute top-1/2 -translate-y-1/2 -left-4 w-8 h-12 flex items-center justify-center touch-none cursor-ew-resize z-10"
+                    >
+                      <span className="pointer-events-none h-7 w-1 rounded-full bg-white shadow" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Ajuster bord droit"
+                      onPointerDown={(e) => handleStartCropDrag(e, 'e')}
+                      className="absolute top-1/2 -translate-y-1/2 -right-4 w-8 h-12 flex items-center justify-center touch-none cursor-ew-resize z-10"
+                    >
+                      <span className="pointer-events-none h-7 w-1 rounded-full bg-white shadow" />
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+
+            {/* Draggable Text Overlay Targets */}
             {activeTool === 'text' &&
               textOverlays.map((item) => {
                 const isSelected = selectedTextId === item.id;
@@ -894,7 +1094,7 @@ export function PhotoEditorModal({
                     }}
                     className={`absolute -translate-x-1/2 -translate-y-1/2 px-3 py-1.5 rounded-lg cursor-move touch-none z-20 ${
                       isSelected
-                        ? 'ring-2 ring-[#FDE68A] bg-black/25'
+                        ? 'ring-2 ring-[#25D366] bg-black/25'
                         : 'hover:ring-1 hover:ring-white/60'
                     }`}
                   >
@@ -908,91 +1108,94 @@ export function PhotoEditorModal({
         )}
       </div>
 
-      {/* Bottom Messenger-Style Controls + Round Confirm Button */}
-      <div className="px-3 sm:px-5 pt-2.5 pb-[max(0.9rem,env(safe-area-inset-bottom))] bg-black/60 border-t border-white/10 shrink-0">
+      {/* Bottom WhatsApp-Style Controls Bar + Iconic Green Confirm Button */}
+      <div className="px-3 sm:px-5 pt-2.5 pb-[max(0.9rem,env(safe-area-inset-bottom))] bg-gradient-to-t from-black via-black/95 to-black/75 border-t border-white/10 shrink-0 z-30">
         <div className="max-w-3xl mx-auto flex items-end gap-3">
-          {/* Active Tool Controls */}
-          <div className="flex-1 min-w-0 space-y-2">
+          {/* Tool-specific controls */}
+          <div className="flex-1 min-w-0 space-y-2.5">
             {activeTool === 'crop' && (
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleRotate}
-                  className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-full bg-white/12 hover:bg-white/20 text-xs font-medium text-white cursor-pointer"
-                >
-                  <RotateCw className="w-3.5 h-3.5 text-[#FDE68A]" aria-hidden="true" />
-                  <span>Pivoter</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleFlipX}
-                  className={`inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer transition ${
-                    flipX
-                      ? 'bg-[#FDE68A] text-[#082B20]'
-                      : 'bg-white/12 hover:bg-white/20 text-white'
-                  }`}
-                >
-                  <FlipHorizontal2 className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Miroir</span>
-                </button>
+              <div className="space-y-2">
+                {/* Zoom Slider */}
+                <label className="flex items-center gap-2.5 text-[11px] text-white/80 max-w-xs">
+                  <ZoomIn className="w-3.5 h-3.5 text-[#25D366] shrink-0" aria-hidden="true" />
+                  <input
+                    type="range"
+                    min={100}
+                    max={250}
+                    value={currentZoomPct}
+                    onChange={(e) => handleZoomChange(Number(e.target.value))}
+                    aria-label="Zoom cadrage"
+                    className="flex-1 accent-[#25D366] cursor-pointer"
+                  />
+                  <span className="font-mono tabular-nums text-[#25D366] w-9 text-right">
+                    {currentZoomPct}%
+                  </span>
+                </label>
 
-                {mode === 'listing' && (
-                  <div className="flex items-center gap-1 p-1 rounded-full bg-white/10">
-                    {LISTING_ASPECT_OPTIONS.map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => handleSelectAspect(opt.id)}
-                        className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition cursor-pointer ${
-                          aspectId === opt.id
-                            ? 'bg-white text-[#082B20]'
-                            : 'text-white/80 hover:text-white'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleRotate}
+                    className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-full bg-white/12 hover:bg-white/22 text-xs font-medium text-white cursor-pointer"
+                  >
+                    <RotateCw className="w-3.5 h-3.5 text-[#25D366]" aria-hidden="true" />
+                    <span>Pivoter</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleFlipX}
+                    className={`inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer transition ${
+                      flipX
+                        ? 'bg-[#25D366] text-[#052311]'
+                        : 'bg-white/12 hover:bg-white/22 text-white'
+                    }`}
+                  >
+                    <FlipHorizontal2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Miroir</span>
+                  </button>
+
+                  {mode === 'listing' && (
+                    <div className="flex items-center gap-1 p-1 rounded-full bg-white/10">
+                      {LISTING_ASPECT_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => handleSelectAspect(opt.id)}
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition cursor-pointer ${
+                            aspectId === opt.id
+                              ? 'bg-white text-black'
+                              : 'text-white/80 hover:text-white'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 
             {activeTool === 'draw' && (
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex items-center gap-1.5">
-                    {INK_COLORS.map((c) => (
-                      <button
-                        key={c.id}
-                        type="button"
-                        aria-label={`Couleur ${c.label}`}
-                        onClick={() => setInkColor(c.value)}
-                        style={{ backgroundColor: c.value }}
-                        className={`w-7 h-7 rounded-full border-2 transition cursor-pointer ${
-                          inkColor === c.value
-                            ? 'border-[#FDE68A] scale-110 ring-2 ring-white/40'
-                            : 'border-white/40'
-                        }`}
-                      />
-                    ))}
-                  </div>
-
-                  <div className="flex items-center gap-1 p-1 rounded-full bg-white/10 ml-auto sm:ml-2">
-                    {BRUSH_SIZES.map((b) => (
-                      <button
-                        key={b.id}
-                        type="button"
-                        onClick={() => setBrushSizeFrac(b.sizeFrac)}
-                        className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition cursor-pointer ${
-                          brushSizeFrac === b.sizeFrac
-                            ? 'bg-[#FDE68A] text-[#082B20]'
-                            : 'text-white/80 hover:text-white'
-                        }`}
-                      >
-                        {b.label}
-                      </button>
-                    ))}
-                  </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-white/75">
+                  Dessinez directement avec votre doigt sur la photo.
+                </p>
+                <div className="flex items-center gap-1 p-1 rounded-full bg-white/12">
+                  {BRUSH_SIZES.map((b) => (
+                    <button
+                      key={b.id}
+                      type="button"
+                      onClick={() => setBrushSizeFrac(b.sizeFrac)}
+                      className={`px-3 py-1.5 rounded-full text-[11px] font-semibold transition cursor-pointer ${
+                        brushSizeFrac === b.sizeFrac
+                          ? 'bg-[#25D366] text-[#052311]'
+                          : 'text-white/80 hover:text-white'
+                      }`}
+                    >
+                      {b.label}
+                    </button>
+                  ))}
                 </div>
               </div>
             )}
@@ -1004,15 +1207,15 @@ export function PhotoEditorModal({
                     type="text"
                     value={textDraft}
                     onChange={(e) => setTextDraft(e.target.value)}
-                    placeholder="Écrire sur la photo…"
+                    placeholder="Écrire un texte sur la photo…"
                     maxLength={48}
-                    className="flex-1 min-w-0 min-h-[40px] rounded-full bg-white text-[#082B20] placeholder-[#6B7280] px-3.5 py-1.5 text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#FDE68A]"
+                    className="flex-1 min-w-0 min-h-[42px] rounded-full bg-[#1F2C34] text-white placeholder-white/55 px-4 py-2 text-xs sm:text-sm font-medium border border-white/15 focus:outline-none focus:ring-2 focus:ring-[#25D366]"
                   />
                   <button
                     type="submit"
                     disabled={!textDraft.trim()}
                     aria-label="Ajouter le texte"
-                    className="min-h-[40px] px-3.5 py-1.5 rounded-full bg-[#FDE68A] text-[#082B20] disabled:opacity-40 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
+                    className="min-h-[42px] px-3.5 py-2 rounded-full bg-[#25D366] text-[#052311] disabled:opacity-40 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
                   >
                     <Plus className="w-4 h-4" aria-hidden="true" />
                     <span>Ajouter</span>
@@ -1020,44 +1223,16 @@ export function PhotoEditorModal({
                 </form>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex items-center gap-1.5">
-                    {INK_COLORS.map((c) => (
-                      <button
-                        key={c.id}
-                        type="button"
-                        aria-label={`Couleur texte ${c.label}`}
-                        onClick={() => {
-                          setInkColor(c.value);
-                          if (selectedTextId) {
-                            setTextOverlays((prev) =>
-                              prev.map((item) =>
-                                item.id === selectedTextId
-                                  ? { ...item, color: c.value }
-                                  : item
-                              )
-                            );
-                          }
-                        }}
-                        style={{ backgroundColor: c.value }}
-                        className={`w-6 h-6 rounded-full border-2 transition cursor-pointer ${
-                          inkColor === c.value
-                            ? 'border-[#FDE68A] scale-110'
-                            : 'border-white/40'
-                        }`}
-                      />
-                    ))}
-                  </div>
-
                   <button
                     type="button"
                     onClick={() => setTextBackdrop((prev) => !prev)}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-medium cursor-pointer ${
+                    className={`px-3 py-1 rounded-full text-[11px] font-semibold cursor-pointer ${
                       textBackdrop
-                        ? 'bg-white text-[#082B20]'
+                        ? 'bg-white text-black'
                         : 'bg-white/12 text-white/85'
                     }`}
                   >
-                    Fond
+                    Fond texte : {textBackdrop ? 'Activé' : 'Désactivé'}
                   </button>
 
                   {selectedTextId && (
@@ -1069,10 +1244,10 @@ export function PhotoEditorModal({
                         );
                         setSelectedTextId(null);
                       }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#B91C1C] text-white text-[11px] font-medium cursor-pointer"
+                      className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#B91C1C] text-white text-[11px] font-semibold cursor-pointer"
                     >
                       <Trash2 className="w-3 h-3" aria-hidden="true" />
-                      <span>Supprimer texte</span>
+                      <span>Supprimer le texte</span>
                     </button>
                   )}
                 </div>
@@ -1096,10 +1271,10 @@ export function PhotoEditorModal({
                           setContrast(preset.contrast);
                           setSaturate(preset.saturate);
                         }}
-                        className={`px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition cursor-pointer ${
+                        className={`px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition cursor-pointer ${
                           isActive
-                            ? 'bg-[#FDE68A] text-[#082B20] font-semibold'
-                            : 'bg-white/12 text-white/90 hover:bg-white/20'
+                            ? 'bg-[#25D366] text-[#052311] font-semibold'
+                            : 'bg-white/12 text-white/90 hover:bg-white/22'
                         }`}
                       >
                         {preset.label}
@@ -1111,7 +1286,7 @@ export function PhotoEditorModal({
                 <div className="grid grid-cols-3 gap-2.5 text-[11px]">
                   <label className="space-y-0.5 block">
                     <span className="text-white/75 block truncate">
-                      Lumière <strong className="font-mono text-[#FDE68A]">{brightness}%</strong>
+                      Lumière <strong className="font-mono text-[#25D366]">{brightness}%</strong>
                     </span>
                     <input
                       type="range"
@@ -1119,12 +1294,12 @@ export function PhotoEditorModal({
                       max={145}
                       value={brightness}
                       onChange={(e) => setBrightness(Number(e.target.value))}
-                      className="w-full accent-[#FDE68A] cursor-pointer"
+                      className="w-full accent-[#25D366] cursor-pointer"
                     />
                   </label>
                   <label className="space-y-0.5 block">
                     <span className="text-white/75 block truncate">
-                      Contraste <strong className="font-mono text-[#FDE68A]">{contrast}%</strong>
+                      Contraste <strong className="font-mono text-[#25D366]">{contrast}%</strong>
                     </span>
                     <input
                       type="range"
@@ -1132,12 +1307,12 @@ export function PhotoEditorModal({
                       max={145}
                       value={contrast}
                       onChange={(e) => setContrast(Number(e.target.value))}
-                      className="w-full accent-[#FDE68A] cursor-pointer"
+                      className="w-full accent-[#25D366] cursor-pointer"
                     />
                   </label>
                   <label className="space-y-0.5 block">
                     <span className="text-white/75 block truncate">
-                      Couleurs <strong className="font-mono text-[#FDE68A]">{saturate}%</strong>
+                      Couleurs <strong className="font-mono text-[#25D366]">{saturate}%</strong>
                     </span>
                     <input
                       type="range"
@@ -1145,7 +1320,7 @@ export function PhotoEditorModal({
                       max={150}
                       value={saturate}
                       onChange={(e) => setSaturate(Number(e.target.value))}
-                      className="w-full accent-[#FDE68A] cursor-pointer"
+                      className="w-full accent-[#25D366] cursor-pointer"
                     />
                   </label>
                 </div>
@@ -1153,23 +1328,27 @@ export function PhotoEditorModal({
             )}
           </div>
 
-          {/* Iconic Round Green Confirm FAB (like WhatsApp's send/apply button) */}
+          {/* Iconic WhatsApp-Style Round Green Confirm Button */}
           <button
             type="button"
             disabled={!loadedImg || saving || Boolean(loadError)}
-            onClick={handleApply}
+            onClick={(e) => {
+              e.stopPropagation();
+              handleApply();
+            }}
             aria-label="Valider la photo"
             title="Valider la photo"
-            className="w-14 h-14 rounded-full bg-[#10B981] hover:bg-[#059669] active:scale-95 disabled:opacity-45 text-white flex items-center justify-center shadow-[0_8px_28px_rgba(16,185,129,0.5)] transition cursor-pointer shrink-0"
+            className="w-14 h-14 rounded-full bg-[#25D366] hover:bg-[#1EBE5D] active:scale-95 disabled:opacity-45 text-[#052311] flex items-center justify-center shadow-[0_8px_28px_rgba(37,211,102,0.45)] transition cursor-pointer shrink-0"
           >
             {saving ? (
               <Loader2 className="w-6 h-6 animate-spin" aria-hidden="true" />
             ) : (
-              <Check className="w-7 h-7" strokeWidth={2.5} aria-hidden="true" />
+              <Check className="w-7 h-7" strokeWidth={2.75} aria-hidden="true" />
             )}
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

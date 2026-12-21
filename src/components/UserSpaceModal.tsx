@@ -359,12 +359,13 @@ export function UserSpaceModal({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Mon Espace Personnel Le Labyrinthe Kolda"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 sm:p-5 overflow-y-auto"
-    >
+    <>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Mon Espace Personnel Le Labyrinthe Kolda"
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 sm:p-5 overflow-y-auto"
+      >
       <div className="bg-white border border-[#E4E7E5] rounded-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden shadow-[0_24px_60px_rgba(20,23,26,0.2)]">
         {/* Header with Unique Identity Summary */}
         <div className="px-5 py-4 sm:px-6 border-b border-[#E4E7E5] bg-[#F7F8F7] flex items-center justify-between gap-4">
@@ -1446,6 +1447,7 @@ export function UserSpaceModal({
           </button>
         </div>
       </div>
+      </div>
 
       <PhotoEditorModal
         source={editingProfilePhoto}
@@ -1457,6 +1459,6 @@ export function UserSpaceModal({
         }}
         onCancel={() => setEditingProfilePhoto(null)}
       />
-    </div>
+    </>
   );
 }

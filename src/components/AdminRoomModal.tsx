@@ -309,6 +309,16 @@ export function AdminRoomModal({
     }
   };
 
+  const handleSkipPhotoEdit = () => {
+    if (!photoEditSession) return;
+    const nextIdx = photoEditSession.index + 1;
+    if (photoEditSession.replaceIndex === undefined && nextIdx < photoEditSession.queue.length) {
+      setPhotoEditSession({ ...photoEditSession, index: nextIdx });
+    } else {
+      setPhotoEditSession(null);
+    }
+  };
+
   const handleRemovePhoto = (index: number) => {
     setPhotos((prev) => {
       const next = prev.filter((_, i) => i !== index);
@@ -453,13 +463,14 @@ export function AdminRoomModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#14171A]/50 backdrop-blur-[2px]"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="admin-room-modal-title"
-      onClick={onClose}
-    >
+    <>
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#14171A]/50 backdrop-blur-[2px]"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="admin-room-modal-title"
+        onClick={onClose}
+      >
       <div
         className="bg-white border border-[#E4E7E5] rounded-xl max-w-2xl w-full max-h-[92vh] overflow-y-auto p-6 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
@@ -1209,6 +1220,7 @@ export function AdminRoomModal({
           </div>
         )}
       </div>
+      </div>
 
       <PhotoEditorModal
         source={photoEditSession ? photoEditSession.queue[photoEditSession.index] : null}
@@ -1219,9 +1231,15 @@ export function AdminRoomModal({
             ? `${photoEditSession.index + 1}/${photoEditSession.queue.length}`
             : undefined
         }
+        canSkip={Boolean(
+          photoEditSession &&
+            photoEditSession.queue.length > 1 &&
+            photoEditSession.replaceIndex === undefined
+        )}
+        onSkip={handleSkipPhotoEdit}
         onConfirm={handleConfirmPhotoEdit}
         onCancel={() => setPhotoEditSession(null)}
       />
-    </div>
+    </>
   );
 }
