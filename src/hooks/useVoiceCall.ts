@@ -4,6 +4,8 @@ import {
   addDoc,
   collection,
   doc,
+  getDoc,
+  increment,
   limit,
   onSnapshot,
   query,
@@ -11,11 +13,13 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
   type Timestamp,
   type Unsubscribe,
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import {
+  COORDINATOR_WHATSAPP_LOCAL,
   type ChatSenderRole,
   type UserProfile,
   type VoiceCallRecord,
@@ -28,6 +32,7 @@ import {
   startOutgoingRingtone,
   stopCallTones,
 } from '../utils/callAudio';
+import { formatPhoneDisplay, isValidPhone } from '../utils/whatsapp';
 
 export type CallPhase =
   | 'idle'
@@ -44,6 +49,8 @@ export interface StartCallParams {
   memberUid: string;
   calleeName: string;
   roomTitle?: string;
+  neighborhood?: string;
+  fallbackPhone?: string;
 }
 
 const RTC_CONFIG: RTCConfiguration = {
@@ -69,6 +76,13 @@ function makeCallId(): string {
   }
   const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
   return `call_${Date.now()}_${hex}`;
+}
+
+function formatDurationShort(totalSec: number): string {
+  const safe = Math.max(0, Math.floor(totalSec));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
 function toRecord(data: Record<string, unknown>, fallbackMemberUid: string): VoiceCallRecord {
@@ -149,6 +163,8 @@ export function useVoiceCall(params: {
   const [isMuted, setIsMuted] = useState(false);
   const [isSpeakerOn, setIsSpeakerOn] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [fallbackPhone, setFallbackPhone] = useState<string | null>(null);
+  const [lastCallTarget, setLastCallTarget] = useState<StartCallParams | null>(null);
 
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
@@ -160,14 +176,21 @@ export function useVoiceCall(params: {
   const outgoingTimerRef = useRef<number | null>(null);
   const resetTimerRef = useRef<number | null>(null);
   const durationIntervalRef = useRef<number | null>(null);
+  const durationSecRef = useRef<number>(0);
   const phaseRef = useRef<CallPhase>('idle');
   const seenCallIdsRef = useRef<Set<string>>(new Set());
+  const loggedCallIdsRef = useRef<Set<string>>(new Set());
+  const activeTargetRef = useRef<StartCallParams | null>(null);
 
   useEffect(() => {
     phaseRef.current = phase;
   }, [phase]);
 
-  // Keep a hidden <audio> element mounted in the DOM for reliable mobile playback
+  useEffect(() => {
+    durationSecRef.current = durationSec;
+  }, [durationSec]);
+
+  // Hidden <audio> element for reliable mobile audio output
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const audio = document.createElement('audio');
@@ -242,6 +265,122 @@ export function useVoiceCall(params: {
     pendingCandidatesRef.current = [];
   }, [clearTimers]);
 
+  // Write a real call event message into the conversation thread so the other party
+  // gets an instant unread alert, toast, notification, and 1-tap "Rappeler" button.
+  const logCallEventInConversation = useCallback(
+    async (opts: {
+      callId: string;
+      memberUid: string;
+      memberName: string;
+      neighborhood?: string;
+      senderRole: ChatSenderRole;
+      senderName: string;
+      text: string;
+      roomTitle?: string;
+    }) => {
+      if (!user || !opts.callId || loggedCallIdsRef.current.has(opts.callId)) return;
+      loggedCallIdsRef.current.add(opts.callId);
+
+      try {
+        const convRef = doc(db, 'conversations', opts.memberUid);
+        const msgRef = doc(collection(db, 'conversations', opts.memberUid, 'messages'));
+        const existingSnap = await getDoc(convRef);
+        const batch = writeBatch(db);
+        const safeText = opts.text.slice(0, 1000);
+        const safePreview = opts.text.slice(0, 200);
+        const safeRoomTitle = (opts.roomTitle || '').slice(0, 120);
+        const safeUserName = (opts.memberName || 'Membre').slice(0, 80);
+        const safeNeighborhood = (opts.neighborhood || 'Kolda').slice(0, 80);
+
+        if (!existingSnap.exists()) {
+          batch.set(convRef, {
+            userUid: opts.memberUid,
+            userName: safeUserName,
+            userNeighborhood: safeNeighborhood,
+            lastRoomId: '',
+            lastRoomTitle: safeRoomTitle,
+            lastMessageText: safePreview,
+            lastSenderRole: opts.senderRole,
+            unreadForAdmin: opts.senderRole === 'user' ? 1 : 0,
+            unreadForUser: opts.senderRole === 'admin' ? 1 : 0,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+            lastMessageAt: serverTimestamp(),
+          });
+        } else if (opts.senderRole === 'user') {
+          batch.update(convRef, {
+            userName: safeUserName,
+            userNeighborhood: safeNeighborhood,
+            ...(safeRoomTitle ? { lastRoomTitle: safeRoomTitle } : {}),
+            lastMessageText: safePreview,
+            lastSenderRole: 'user',
+            unreadForAdmin: increment(1),
+            lastMessageAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          batch.update(convRef, {
+            ...(safeRoomTitle ? { lastRoomTitle: safeRoomTitle } : {}),
+            lastMessageText: safePreview,
+            lastSenderRole: 'admin',
+            unreadForUser: increment(1),
+            lastMessageAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+
+        batch.set(msgRef, {
+          conversationId: opts.memberUid,
+          senderUid: user.uid,
+          senderRole: opts.senderRole,
+          senderName: opts.senderName.slice(0, 80),
+          text: safeText,
+          roomId: '',
+          roomTitle: safeRoomTitle,
+          messageType: 'text',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+
+        await batch.commit();
+      } catch {
+        // Never break call UI teardown if logging fails
+      }
+    },
+    [user]
+  );
+
+  // Resolve official fallback phone number for WhatsApp / normal phone call suggestions:
+  // - Member calling Admin -> always official coordinator number (77 938 52 43)
+  // - Admin calling Member -> member's saved phone in /users/{memberUid} (admin-only read)
+  //   or optionalFallbackPhone supplied from roomPrivateContacts.
+  const resolveFallbackPhone = useCallback(
+    async (memberUid: string, supplied?: string) => {
+      if (!isAdmin) {
+        setFallbackPhone(COORDINATOR_WHATSAPP_LOCAL);
+        return;
+      }
+      if (supplied && isValidPhone(supplied)) {
+        setFallbackPhone(formatPhoneDisplay(supplied));
+        return;
+      }
+      try {
+        const snap = await getDoc(doc(db, 'users', memberUid));
+        if (snap.exists()) {
+          const rawPhone = String(snap.data()?.phone ?? '').trim();
+          if (rawPhone && isValidPhone(rawPhone)) {
+            setFallbackPhone(formatPhoneDisplay(rawPhone));
+            return;
+          }
+        }
+      } catch {
+        // Ignore lookup errors
+      }
+      setFallbackPhone(null);
+    },
+    [isAdmin]
+  );
+
   const finishLocally = useCallback(
     (terminalPhase: 'ended' | 'declined' | 'missed' | 'error', err?: string) => {
       teardownMedia();
@@ -251,7 +390,10 @@ export function useVoiceCall(params: {
         setErrorMessage(null);
       }
       setPhase(terminalPhase);
-      if (terminalPhase !== 'error') {
+
+      // Keep modal open on missed / declined / error so the user can choose
+      // WhatsApp, normal phone call, or Retry!
+      if (terminalPhase === 'ended') {
         playCallEndedChime();
         resetTimerRef.current = window.setTimeout(() => {
           activeCallRef.current = null;
@@ -259,7 +401,10 @@ export function useVoiceCall(params: {
           setDurationSec(0);
           setIsMuted(false);
           setRoomTitle(undefined);
+          setFallbackPhone(null);
         }, TERMINAL_RESET_MS);
+      } else if (terminalPhase === 'declined' || terminalPhase === 'missed') {
+        playCallEndedChime();
       }
     },
     [teardownMedia]
@@ -268,6 +413,7 @@ export function useVoiceCall(params: {
   const startDurationTimer = useCallback(() => {
     if (durationIntervalRef.current !== null) return;
     setDurationSec(0);
+    durationSecRef.current = 0;
     durationIntervalRef.current = window.setInterval(() => {
       setDurationSec((prev) => prev + 1);
     }, 1000);
@@ -287,7 +433,12 @@ export function useVoiceCall(params: {
   }, []);
 
   const attachPeerHandlers = useCallback(
-    (pc: RTCPeerConnection, memberUid: string, callId: string, candidateCol: 'callerCandidates' | 'calleeCandidates') => {
+    (
+      pc: RTCPeerConnection,
+      memberUid: string,
+      callId: string,
+      candidateCol: 'callerCandidates' | 'calleeCandidates'
+    ) => {
       pc.onicecandidate = (event) => {
         if (!event.candidate || !user) return;
         const payload = event.candidate.toJSON();
@@ -329,18 +480,24 @@ export function useVoiceCall(params: {
           playCallConnectedChime();
           startDurationTimer();
         } else if (state === 'failed') {
+          void resolveFallbackPhone(memberUid, activeTargetRef.current?.fallbackPhone);
           finishLocally(
             'error',
-            'La liaison réseau mobile bloque l’appel direct. Essayez en Wi-Fi ou passez un appel téléphonique classique.'
+            'La liaison réseau bloque l’appel direct. Vous pouvez appeler par WhatsApp ou via le réseau téléphonique normal.'
           );
         }
       };
     },
-    [user, startDurationTimer, finishLocally]
+    [user, startDurationTimer, finishLocally, resolveFallbackPhone]
   );
 
   const subscribeRemoteCandidates = useCallback(
-    (pc: RTCPeerConnection, memberUid: string, callId: string, remoteCol: 'callerCandidates' | 'calleeCandidates') => {
+    (
+      pc: RTCPeerConnection,
+      memberUid: string,
+      callId: string,
+      remoteCol: 'callerCandidates' | 'calleeCandidates'
+    ) => {
       if (remoteCandUnsubRef.current) {
         remoteCandUnsubRef.current();
       }
@@ -389,7 +546,7 @@ export function useVoiceCall(params: {
       });
     } catch {
       throw new Error(
-        'Accès au microphone refusé. Autorisez le micro dans les réglages du navigateur pour passer un appel vocal.'
+        'Accès au microphone refusé. Autorisez le micro ou passez par WhatsApp / appel normal.'
       );
     }
   }, []);
@@ -411,15 +568,16 @@ export function useVoiceCall(params: {
   );
 
   const startCall = useCallback(
-    async ({ memberUid, calleeName, roomTitle: nextRoomTitle }: StartCallParams) => {
-      if (!user || !memberUid || phaseRef.current !== 'idle') return;
-      if (typeof RTCPeerConnection === 'undefined') {
-        setPeerName(calleeName);
-        setIsPeerAdmin(!isAdmin);
-        setPhase('error');
-        setErrorMessage('Votre appareil ne prend pas en charge les appels WebRTC.');
+    async (target: StartCallParams) => {
+      const { memberUid, calleeName, roomTitle: nextRoomTitle, neighborhood, fallbackPhone: suppliedPhone } = target;
+      if (!user || !memberUid) return;
+      if (phaseRef.current !== 'idle' && phaseRef.current !== 'missed' && phaseRef.current !== 'declined' && phaseRef.current !== 'error') {
         return;
       }
+
+      teardownMedia();
+      activeTargetRef.current = target;
+      setLastCallTarget(target);
 
       const myRole: ChatSenderRole = isAdmin ? 'admin' : 'user';
       const myName = isAdmin
@@ -434,8 +592,8 @@ export function useVoiceCall(params: {
         80
       );
       const safeRoomTitle = nextRoomTitle ? nextRoomTitle.slice(0, 120) : undefined;
-      const callId = makeCallId();
-      seenCallIdsRef.current.add(callId);
+      const resolvedMemberName = isAdmin ? safeCalleeName : myName;
+      const resolvedNeighborhood = neighborhood || userProfile?.neighborhood || 'Kolda';
 
       setPeerName(safeCalleeName);
       setIsPeerAdmin(!isAdmin);
@@ -443,6 +601,21 @@ export function useVoiceCall(params: {
       setErrorMessage(null);
       setIsMuted(false);
       setDurationSec(0);
+      durationSecRef.current = 0;
+
+      // Pre-resolve official fallback number immediately so WhatsApp/Tel buttons are ready on failure
+      void resolveFallbackPhone(memberUid, suppliedPhone);
+
+      if (typeof RTCPeerConnection === 'undefined') {
+        setPhase('error');
+        setErrorMessage(
+          'Votre appareil ne prend pas en charge l’appel vocal intégré. Utilisez WhatsApp ou l’appel normal ci-dessous.'
+        );
+        return;
+      }
+
+      const callId = makeCallId();
+      seenCallIdsRef.current.add(callId);
       setPhase('outgoing');
 
       try {
@@ -495,6 +668,16 @@ export function useVoiceCall(params: {
         outgoingTimerRef.current = window.setTimeout(() => {
           if (phaseRef.current === 'outgoing' && activeCallRef.current?.callId === callId) {
             void updateCallStatus(memberUid, 'missed', myRole);
+            void logCallEventInConversation({
+              callId,
+              memberUid,
+              memberName: resolvedMemberName,
+              neighborhood: resolvedNeighborhood,
+              senderRole: myRole,
+              senderName: myName,
+              text: '📞 Appel vocal manqué',
+              roomTitle: safeRoomTitle,
+            });
             finishLocally('missed');
           }
         }, OUTGOING_TIMEOUT_MS);
@@ -541,11 +724,14 @@ export function useVoiceCall(params: {
       user,
       isAdmin,
       userProfile,
+      teardownMedia,
+      resolveFallbackPhone,
       getMicrophoneStream,
       attachPeerHandlers,
       subscribeRemoteCandidates,
       flushPendingCandidates,
       updateCallStatus,
+      logCallEventInConversation,
       finishLocally,
     ]
   );
@@ -556,6 +742,8 @@ export function useVoiceCall(params: {
     stopCallTones();
     setPhase('connecting');
     setErrorMessage(null);
+
+    void resolveFallbackPhone(incoming.memberUid);
 
     try {
       const stream = await getMicrophoneStream();
@@ -608,6 +796,7 @@ export function useVoiceCall(params: {
     }
   }, [
     user,
+    resolveFallbackPhone,
     getMicrophoneStream,
     attachPeerHandlers,
     subscribeRemoteCandidates,
@@ -618,20 +807,76 @@ export function useVoiceCall(params: {
   const declineCall = useCallback(async () => {
     const incoming = activeCallRef.current;
     const myRole: ChatSenderRole = isAdmin ? 'admin' : 'user';
+    const myName = isAdmin
+      ? 'Le Labyrinthe Kolda'
+      : (userProfile
+          ? `${userProfile.firstName} ${userProfile.lastName}`.trim()
+          : user?.displayName || 'Membre'
+        ).slice(0, 80);
+
     if (incoming) {
       await updateCallStatus(incoming.memberUid, 'declined', myRole);
+      void logCallEventInConversation({
+        callId: incoming.callId,
+        memberUid: incoming.memberUid,
+        memberName: incoming.callerRole === 'user' ? incoming.callerName : myName,
+        senderRole: myRole,
+        senderName: myName,
+        text: '📞 Appel vocal refusé',
+        roomTitle: incoming.roomTitle,
+      });
     }
-    finishLocally('declined');
-  }, [isAdmin, updateCallStatus, finishLocally]);
+    finishLocally('ended');
+  }, [isAdmin, user, userProfile, updateCallStatus, logCallEventInConversation, finishLocally]);
 
   const endCall = useCallback(async () => {
     const current = activeCallRef.current;
+    const currentPhase = phaseRef.current;
     const myRole: ChatSenderRole = isAdmin ? 'admin' : 'user';
+    const myName = isAdmin
+      ? 'Le Labyrinthe Kolda'
+      : (userProfile
+          ? `${userProfile.firstName} ${userProfile.lastName}`.trim()
+          : user?.displayName || 'Membre'
+        ).slice(0, 80);
+
     if (current) {
-      await updateCallStatus(current.memberUid, 'ended', myRole);
+      const wasOutgoingUnanswered =
+        currentPhase === 'outgoing' && current.callerUid === user?.uid;
+      const finalStatus: VoiceCallStatus = wasOutgoingUnanswered ? 'missed' : 'ended';
+      await updateCallStatus(current.memberUid, finalStatus, myRole);
+
+      if (wasOutgoingUnanswered) {
+        void logCallEventInConversation({
+          callId: current.callId,
+          memberUid: current.memberUid,
+          memberName: isAdmin ? current.calleeName : myName,
+          neighborhood: activeTargetRef.current?.neighborhood || userProfile?.neighborhood || 'Kolda',
+          senderRole: myRole,
+          senderName: myName,
+          text: '📞 Appel vocal manqué',
+          roomTitle: current.roomTitle,
+        });
+      } else if (current.callerUid === user?.uid && durationSecRef.current > 0) {
+        void logCallEventInConversation({
+          callId: current.callId,
+          memberUid: current.memberUid,
+          memberName: isAdmin ? current.calleeName : myName,
+          neighborhood: activeTargetRef.current?.neighborhood || userProfile?.neighborhood || 'Kolda',
+          senderRole: myRole,
+          senderName: myName,
+          text: `📞 Appel vocal · ${formatDurationShort(durationSecRef.current)}`,
+          roomTitle: current.roomTitle,
+        });
+      }
     }
     finishLocally('ended');
-  }, [isAdmin, updateCallStatus, finishLocally]);
+  }, [isAdmin, user, userProfile, updateCallStatus, logCallEventInConversation, finishLocally]);
+
+  const retryCall = useCallback(() => {
+    if (!lastCallTarget) return;
+    void startCall(lastCallTarget);
+  }, [lastCallTarget, startCall]);
 
   const toggleMute = useCallback(() => {
     setIsMuted((prev) => {
@@ -657,15 +902,18 @@ export function useVoiceCall(params: {
 
   const dismissError = useCallback(() => {
     activeCallRef.current = null;
+    activeTargetRef.current = null;
     teardownMedia();
     setErrorMessage(null);
+    setFallbackPhone(null);
     setDurationSec(0);
+    durationSecRef.current = 0;
     setIsMuted(false);
     setRoomTitle(undefined);
     setPhase('idle');
   }, [teardownMedia]);
 
-  // Global incoming call listener (works on ANY screen inside the app!)
+  // Global incoming call listener (works on ANY screen inside the app)
   useEffect(() => {
     if (!authReady || !user) {
       if (phaseRef.current !== 'idle') {
@@ -682,6 +930,13 @@ export function useVoiceCall(params: {
         if (phaseRef.current !== 'idle') return;
         seenCallIdsRef.current.add(rec.callId);
         activeCallRef.current = rec;
+        const incomingTarget: StartCallParams = {
+          memberUid: rec.memberUid,
+          calleeName: rec.callerName,
+          roomTitle: rec.roomTitle,
+        };
+        activeTargetRef.current = incomingTarget;
+        setLastCallTarget(incomingTarget);
         setPeerName(rec.callerName);
         setIsPeerAdmin(rec.callerRole === 'admin');
         setRoomTitle(rec.roomTitle);
@@ -689,6 +944,7 @@ export function useVoiceCall(params: {
         setPhase('incoming');
         startIncomingRingtone();
         fireIncomingCallNotification(rec.callerName, rec.callId, rec.roomTitle);
+        void resolveFallbackPhone(rec.memberUid);
       } else if (
         phaseRef.current === 'incoming' &&
         activeCallRef.current?.callId === rec.callId &&
@@ -742,9 +998,8 @@ export function useVoiceCall(params: {
       () => undefined
     );
     return unsub;
-  }, [authReady, user, isAdmin, finishLocally, dismissError]);
+  }, [authReady, user, isAdmin, resolveFallbackPhone, finishLocally, dismissError]);
 
-  // Cleanup on unmount
   useEffect(() => {
     return () => {
       teardownMedia();
@@ -760,7 +1015,10 @@ export function useVoiceCall(params: {
     isMuted,
     isSpeakerOn,
     errorMessage,
+    fallbackPhone,
+    canRetry: Boolean(lastCallTarget),
     startCall,
+    retryCall,
     acceptCall,
     declineCall,
     endCall,

@@ -957,9 +957,16 @@ export default function App() {
               const notOnChat = activeViewRef.current !== 'chat';
               const isHidden = typeof document !== 'undefined' && document.hidden;
               if (notOnChat || isHidden) {
+                const isMissedCallAlert =
+                  incoming.lastMessageText.startsWith('📞 Appel vocal manqué') ||
+                  incoming.lastMessageText.startsWith('📞 Appel vocal refusé');
                 showLiveAlert(
-                  `Chat — ${incoming.userName}`,
-                  incoming.lastMessageText || 'Nouveau message reçu.',
+                  isMissedCallAlert
+                    ? `Appel manqué — ${incoming.userName}`
+                    : `Chat — ${incoming.userName}`,
+                  isMissedCallAlert
+                    ? `${incoming.lastMessageText.replace(/^📞\s*/, '')} · Touchez pour rappeler.`
+                    : incoming.lastMessageText || 'Nouveau message reçu.',
                   'chat',
                   `chat-${incoming.id}-${incoming.lastMessageAtMs}`,
                   notOnChat
@@ -1018,9 +1025,16 @@ export default function App() {
               const notOnChat = activeViewRef.current !== 'chat';
               const isHidden = typeof document !== 'undefined' && document.hidden;
               if (notOnChat || isHidden) {
+                const isMissedCallAlert =
+                  conv.lastMessageText.startsWith('📞 Appel vocal manqué') ||
+                  conv.lastMessageText.startsWith('📞 Appel vocal refusé');
                 showLiveAlert(
-                  'Réponse du gestionnaire',
-                  conv.lastMessageText || 'Nouveau message dans le Chat direct.',
+                  isMissedCallAlert
+                    ? 'Appel manqué du gestionnaire'
+                    : 'Réponse du gestionnaire',
+                  isMissedCallAlert
+                    ? `${conv.lastMessageText.replace(/^📞\s*/, '')} · Touchez pour rappeler.`
+                    : conv.lastMessageText || 'Nouveau message dans le Chat direct.',
                   'chat',
                   `chat-admin-${conv.lastMessageAtMs}`,
                   notOnChat
@@ -3191,8 +3205,23 @@ export default function App() {
                 const found = rooms.find((r) => r.id === roomId);
                 if (found) handleInspectRoom(found);
               }}
+              onBackToHome={() => navigateToView('home')}
               onStartVoiceCall={(target) => {
-                void voiceCall.startCall(target);
+                let fallbackPhone: string | undefined;
+                if (isAdmin) {
+                  const ownedRoom = rooms.find(
+                    (r) =>
+                      r.ownerUid === target.memberUid &&
+                      r.contactPhone &&
+                      r.contactPhone.trim().length >= 8
+                  );
+                  if (ownedRoom?.contactPhone) {
+                    fallbackPhone = ownedRoom.contactPhone;
+                  }
+                } else {
+                  fallbackPhone = COORDINATOR_WHATSAPP_LOCAL;
+                }
+                void voiceCall.startCall({ ...target, fallbackPhone });
               }}
             />
           </Suspense>
@@ -3246,7 +3275,8 @@ export default function App() {
         )}
       </main>
 
-      {/* Compact Footer: single seamless full-width blurred official logo background */}
+      {/* Compact Footer: hidden in full-screen chat so bottom composer stays pinned */}
+      {activeView !== 'chat' && (
       <footer className="relative overflow-hidden border-t border-[#FDE68A]/25 bg-[#0B3A2C] pt-8 pb-24 md:pb-8">
         <div
           aria-hidden="true"
@@ -3297,8 +3327,10 @@ export default function App() {
           </div>
         </div>
       </footer>
+      )}
 
-      {/* Mobile Bottom Thumb Bar (5 clean slots including direct Chat) */}
+      {/* Mobile Bottom Thumb Bar (hidden in full-screen chat so composer stays pinned) */}
+      {activeView !== 'chat' && (
       <nav
         aria-label="Navigation mobile"
         className="md:hidden fixed bottom-0 inset-x-0 z-40 h-14 bg-white/95 backdrop-blur-md border-t border-[#E4E7E5] grid grid-cols-5"
@@ -3346,9 +3378,7 @@ export default function App() {
             showActionPreview('Chat');
             openDirectChat();
           }}
-          className={`relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer ${
-            activeView === 'chat' ? 'text-[#0F4C3A]' : 'text-[#525C58]'
-          }`}
+          className="relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-[#525C58] cursor-pointer"
         >
           <div className="relative">
             <MessageSquare className="w-4 h-4" aria-hidden="true" />
@@ -3374,6 +3404,7 @@ export default function App() {
           <span>Partager</span>
         </button>
       </nav>
+      )}
 
       {/* Offline Connectivity Banner */}
       {!isOnline && (
@@ -3686,9 +3717,12 @@ export default function App() {
         isMuted={voiceCall.isMuted}
         isSpeakerOn={voiceCall.isSpeakerOn}
         errorMessage={voiceCall.errorMessage}
+        fallbackPhone={voiceCall.fallbackPhone}
+        canRetry={voiceCall.canRetry}
         onAccept={() => void voiceCall.acceptCall()}
         onDecline={() => void voiceCall.declineCall()}
         onEnd={() => void voiceCall.endCall()}
+        onRetry={voiceCall.retryCall}
         onToggleMute={voiceCall.toggleMute}
         onToggleSpeaker={voiceCall.toggleSpeaker}
         onDismissError={voiceCall.dismissError}

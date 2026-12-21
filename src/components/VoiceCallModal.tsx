@@ -1,16 +1,17 @@
 import {
+  MessageCircle,
   Mic,
   MicOff,
   Phone,
   PhoneOff,
+  RotateCcw,
   ShieldCheck,
   Volume2,
   VolumeX,
 } from 'lucide-react';
 import { getPublisherInitials } from './PublisherAvatar';
 import type { CallPhase } from '../hooks/useVoiceCall';
-import { COORDINATOR_WHATSAPP_DISPLAY } from '../types';
-import { buildTelHref } from '../utils/whatsapp';
+import { buildTelHref, formatPhoneDisplay, normalizePhoneForWhatsapp } from '../utils/whatsapp';
 
 interface VoiceCallModalProps {
   phase: CallPhase;
@@ -21,9 +22,12 @@ interface VoiceCallModalProps {
   isMuted: boolean;
   isSpeakerOn: boolean;
   errorMessage: string | null;
+  fallbackPhone: string | null;
+  canRetry: boolean;
   onAccept: () => void;
   onDecline: () => void;
   onEnd: () => void;
+  onRetry: () => void;
   onToggleMute: () => void;
   onToggleSpeaker: () => void;
   onDismissError: () => void;
@@ -45,9 +49,12 @@ export function VoiceCallModal({
   isMuted,
   isSpeakerOn,
   errorMessage,
+  fallbackPhone,
+  canRetry,
   onAccept,
   onDecline,
   onEnd,
+  onRetry,
   onToggleMute,
   onToggleSpeaker,
   onDismissError,
@@ -71,7 +78,7 @@ export function VoiceCallModal({
       case 'missed':
         return 'Sans réponse';
       case 'error':
-        return 'Appel interrompu';
+        return 'Appel impossible';
       default:
         return '';
     }
@@ -79,8 +86,17 @@ export function VoiceCallModal({
 
   const isRinging = phase === 'incoming' || phase === 'outgoing';
   const isInCall = phase === 'outgoing' || phase === 'connecting' || phase === 'active';
-  const isTerminal =
-    phase === 'ended' || phase === 'declined' || phase === 'missed' || phase === 'error';
+  const showFallbackCard = phase === 'missed' || phase === 'declined' || phase === 'error';
+  const isTerminal = phase === 'ended' || showFallbackCard;
+
+  const waDigits = fallbackPhone ? normalizePhoneForWhatsapp(fallbackPhone) : '';
+  const displayPhone = fallbackPhone ? formatPhoneDisplay(fallbackPhone) : '';
+  const fallbackWaText = roomTitle
+    ? `Bonjour ${peerName}, j’ai essayé de vous joindre en appel vocal sur Le Labyrinthe Kolda au sujet de « ${roomTitle} ».`
+    : `Bonjour ${peerName}, j’ai essayé de vous joindre en appel vocal sur Le Labyrinthe Kolda.`;
+  const fallbackWaUrl = waDigits
+    ? `https://wa.me/${waDigits}?text=${encodeURIComponent(fallbackWaText)}`
+    : '';
 
   return (
     <div
@@ -114,7 +130,7 @@ export function VoiceCallModal({
       </div>
 
       {/* Center Caller / Callee Halo */}
-      <div className="relative z-10 flex flex-col items-center text-center my-auto py-8">
+      <div className="relative z-10 flex flex-col items-center text-center my-auto py-6">
         <div className="relative flex items-center justify-center">
           {isRinging && (
             <>
@@ -151,15 +167,15 @@ export function VoiceCallModal({
           </div>
         </div>
 
-        <h2 className="mt-7 font-display text-2xl sm:text-3xl font-semibold tracking-[-0.02em] text-white max-w-sm truncate">
+        <h2 className="mt-6 font-display text-2xl sm:text-3xl font-semibold tracking-[-0.02em] text-white max-w-sm truncate">
           {peerName}
         </h2>
 
         <p
-          className={`mt-2 text-sm font-medium ${
+          className={`mt-1.5 text-sm font-medium ${
             phase === 'active'
               ? 'font-mono tabular-nums text-[#FDE68A] text-base tracking-[0.04em]'
-              : phase === 'declined' || phase === 'error'
+              : showFallbackCard
               ? 'text-[#FCA5A5]'
               : 'text-[#A7F3D0]'
           }`}
@@ -167,17 +183,43 @@ export function VoiceCallModal({
           {statusLabel}
         </p>
 
-        {errorMessage && (
-          <div className="mt-5 max-w-xs rounded-2xl bg-black/35 border border-white/15 px-4 py-3 text-xs text-white/90 leading-relaxed">
-            <p>{errorMessage}</p>
-            {isPeerAdmin && (
-              <a
-                href={buildTelHref(COORDINATOR_WHATSAPP_DISPLAY)}
-                className="mt-2.5 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#FDE68A] px-3.5 py-2 text-xs font-semibold text-[#0B3A2C] hover:bg-[#FEF08A] transition-colors"
-              >
-                <Phone className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Appeler par téléphone ({COORDINATOR_WHATSAPP_DISPLAY})</span>
-              </a>
+        {showFallbackCard && (
+          <div className="mt-5 w-full max-w-xs rounded-2xl bg-black/35 border border-white/15 p-4 text-xs text-white/90 leading-relaxed space-y-3">
+            <p>
+              {errorMessage ||
+                (phase === 'declined'
+                  ? `${peerName} n’a pas pu répondre maintenant. Une alerte a été laissée dans la discussion.`
+                  : `${peerName} est injoignable pour le moment. Une notification d’appel manqué a été envoyée dans le chat.`)}
+            </p>
+
+            {fallbackPhone ? (
+              <div className="space-y-2 pt-1">
+                <p className="text-[11px] font-medium text-[#FDE68A]">
+                  Joindre via son numéro officiel ({displayPhone}) :
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <a
+                    href={fallbackWaUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#15803D] hover:bg-[#116430] px-3 py-2.5 text-xs font-semibold text-white transition-colors"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>WhatsApp</span>
+                  </a>
+                  <a
+                    href={buildTelHref(fallbackPhone)}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#FDE68A] hover:bg-[#FEF08A] px-3 py-2.5 text-xs font-semibold text-[#0B3A2C] transition-colors"
+                  >
+                    <Phone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>Appel normal</span>
+                  </a>
+                </div>
+              </div>
+            ) : (
+              <p className="text-[11px] text-white/70">
+                Aucun numéro officiel n’est enregistré sur ce compte. Vous pouvez laisser un message écrit ou vocal dans le chat.
+              </p>
             )}
           </div>
         )}
@@ -272,17 +314,29 @@ export function VoiceCallModal({
             </div>
           </div>
         ) : isTerminal ? (
-          <button
-            type="button"
-            onClick={onDismissError}
-            className="px-6 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-sm font-medium text-white transition cursor-pointer"
-          >
-            Fermer
-          </button>
+          <div className="flex items-center gap-3">
+            {showFallbackCard && canRetry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#10B981] hover:bg-[#059669] text-sm font-semibold text-white transition cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" aria-hidden="true" />
+                <span>Réessayer</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onDismissError}
+              className="px-6 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-sm font-medium text-white transition cursor-pointer"
+            >
+              Fermer
+            </button>
+          </div>
         ) : null}
 
         <p className="text-[10px] text-white/45 text-center">
-          Audio chiffré de bout en bout (WebRTC) · Aucun numéro privé partagé
+          Audio chiffré de bout en bout (WebRTC) · Aucun numéro privé partagé aux tiers
         </p>
       </div>
     </div>
