@@ -7,7 +7,6 @@ import {
   RotateCcw,
   ShieldCheck,
   Volume2,
-  VolumeX,
 } from 'lucide-react';
 import { getPublisherInitials } from './PublisherAvatar';
 import type { CallPhase } from '../hooks/useVoiceCall';
@@ -15,6 +14,7 @@ import { buildTelHref, formatPhoneDisplay, normalizePhoneForWhatsapp } from '../
 
 interface VoiceCallModalProps {
   phase: CallPhase;
+  incomingExpanded: boolean;
   peerName: string;
   isPeerAdmin: boolean;
   roomTitle?: string;
@@ -30,6 +30,7 @@ interface VoiceCallModalProps {
   onRetry: () => void;
   onToggleMute: () => void;
   onToggleSpeaker: () => void;
+  onExpandIncoming: () => void;
   onDismissError: () => void;
 }
 
@@ -42,6 +43,7 @@ function formatCallDuration(totalSec: number): string {
 
 export function VoiceCallModal({
   phase,
+  incomingExpanded,
   peerName,
   isPeerAdmin,
   roomTitle,
@@ -57,9 +59,82 @@ export function VoiceCallModal({
   onRetry,
   onToggleMute,
   onToggleSpeaker,
+  onExpandIncoming,
   onDismissError,
 }: VoiceCallModalProps) {
   if (phase === 'idle') return null;
+
+  // Compact top heads-up incoming call bubble when user is actively inside the app
+  if (phase === 'incoming' && !incomingExpanded) {
+    return (
+      <div
+        role="dialog"
+        aria-modal="false"
+        aria-label={`Appel vocal entrant de ${peerName}`}
+        className="fixed top-[max(0.75rem,env(safe-area-inset-top))] inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:w-full sm:max-w-md z-[120]"
+      >
+        <div className="rounded-2xl bg-gradient-to-r from-[#06241B] via-[#0B3A2C] to-[#082B20] border border-[#FDE68A]/45 text-white p-3 shadow-[0_18px_45px_rgba(6,31,23,0.55)] flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3">
+          <button
+            type="button"
+            onClick={onExpandIncoming}
+            className="flex-1 min-w-0 flex items-center gap-3 text-left cursor-pointer"
+          >
+            <div className="relative shrink-0">
+              <span
+                aria-hidden="true"
+                className="absolute -inset-1 rounded-full bg-[#10B981]/35 animate-ping"
+              />
+              <div className="relative w-11 h-11 rounded-full overflow-hidden border-2 border-[#FDE68A] bg-[#0F4C3A] flex items-center justify-center">
+                {isPeerAdmin ? (
+                  <img
+                    src="/logo-labyrinthe-kolda.png"
+                    alt="Le Labyrinthe Kolda"
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <span className="font-display text-sm font-bold text-[#FDE68A]">
+                    {getPublisherInitials(peerName)}
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.05em] text-[#FDE68A] truncate">
+                Appel entrant · Appuyez pour ouvrir
+              </p>
+              <p className="text-sm font-semibold text-white truncate">{peerName}</p>
+              {roomTitle && (
+                <p className="text-[11px] text-white/75 truncate">{roomTitle}</p>
+              )}
+            </div>
+          </button>
+
+          <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onDecline}
+              aria-label="Raccrocher"
+              title="Raccrocher"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#B91C1C] hover:bg-[#991B1B] active:scale-95 text-white text-xs font-semibold shadow-sm transition cursor-pointer"
+            >
+              <PhoneOff className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Raccrocher</span>
+            </button>
+            <button
+              type="button"
+              onClick={onAccept}
+              aria-label="Répondre à l’appel"
+              title="Répondre"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#10B981] hover:bg-[#059669] active:scale-95 text-white text-xs font-semibold shadow-sm transition cursor-pointer"
+            >
+              <Phone className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Répondre</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const statusLabel = (() => {
     switch (phase) {
@@ -311,14 +386,10 @@ export function VoiceCallModal({
                     : 'bg-white/12 text-white border-white/20 hover:bg-white/20'
                 }`}
               >
-                {isSpeakerOn ? (
-                  <Volume2 className="w-6 h-6" aria-hidden="true" />
-                ) : (
-                  <VolumeX className="w-6 h-6" aria-hidden="true" />
-                )}
+                <Volume2 className="w-6 h-6" aria-hidden="true" />
               </button>
               <span className="text-[11px] text-white/80">
-                {isSpeakerOn ? 'Haut-parleur' : 'Écouteur'}
+                {isSpeakerOn ? 'Haut-parleur activé' : 'Haut-parleur'}
               </span>
             </div>
           </div>

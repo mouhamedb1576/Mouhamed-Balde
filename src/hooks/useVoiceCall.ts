@@ -115,9 +115,9 @@ function fireIncomingCallNotification(callerName: string, callId: string, roomTi
   if (Notification.permission !== 'granted') return;
   const title = `Appel vocal entrant · ${callerName}`;
   const body = roomTitle
-    ? `Au sujet de « ${roomTitle} ». Touchez pour répondre.`
+    ? `Au sujet de « ${roomTitle} ». Touchez pour répondre ou refuser.`
     : 'Touchez pour répondre dans Le Labyrinthe Kolda.';
-  const options: NotificationOptions = {
+  const options = {
     body,
     icon: '/pwa-192x192.png',
     badge: '/pwa-192x192.png',
@@ -125,6 +125,10 @@ function fireIncomingCallNotification(callerName: string, callId: string, roomTi
     renotify: true,
     requireInteraction: true,
     vibrate: [320, 140, 320, 140, 420],
+    actions: [
+      { action: 'answer', title: 'Répondre' },
+      { action: 'decline', title: 'Raccrocher' },
+    ],
     data: { url: '/', callId },
   } as NotificationOptions;
 
@@ -147,6 +151,20 @@ function fireIncomingCallNotification(callerName: string, callId: string, roomTi
   }
 }
 
+function dismissIncomingCallNotification(callId?: string) {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.ready
+    .then((reg) => reg.getNotifications(callId ? { tag: `lk-call-${callId}` } : undefined))
+    .then((list) => {
+      list.forEach((n) => {
+        if (!callId || n.tag.startsWith('lk-call-')) {
+          n.close();
+        }
+      });
+    })
+    .catch(() => undefined);
+}
+
 export function useVoiceCall(params: {
   user: User | null;
   userProfile: UserProfile | null;
@@ -156,12 +174,13 @@ export function useVoiceCall(params: {
   const { user, userProfile, isAdmin, authReady } = params;
 
   const [phase, setPhase] = useState<CallPhase>('idle');
+  const [incomingExpanded, setIncomingExpanded] = useState(false);
   const [peerName, setPeerName] = useState('');
   const [isPeerAdmin, setIsPeerAdmin] = useState(false);
   const [roomTitle, setRoomTitle] = useState<string | undefined>(undefined);
   const [durationSec, setDurationSec] = useState(0);
   const [isMuted, setIsMuted] = useState(false);
-  const [isSpeakerOn, setIsSpeakerOn] = useState(true);
+  const [isSpeakerOn, setIsSpeakerOn] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [fallbackPhone, setFallbackPhone] = useState<string | null>(null);
   const [lastCallTarget, setLastCallTarget] = useState<StartCallParams | null>(null);
@@ -181,10 +200,16 @@ export function useVoiceCall(params: {
   const seenCallIdsRef = useRef<Set<string>>(new Set());
   const loggedCallIdsRef = useRef<Set<string>>(new Set());
   const activeTargetRef = useRef<StartCallParams | null>(null);
+  const isSpeakerOnRef = useRef<boolean>(false);
+  const pendingNotifActionRef = useRef<{ callId: string; action: 'open' | 'answer' | 'decline' } | null>(null);
 
   useEffect(() => {
     phaseRef.current = phase;
   }, [phase]);
+
+  useEffect(() => {
+    isSpeakerOnRef.current = isSpeakerOn;
+  }, [isSpeakerOn]);
 
   useEffect(() => {
     durationSecRef.current = durationSec;
@@ -383,6 +408,7 @@ export function useVoiceCall(params: {
 
   const finishLocally = useCallback(
     (terminalPhase: 'ended' | 'declined' | 'missed' | 'error', err?: string) => {
+      dismissIncomingCallNotification(activeCallRef.current?.callId);
       teardownMedia();
       if (terminalPhase === 'error') {
         setErrorMessage(err || 'Connexion audio impossible pour le moment.');
@@ -390,6 +416,7 @@ export function useVoiceCall(params: {
         setErrorMessage(null);
       }
       setPhase(terminalPhase);
+      setIncomingExpanded(false);
 
       // Keep modal open on missed / declined / error so the user can choose
       // WhatsApp, normal phone call, or Retry!
@@ -400,6 +427,7 @@ export function useVoiceCall(params: {
           setPhase('idle');
           setDurationSec(0);
           setIsMuted(false);
+          setIsSpeakerOn(false);
           setRoomTitle(undefined);
           setFallbackPhone(null);
         }, TERMINAL_RESET_MS);
@@ -463,7 +491,7 @@ export function useVoiceCall(params: {
         const [stream] = event.streams;
         if (stream) {
           audioEl.srcObject = stream;
-          audioEl.volume = 1.0;
+          audioEl.volume = isSpeakerOnRef.current ? 1.0 : 0.9;
           audioEl.play().catch(() => undefined);
         }
       };
@@ -614,6 +642,8 @@ export function useVoiceCall(params: {
       setRoomTitle(safeRoomTitle);
       setErrorMessage(null);
       setIsMuted(false);
+      setIsSpeakerOn(false);
+      setIncomingExpanded(false);
       setDurationSec(0);
       durationSecRef.current = 0;
 
@@ -753,7 +783,10 @@ export function useVoiceCall(params: {
   const acceptCall = useCallback(async () => {
     const incoming = activeCallRef.current;
     if (!user || !incoming || phaseRef.current !== 'incoming') return;
+    dismissIncomingCallNotification(incoming.callId);
     stopCallTones();
+    setIncomingExpanded(true);
+    setIsSpeakerOn(false);
     setPhase('connecting');
     setErrorMessage(null);
 
@@ -907,14 +940,39 @@ export function useVoiceCall(params: {
   const toggleSpeaker = useCallback(() => {
     setIsSpeakerOn((prev) => {
       const next = !prev;
-      if (remoteAudioRef.current) {
-        remoteAudioRef.current.volume = next ? 1.0 : 0.45;
+      const audioEl = remoteAudioRef.current as
+        | (HTMLAudioElement & { setSinkId?: (sinkId: string) => Promise<void> })
+        | null;
+      if (audioEl) {
+        audioEl.volume = next ? 1.0 : 0.9;
+        if (typeof audioEl.setSinkId === 'function' && navigator.mediaDevices?.enumerateDevices) {
+          navigator.mediaDevices
+            .enumerateDevices()
+            .then((devices) => {
+              const outputs = devices.filter((d) => d.kind === 'audiooutput');
+              if (outputs.length === 0) return;
+              const target = next
+                ? outputs.find((d) => /speaker|haut|default/i.test(d.label)) || outputs[0]
+                : outputs.find((d) => /earpiece|head|bluetooth|communications/i.test(d.label)) ||
+                  outputs[0];
+              if (target?.deviceId) {
+                return audioEl.setSinkId?.(target.deviceId);
+              }
+              return undefined;
+            })
+            .catch(() => undefined);
+        }
       }
       return next;
     });
   }, []);
 
+  const expandIncoming = useCallback(() => {
+    setIncomingExpanded(true);
+  }, []);
+
   const dismissError = useCallback(() => {
+    dismissIncomingCallNotification(activeCallRef.current?.callId);
     activeCallRef.current = null;
     activeTargetRef.current = null;
     teardownMedia();
@@ -923,9 +981,74 @@ export function useVoiceCall(params: {
     setDurationSec(0);
     durationSecRef.current = 0;
     setIsMuted(false);
+    setIsSpeakerOn(false);
+    setIncomingExpanded(false);
     setRoomTitle(undefined);
     setPhase('idle');
   }, [teardownMedia]);
+
+  // Listen for Service Worker notification clicks / Answer & Decline actions
+  // and URL launch parameters (?callId=...&callAction=...) when opened from background.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const handleNotificationAction = (
+      callId: string,
+      action: 'open' | 'answer' | 'decline'
+    ) => {
+      if (!callId) return;
+      dismissIncomingCallNotification(callId);
+      const current = activeCallRef.current;
+      if (current && current.callId === callId && phaseRef.current === 'incoming') {
+        if (action === 'answer') {
+          void acceptCall();
+        } else if (action === 'decline') {
+          void declineCall();
+        } else {
+          setIncomingExpanded(true);
+        }
+        return;
+      }
+      pendingNotifActionRef.current = { callId, action };
+    };
+
+    try {
+      const url = new URL(window.location.href);
+      const qCallId = url.searchParams.get('callId');
+      const qAction = url.searchParams.get('callAction') as
+        | 'open'
+        | 'answer'
+        | 'decline'
+        | null;
+      if (qCallId && qAction) {
+        handleNotificationAction(qCallId, qAction);
+        url.searchParams.delete('callId');
+        url.searchParams.delete('callAction');
+        window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+      }
+    } catch {
+      // Ignore malformed URL
+    }
+
+    if (!('serviceWorker' in navigator)) return;
+    const onSwMessage = (event: MessageEvent) => {
+      const data = event.data as
+        | { type?: string; callId?: string; action?: string }
+        | undefined;
+      if (!data || data.type !== 'VOICE_CALL_ACTION' || !data.callId) return;
+      const act: 'open' | 'answer' | 'decline' =
+        data.action === 'answer'
+          ? 'answer'
+          : data.action === 'decline'
+          ? 'decline'
+          : 'open';
+      handleNotificationAction(data.callId, act);
+    };
+    navigator.serviceWorker.addEventListener('message', onSwMessage);
+    return () => {
+      navigator.serviceWorker.removeEventListener('message', onSwMessage);
+    };
+  }, [acceptCall, declineCall]);
 
   // Global incoming call listener (works on ANY screen inside the app)
   useEffect(() => {
@@ -955,10 +1078,25 @@ export function useVoiceCall(params: {
         setIsPeerAdmin(rec.callerRole === 'admin');
         setRoomTitle(rec.roomTitle);
         setErrorMessage(null);
+        setIsSpeakerOn(false);
+
+        const pending = pendingNotifActionRef.current;
+        const isBackgrounded =
+          typeof document !== 'undefined' && document.visibilityState !== 'visible';
+        setIncomingExpanded(isBackgrounded || (pending?.callId === rec.callId && pending.action === 'open'));
         setPhase('incoming');
         startIncomingRingtone();
         fireIncomingCallNotification(rec.callerName, rec.callId, rec.roomTitle);
         void resolveFallbackPhone(rec.memberUid);
+
+        if (pending && pending.callId === rec.callId) {
+          pendingNotifActionRef.current = null;
+          if (pending.action === 'answer') {
+            window.setTimeout(() => void acceptCall(), 60);
+          } else if (pending.action === 'decline') {
+            window.setTimeout(() => void declineCall(), 60);
+          }
+        }
       } else if (
         phaseRef.current === 'incoming' &&
         activeCallRef.current?.callId === rec.callId &&
@@ -1022,6 +1160,7 @@ export function useVoiceCall(params: {
 
   return {
     phase,
+    incomingExpanded,
     peerName,
     isPeerAdmin,
     roomTitle,
@@ -1038,6 +1177,7 @@ export function useVoiceCall(params: {
     endCall,
     toggleMute,
     toggleSpeaker,
+    expandIncoming,
     dismissError,
   };
 }

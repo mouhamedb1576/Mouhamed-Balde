@@ -3710,6 +3710,7 @@ export default function App() {
 
       <VoiceCallModal
         phase={voiceCall.phase}
+        incomingExpanded={voiceCall.incomingExpanded}
         peerName={voiceCall.peerName}
         isPeerAdmin={voiceCall.isPeerAdmin}
         roomTitle={voiceCall.roomTitle}
@@ -3725,6 +3726,7 @@ export default function App() {
         onRetry={voiceCall.retryCall}
         onToggleMute={voiceCall.toggleMute}
         onToggleSpeaker={voiceCall.toggleSpeaker}
+        onExpandIncoming={voiceCall.expandIncoming}
         onDismissError={voiceCall.dismissError}
       />
     </div>
