@@ -3,6 +3,7 @@ import type { User } from 'firebase/auth';
 import {
   CheckCircle2,
   Camera,
+  Crop,
   Download,
   ImagePlus,
   Lock,
@@ -29,10 +30,10 @@ import {
 } from '../types';
 import {
   captureVideoFrame,
-  compressImageFile,
   MAX_ROOM_PHOTOS,
   triggerPhotoDownload,
 } from '../utils/media';
+import { PhotoEditorModal } from './PhotoEditorModal';
 import {
   buildLandlordToCoordinatorUrl,
   formatFcfa,
@@ -124,6 +125,11 @@ export function AdminRoomModal({
   const [photos, setPhotos] = useState<string[]>([IMAGE_PRESETS[0].url]);
   const [hasCustomPhoto, setHasCustomPhoto] = useState(false);
   const [processingPhoto, setProcessingPhoto] = useState(false);
+  const [photoEditSession, setPhotoEditSession] = useState<{
+    queue: (File | string)[];
+    index: number;
+    replaceIndex?: number;
+  } | null>(null);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
 
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -206,6 +212,7 @@ export function AdminRoomModal({
     }
     if (!open) {
       stopCameraStream();
+      setPhotoEditSession(null);
       setLocalEditingRoom(null);
       setActiveTab('publish');
       resetFormToEmpty();
@@ -254,44 +261,51 @@ export function AdminRoomModal({
 
   const handleSnapFromVideo = () => {
     if (!videoRef.current) return;
+    setProcessingPhoto(true);
     try {
-      const dataUrl = captureVideoFrame(videoRef.current);
-      appendPhoto(dataUrl);
+      const dataUrl = captureVideoFrame(videoRef.current, 1280, 520000);
       stopCameraStream();
+      setPhotoEditSession({ queue: [dataUrl], index: 0 });
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Erreur lors de la capture photo.');
+    } finally {
+      setProcessingPhoto(false);
     }
   };
 
-  const handleFileSelected = async (e: ChangeEvent<HTMLInputElement>) => {
+  const handleFileSelected = (e: ChangeEvent<HTMLInputElement>) => {
     const fileList = e.target.files;
     if (!fileList || fileList.length === 0) return;
     const files = Array.from(fileList);
     e.target.value = '';
 
     setErrorMsg(null);
-    setProcessingPhoto(true);
-    try {
-      const remainingSlots = !hasCustomPhoto ? MAX_PHOTOS : Math.max(0, MAX_PHOTOS - photos.length);
-      if (remainingSlots === 0) {
-        setErrorMsg(`Maximum ${MAX_PHOTOS} photos par logement atteint.`);
-        return;
-      }
-      const selected = files.slice(0, remainingSlots);
-      const compressedList: string[] = [];
-      for (const file of selected) {
-        const compressed = await compressImageFile(file);
-        compressedList.push(compressed);
-      }
-      setPhotos((prev) => {
-        const base = !hasCustomPhoto ? [] : prev;
-        return [...base, ...compressedList].slice(0, MAX_PHOTOS);
-      });
-      setHasCustomPhoto(true);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Impossible de charger l'image.");
-    } finally {
-      setProcessingPhoto(false);
+    const remainingSlots = !hasCustomPhoto ? MAX_PHOTOS : Math.max(0, MAX_PHOTOS - photos.length);
+    if (remainingSlots === 0) {
+      setErrorMsg(`Maximum ${MAX_PHOTOS} photos par logement atteint.`);
+      return;
+    }
+    const selected = files.slice(0, remainingSlots);
+    if (selected.length > 0) {
+      setPhotoEditSession({ queue: selected, index: 0 });
+    }
+  };
+
+  const handleConfirmPhotoEdit = (editedDataUrl: string) => {
+    if (!photoEditSession) return;
+    if (photoEditSession.replaceIndex !== undefined) {
+      const idx = photoEditSession.replaceIndex;
+      setPhotos((prev) => prev.map((p, i) => (i === idx ? editedDataUrl : p)));
+      setPhotoEditSession(null);
+      return;
+    }
+
+    appendPhoto(editedDataUrl);
+    const nextIdx = photoEditSession.index + 1;
+    if (nextIdx < photoEditSession.queue.length) {
+      setPhotoEditSession({ ...photoEditSession, index: nextIdx });
+    } else {
+      setPhotoEditSession(null);
     }
   };
 
@@ -770,12 +784,28 @@ export function AdminRoomModal({
                   ) : (
                     <div className="space-y-3">
                       <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
-                        <div className="sm:col-span-5 aspect-[4/3] bg-[#E4E7E5] rounded-lg overflow-hidden border border-[#E4E7E5]">
+                        <div className="relative sm:col-span-5 aspect-[4/3] bg-[#E4E7E5] rounded-lg overflow-hidden border border-[#E4E7E5]">
                           <img
                             src={photos[0]}
                             alt="Photo principale du logement"
                             className="w-full h-full object-cover"
                           />
+                          {hasCustomPhoto && photos[0] && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPhotoEditSession({
+                                  queue: [photos[0]],
+                                  index: 0,
+                                  replaceIndex: 0,
+                                })
+                              }
+                              className="absolute bottom-2 right-2 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-black/75 hover:bg-[#0F4C3A] text-white text-[11px] font-medium shadow-sm cursor-pointer"
+                            >
+                              <Crop className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>Rogner / Modifier</span>
+                            </button>
+                          )}
                         </div>
                         <div className="sm:col-span-7 flex flex-col gap-2.5">
                           <button
@@ -857,14 +887,31 @@ export function AdminRoomModal({
                                     <Star className="w-3 h-3" />
                                   </button>
                                 )}
-                                <button
-                                  type="button"
-                                  onClick={() => handleRemovePhoto(idx)}
-                                  className="p-1 rounded bg-black/65 text-white hover:bg-[#8C3B2B] cursor-pointer"
-                                  aria-label={`Supprimer photo ${idx + 1}`}
-                                >
-                                  <X className="w-3 h-3" />
-                                </button>
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPhotoEditSession({
+                                        queue: [photo],
+                                        index: 0,
+                                        replaceIndex: idx,
+                                      })
+                                    }
+                                    className="p-1 rounded bg-black/65 text-white hover:bg-[#0F4C3A] cursor-pointer"
+                                    title="Rogner ou modifier cette photo"
+                                    aria-label={`Rogner ou modifier photo ${idx + 1}`}
+                                  >
+                                    <Crop className="w-3 h-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemovePhoto(idx)}
+                                    className="p-1 rounded bg-black/65 text-white hover:bg-[#8C3B2B] cursor-pointer"
+                                    aria-label={`Supprimer photo ${idx + 1}`}
+                                  >
+                                    <X className="w-3 h-3" />
+                                  </button>
+                                </div>
                               </div>
                             </div>
                           ))}
@@ -1162,6 +1209,19 @@ export function AdminRoomModal({
           </div>
         )}
       </div>
+
+      <PhotoEditorModal
+        source={photoEditSession ? photoEditSession.queue[photoEditSession.index] : null}
+        mode="listing"
+        title="Rogner & modifier la photo du logement"
+        queueBadge={
+          photoEditSession && photoEditSession.queue.length > 1
+            ? `${photoEditSession.index + 1}/${photoEditSession.queue.length}`
+            : undefined
+        }
+        onConfirm={handleConfirmPhotoEdit}
+        onCancel={() => setPhotoEditSession(null)}
+      />
     </div>
   );
 }

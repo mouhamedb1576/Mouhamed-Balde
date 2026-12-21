@@ -871,8 +871,8 @@ export function DirectChatSection({
     const msgRef = doc(collection(db, 'conversations', activeConversationId, 'messages'));
     const convRef = doc(db, 'conversations', activeConversationId);
     const preview = trimmed.slice(0, 200);
-    const roomId = contextRoom ? sanitizeRoomId(contextRoom.id) : activeConversation?.lastRoomId || '';
-    const roomTitle = (contextRoom ? contextRoom.title : activeConversation?.lastRoomTitle || '').slice(0, 120);
+    const roomId = contextRoom ? sanitizeRoomId(contextRoom.id) : '';
+    const roomTitle = (contextRoom ? contextRoom.title : '').slice(0, 120);
     const senderRole: 'admin' | 'user' = isAdmin ? 'admin' : 'user';
     const userNeighborhood = (userProfile?.neighborhood || 'Kolda').slice(0, 80);
 
@@ -1864,7 +1864,19 @@ export function DirectChatSection({
                         key={msg.id}
                         className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
                       >
-                        {(msg.roomTitle || msg.roomId) && (() => {
+                        {(() => {
+                          const lowerText = (msg.text || '').toLowerCase();
+                          const lowerTitle = (msg.roomTitle || '').trim().toLowerCase();
+                          const isDerivedFromListing =
+                            msgType === 'text' &&
+                            Boolean(msg.roomTitle || msg.roomId) &&
+                            (msg.text.includes('📢') ||
+                              lowerText.includes('intéressé(e) par') ||
+                              lowerText.includes('interesse(e) par') ||
+                              (lowerText.includes('quartier :') &&
+                                lowerText.includes('prix :')) ||
+                              (lowerTitle.length >= 4 && lowerText.includes(lowerTitle)));
+                          if (!isDerivedFromListing) return null;
                           const linkedRoom = msg.roomId ? roomsById.get(msg.roomId) : undefined;
                           const canOpen = Boolean(msg.roomId && onInspectRoom && linkedRoom);
                           if (linkedRoom) {

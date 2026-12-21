@@ -10,6 +10,7 @@ import {
   CheckCheck,
   CheckCircle2,
   ChevronRight,
+  Crop,
   ExternalLink,
   Home,
   ImagePlus,
@@ -36,7 +37,8 @@ import {
   type UserProfile,
   type UserRole,
 } from '../types';
-import { captureVideoFrame, compressImageFile } from '../utils/media';
+import { captureVideoFrame } from '../utils/media';
+import { PhotoEditorModal } from './PhotoEditorModal';
 import {
   clampToMaxDigits,
   countDigits,
@@ -139,6 +141,7 @@ export function UserSpaceModal({
 
   // Camera state for profile photo
   const [cameraOpen, setCameraOpen] = useState(false);
+  const [editingProfilePhoto, setEditingProfilePhoto] = useState<File | string | null>(null);
   const [processingPhoto, setProcessingPhoto] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileMsg, setProfileMsg] = useState<string | null>(null);
@@ -277,9 +280,9 @@ export function UserSpaceModal({
     if (!videoRef.current) return;
     setProcessingPhoto(true);
     try {
-      const dataUrl = captureVideoFrame(videoRef.current, 450, 140000);
-      setPhotoUrl(dataUrl);
+      const dataUrl = captureVideoFrame(videoRef.current, 1080, 450000);
       stopCamera();
+      setEditingProfilePhoto(dataUrl);
     } catch (err) {
       setProfileErr(err instanceof Error ? err.message : 'Erreur capture photo.');
     } finally {
@@ -287,20 +290,12 @@ export function UserSpaceModal({
     }
   };
 
-  const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setProfileErr(null);
-    setProcessingPhoto(true);
-    try {
-      const compressed = await compressImageFile(file, 450, 140000);
-      setPhotoUrl(compressed);
-    } catch (err) {
-      setProfileErr(err instanceof Error ? err.message : 'Erreur lecture image.');
-    } finally {
-      setProcessingPhoto(false);
-      e.target.value = '';
-    }
+    e.target.value = '';
+    setEditingProfilePhoto(file);
   };
 
   const handleSaveProfile = async (e: FormEvent) => {
@@ -704,13 +699,23 @@ export function UserSpaceModal({
                     </button>
 
                     {photoUrl && (
-                      <button
-                        type="button"
-                        onClick={() => setPhotoUrl('')}
-                        className="px-2.5 py-1.5 text-xs text-[#8C3B2B] hover:underline cursor-pointer"
-                      >
-                        Retirer
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setEditingProfilePhoto(photoUrl)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-[#E4E7E5] text-[#0F4C3A] text-xs font-medium rounded-lg hover:bg-[#F1F3F2] cursor-pointer"
+                        >
+                          <Crop className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Rogner / Modifier</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPhotoUrl('')}
+                          className="px-2.5 py-1.5 text-xs text-[#8C3B2B] hover:underline cursor-pointer"
+                        >
+                          Retirer
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>
@@ -1441,6 +1446,17 @@ export function UserSpaceModal({
           </button>
         </div>
       </div>
+
+      <PhotoEditorModal
+        source={editingProfilePhoto}
+        mode="profile"
+        title="Rogner & modifier la photo de profil"
+        onConfirm={(editedDataUrl) => {
+          setPhotoUrl(editedDataUrl);
+          setEditingProfilePhoto(null);
+        }}
+        onCancel={() => setEditingProfilePhoto(null)}
+      />
     </div>
   );
 }

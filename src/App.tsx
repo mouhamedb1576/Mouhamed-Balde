@@ -1548,6 +1548,9 @@ export default function App() {
       updateUserHabits((prev) => recordRoomContact(prev, room));
       setChatContextRoom(room);
       setChatContextRequestKey(`${room.id}:${Date.now()}`);
+    } else {
+      setChatContextRoom(null);
+      setChatContextRequestKey(null);
     }
     navigateToView('chat');
   };
@@ -1564,9 +1567,8 @@ export default function App() {
     if (!trimmed) return;
 
     const preview = trimmed.slice(0, 200);
-    const safeRoomId =
-      target.roomId && /^[a-zA-Z0-9_-]{1,128}$/.test(target.roomId) ? target.roomId : '';
-    const safeRoomTitle = (target.roomTitle || '').slice(0, 120);
+    const safeRoomId = '';
+    const safeRoomTitle = '';
     const senderRole: 'admin' | 'user' = isAdmin ? 'admin' : 'user';
     const senderName = isAdmin
       ? 'Le Labyrinthe Kolda'
