@@ -1,0 +1,631 @@
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import {
+  BadgeCheck,
+  BedDouble,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Heart,
+  MapPin,
+  MessageCircle,
+  MessageSquare,
+  MessageSquareText,
+  Pencil,
+  Phone,
+  Share2,
+  ShieldCheck,
+  Trash2,
+  Video,
+} from 'lucide-react';
+import { FollowOwnerButton } from './FollowOwnerButton';
+import { getPublicPublisherName, PublisherAvatar } from './PublisherAvatar';
+import { ROOM_CATEGORY_LABELS, type Room } from '../types';
+import {
+  buildAdminToLandlordSmsUrl,
+  buildAdminToLandlordWhatsappUrl,
+  buildCoordinatorContactUrl,
+  buildMapsUrl,
+  buildRoomShareText,
+  buildRoomShareUrl,
+  buildTelHref,
+  formatFcfa,
+  formatPhoneDisplay,
+} from '../utils/whatsapp';
+
+interface FacebookFeedPostProps {
+  room: Room;
+  appUrl: string;
+  isAdmin: boolean;
+  canManage: boolean;
+  currentUserUid?: string | null;
+  publisherPhotoUrl?: string | null;
+  proximityLabel?: string | null;
+  recommendationReason?: string | null;
+  isRecent?: boolean;
+  isFirstPost?: boolean;
+  isLiked?: boolean;
+  isFollowingOwner?: boolean;
+  canFollowOwner?: boolean;
+  onInspect: (room: Room) => void;
+  onRentRequest: (room: Room) => void;
+  onOpenChat?: (room: Room) => void;
+  onOpenPublisherProfile?: (ownerUid: string, ownerName: string) => void;
+  onAdminChatOwner?: (ownerUid: string, ownerName: string, room: Room) => void;
+  onContactTrack?: (room: Room) => void;
+  onToggleLike?: (room: Room) => void;
+  onDwell?: (room: Room, durationMs: number) => void;
+  onToggleFollowOwner?: (ownerUid: string, ownerName?: string) => void;
+  onEdit?: (room: Room) => void;
+  onToggleAvailability?: (room: Room) => void;
+  onToggleVerified?: (room: Room) => void;
+  onDelete?: (room: Room) => void;
+}
+
+function formatRelativeFeedTime(createdAtMs?: number): string {
+  if (!createdAtMs || !Number.isFinite(createdAtMs)) return 'Récent';
+  const diffSec = Math.max(0, Math.floor((Date.now() - createdAtMs) / 1000));
+  if (diffSec < 90) return "À l'instant";
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `Il y a ${mins} min`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `Il y a ${hours} h`;
+  const days = Math.floor(hours / 24);
+  if (days === 1) return 'Hier';
+  if (days < 7) return `Il y a ${days} j`;
+  return new Date(createdAtMs).toLocaleDateString('fr-FR', {
+    day: 'numeric',
+    month: 'short',
+  });
+}
+
+export function FacebookFeedPost({
+  room,
+  appUrl,
+  isAdmin,
+  canManage,
+  currentUserUid,
+  publisherPhotoUrl,
+  proximityLabel,
+  recommendationReason,
+  isRecent,
+  isFirstPost = false,
+  isLiked = false,
+  isFollowingOwner = false,
+  canFollowOwner = false,
+  onInspect,
+  onRentRequest,
+  onOpenChat,
+  onOpenPublisherProfile,
+  onAdminChatOwner,
+  onContactTrack,
+  onToggleLike,
+  onDwell,
+  onToggleFollowOwner,
+  onEdit,
+  onToggleAvailability,
+  onToggleVerified,
+  onDelete,
+}: FacebookFeedPostProps) {
+  const [imgFailed, setImgFailed] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [expandedText, setExpandedText] = useState(false);
+  const [activePhotoIdx, setActivePhotoIdx] = useState(0);
+
+  const postRef = useRef<HTMLElement | null>(null);
+  const visibleSinceRef = useRef<number | null>(null);
+  const onDwellRef = useRef(onDwell);
+  const roomRef = useRef(room);
+
+  useEffect(() => {
+    onDwellRef.current = onDwell;
+    roomRef.current = room;
+  }, [onDwell, room]);
+
+  // Passive viewport dwell tracker for deep behavioral analysis
+  useEffect(() => {
+    const el = postRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+
+    const flushDwell = () => {
+      if (visibleSinceRef.current !== null) {
+        const elapsed = Date.now() - visibleSinceRef.current;
+        visibleSinceRef.current = null;
+        if (elapsed >= 1500 && onDwellRef.current) {
+          onDwellRef.current(roomRef.current, elapsed);
+        }
+      }
+    };
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        const isVisible =
+          entry.isIntersecting &&
+          entry.intersectionRatio >= 0.5 &&
+          document.visibilityState === 'visible';
+        if (isVisible) {
+          if (visibleSinceRef.current === null) {
+            visibleSinceRef.current = Date.now();
+          }
+        } else {
+          flushDwell();
+        }
+      },
+      { threshold: [0.2, 0.5, 0.75] }
+    );
+
+    const handleVisibility = () => {
+      if (document.visibilityState !== 'visible') {
+        flushDwell();
+      }
+    };
+
+    observer.observe(el);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      observer.disconnect();
+      document.removeEventListener('visibilitychange', handleVisibility);
+      flushDwell();
+    };
+  }, [room.id]);
+
+  const allPhotos = [room.imageUrl, ...(room.galleryUrls || [])].filter(Boolean);
+  const safeIdx = activePhotoIdx < allPhotos.length ? activePhotoIdx : 0;
+  const currentPhoto = allPhotos[safeIdx] || room.imageUrl;
+  const totalPhotos = allPhotos.length;
+
+  const shareUrl = buildRoomShareUrl(room, appUrl);
+  const contactUrl = buildCoordinatorContactUrl(room, appUrl);
+  const mapsUrl = buildMapsUrl(room);
+  const hasLandlordPhone = Boolean(room.contactPhone && room.contactPhone.trim().length >= 8);
+  const publisherName = getPublicPublisherName(room);
+  const canAdminChatOwner = Boolean(
+    isAdmin && room.ownerUid && room.ownerUid !== currentUserUid && onAdminChatOwner
+  );
+  const relativeTime = formatRelativeFeedTime(room.createdAtMs);
+  const hasLongDesc = (room.description || '').trim().length > 150;
+
+  const handleCopyShareText = async () => {
+    try {
+      await navigator.clipboard.writeText(buildRoomShareText(room, appUrl));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  const handlePrevPhoto = (e: MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    setImgFailed(false);
+    setActivePhotoIdx((prev) => (prev === 0 ? totalPhotos - 1 : prev - 1));
+  };
+
+  const handleNextPhoto = (e: MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    setImgFailed(false);
+    setActivePhotoIdx((prev) => (prev + 1) % totalPhotos);
+  };
+
+  return (
+    <article
+      ref={postRef}
+      id={isFirstPost ? 'first-feed-post' : undefined}
+      className="bg-white border border-[#E4E7E5] rounded-2xl overflow-hidden shadow-[0_2px_12px_rgba(20,23,26,0.05)]"
+    >
+      {/* Subtle behavioral context strip */}
+      {recommendationReason && (
+        <div className="px-4 py-1.5 bg-[#F4F8F6] border-b border-[#E8EFEA] flex items-center justify-between gap-2 text-[11px] text-[#0F4C3A]">
+          <span className="font-medium truncate">{recommendationReason}</span>
+          {isRecent && (
+            <span className="font-semibold text-[#8C3B2B] shrink-0 whitespace-nowrap">
+              Nouveau
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* Facebook Post Header */}
+      <div className="px-4 pt-3.5 pb-2.5 flex items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={() => {
+            if (onOpenPublisherProfile) {
+              onOpenPublisherProfile(room.ownerUid || '', publisherName);
+            } else {
+              onInspect(room);
+            }
+          }}
+          className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer group/pub"
+        >
+          <PublisherAvatar
+            name={publisherName}
+            size="md"
+            photoUrl={publisherPhotoUrl}
+          />
+          <div className="min-w-0">
+            <div className="flex items-center gap-1 min-w-0">
+              <span className="text-sm font-bold text-[#14171A] truncate group-hover/pub:text-[#0F4C3A] group-hover/pub:underline transition-colors">
+                {publisherName}
+              </span>
+              {room.verifiedOnSite && (
+                <BadgeCheck
+                  className="w-4 h-4 text-[#0284C7] shrink-0"
+                  aria-hidden="true"
+                />
+              )}
+            </div>
+            <div className="text-xs text-[#525C58] flex flex-wrap items-center gap-1 leading-snug">
+              <span>{relativeTime}</span>
+              <span aria-hidden="true">·</span>
+              <span className="truncate max-w-[160px]">{room.neighborhood.split(',')[0]}</span>
+              {proximityLabel && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="text-[#0F4C3A] font-medium">{proximityLabel}</span>
+                </>
+              )}
+              <span aria-hidden="true">·</span>
+              <span
+                className={
+                  room.available
+                    ? 'text-[#0F4C3A] font-semibold'
+                    : 'text-[#8C3B2B] font-semibold'
+                }
+              >
+                {room.available ? 'Disponible' : 'Occupée'}
+              </span>
+            </div>
+          </div>
+        </button>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {canFollowOwner && room.ownerUid && onToggleFollowOwner && (
+            <FollowOwnerButton
+              ownerUid={room.ownerUid}
+              ownerName={publisherName}
+              isFollowing={isFollowingOwner}
+              onToggle={onToggleFollowOwner}
+              size="sm"
+            />
+          )}
+        </div>
+      </div>
+
+      {/* Facebook Post Text & Key Pricing */}
+      <div className="px-4 pb-3 space-y-2">
+        <button
+          type="button"
+          onClick={() => onInspect(room)}
+          className="block w-full text-left cursor-pointer group/title"
+        >
+          <h3 className="text-[15px] sm:text-base font-bold text-[#14171A] leading-snug group-hover/title:text-[#0F4C3A] transition-colors">
+            {room.title}
+          </h3>
+        </button>
+
+        <div className="text-[13.5px] text-[#2A2F35] leading-relaxed">
+          <p className={expandedText ? '' : 'line-clamp-3'}>{room.description}</p>
+          {hasLongDesc && (
+            <button
+              type="button"
+              onClick={() => setExpandedText((v) => !v)}
+              className="mt-0.5 text-xs font-semibold text-[#0F4C3A] hover:underline cursor-pointer"
+            >
+              {expandedText ? 'Voir moins' : 'Voir plus'}
+            </button>
+          )}
+        </div>
+
+        {/* Clean Unboxed Price & Specs Row */}
+        <div className="pt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-[#525C58] tabular-nums">
+          <span className="font-mono text-base font-bold text-[#0F4C3A]">
+            {formatFcfa(room.priceMonthFcfa)}
+            <span className="text-[11px] font-sans font-medium text-[#525C58]"> / mois</span>
+          </span>
+          {room.priceNightFcfa > 0 && (
+            <span className="font-mono text-xs font-semibold text-[#14171A]">
+              {formatFcfa(room.priceNightFcfa)} / nuit
+            </span>
+          )}
+          <span aria-hidden="true">·</span>
+          <span>{ROOM_CATEGORY_LABELS[room.category]}</span>
+          <span aria-hidden="true">·</span>
+          <span>{room.surfaceM2} m²</span>
+          <span aria-hidden="true">·</span>
+          <span>
+            {room.capacity} {room.capacity > 1 ? 'pers.' : 'pers.'}
+          </span>
+          {room.amenities.length > 0 && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="truncate max-w-[240px]">
+                {room.amenities.slice(0, 3).join(', ')}
+              </span>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Edge-to-edge Facebook Media Stage */}
+      <div className="relative aspect-[4/3] sm:aspect-[16/10] w-full bg-[#14171A] overflow-hidden border-y border-[#E4E7E5]">
+        <button
+          type="button"
+          onClick={() => onInspect(room)}
+          className="block w-full h-full text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#FDE68A]"
+          aria-label={`Ouvrir l'annonce ${room.title}`}
+        >
+          {!imgFailed && currentPhoto ? (
+            <img
+              src={currentPhoto}
+              alt={`${room.title} à ${room.neighborhood}`}
+              loading="lazy"
+              referrerPolicy="no-referrer"
+              onError={() => setImgFailed(true)}
+              className="w-full h-full object-cover"
+            />
+          ) : (
+            <div className="w-full h-full flex flex-col items-center justify-center p-6 bg-gradient-to-br from-[#0F4C3A] to-[#082B20] text-white">
+              <BedDouble className="w-10 h-10 mb-2 text-[#FDE68A]" />
+              <span className="text-sm font-medium text-center">{room.title}</span>
+            </div>
+          )}
+
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/70 via-black/20 to-transparent"
+          />
+
+          <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5">
+            {room.verifiedOnSite && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-black/60 backdrop-blur-sm text-white text-[11px] font-semibold">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#6EE7B7]" aria-hidden="true" />
+                <span>Vérifié sur place</span>
+              </span>
+            )}
+            {room.videoUrl && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-black/60 backdrop-blur-sm text-[#FDE68A] text-[11px] font-semibold">
+                <Video className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Vidéo</span>
+              </span>
+            )}
+          </div>
+
+          <div className="absolute bottom-2.5 left-3.5 right-3.5 flex items-center justify-between gap-2 text-white text-xs">
+            <span className="truncate font-medium drop-shadow-[0_1px_2px_rgba(0,0,0,0.7)]">
+              {room.neighborhood}
+              {room.locationDetails ? ` — ${room.locationDetails}` : ''}
+            </span>
+            <span className="px-2.5 py-1 rounded-lg bg-white/92 text-[#0F4C3A] font-semibold text-[11px] shrink-0 whitespace-nowrap shadow-sm">
+              Voir l’annonce
+            </span>
+          </div>
+        </button>
+
+        {totalPhotos > 1 && (
+          <>
+            <span className="pointer-events-none absolute top-3 right-3 px-2 py-0.5 rounded-lg bg-black/60 backdrop-blur-sm text-white text-[11px] font-mono tabular-nums">
+              {safeIdx + 1}/{totalPhotos}
+            </span>
+            <button
+              type="button"
+              onClick={handlePrevPhoto}
+              aria-label="Photo précédente"
+              className="absolute left-2.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/50 hover:bg-black/75 text-white flex items-center justify-center backdrop-blur-xs transition-colors cursor-pointer"
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </button>
+            <button
+              type="button"
+              onClick={handleNextPhoto}
+              aria-label="Photo suivante"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/50 hover:bg-black/75 text-white flex items-center justify-center backdrop-blur-xs transition-colors cursor-pointer"
+            >
+              <ChevronRight className="w-5 h-5" />
+            </button>
+          </>
+        )}
+      </div>
+
+      {/* Admin-only quick landlord bar */}
+      {isAdmin && (hasLandlordPhone || canAdminChatOwner) && (
+        <div className="px-4 py-2.5 bg-[#F4F8F6] border-b border-[#E4E7E5] flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="min-w-0">
+            <span className="text-[#525C58]">Propriétaire : </span>
+            <strong className="text-[#14171A]">{room.contactName || publisherName}</strong>
+            {hasLandlordPhone && (
+              <span className="ml-2 font-mono font-semibold text-[#0F4C3A] tabular-nums">
+                {formatPhoneDisplay(room.contactPhone)}
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {canAdminChatOwner && (
+              <button
+                type="button"
+                onClick={() => onAdminChatOwner?.(room.ownerUid!, room.contactName || publisherName, room)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#14171A] text-white text-[11px] font-semibold rounded-lg cursor-pointer"
+              >
+                <MessageSquare className="w-3 h-3" aria-hidden="true" />
+                <span>Chat publieur</span>
+              </button>
+            )}
+            {hasLandlordPhone && (
+              <>
+                <a
+                  href={buildAdminToLandlordWhatsappUrl(room, appUrl)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#15803D] text-white text-[11px] font-semibold rounded-lg"
+                >
+                  <MessageCircle className="w-3 h-3" aria-hidden="true" />
+                  <span>WA</span>
+                </a>
+                <a
+                  href={buildAdminToLandlordSmsUrl(room, appUrl)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#0284C7] text-white text-[11px] font-semibold rounded-lg"
+                >
+                  <MessageSquareText className="w-3 h-3" aria-hidden="true" />
+                  <span>SMS</span>
+                </a>
+                <a
+                  href={buildTelHref(room.contactPhone)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-[#DCE7E1] text-[#14171A] text-[11px] font-semibold rounded-lg"
+                >
+                  <Phone className="w-3 h-3 text-[#0F4C3A]" aria-hidden="true" />
+                  <span>Appeler</span>
+                </a>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Facebook-style Action Footer */}
+      <div className="px-2 sm:px-3 py-1.5 grid grid-cols-4 gap-1 border-b border-[#F1F3F2]">
+        <button
+          type="button"
+          onClick={() => onToggleLike?.(room)}
+          aria-pressed={isLiked}
+          className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+            isLiked
+              ? 'text-[#B91C1C] bg-[#FEF2F2]'
+              : 'text-[#525C58] hover:bg-[#F7F8F7] hover:text-[#14171A]'
+          }`}
+        >
+          <Heart
+            className={`w-4 h-4 shrink-0 ${isLiked ? 'fill-[#B91C1C] text-[#B91C1C]' : ''}`}
+            aria-hidden="true"
+          />
+          <span className="truncate">{isLiked ? 'Aimé' : "J'aime"}</span>
+        </button>
+
+        {onOpenChat ? (
+          <button
+            type="button"
+            onClick={() => onOpenChat(room)}
+            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl text-xs font-semibold text-[#0F4C3A] hover:bg-[#0F4C3A]/10 transition-colors cursor-pointer"
+          >
+            <MessageSquare className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span className="truncate">Chat</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => onRentRequest(room)}
+            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl text-xs font-semibold text-[#0F4C3A] hover:bg-[#0F4C3A]/10 transition-colors cursor-pointer"
+          >
+            <MessageSquare className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span className="truncate">Visiter</span>
+          </button>
+        )}
+
+        <a
+          href={contactUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={() => onContactTrack?.(room)}
+          className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl text-xs font-semibold text-[#15803D] hover:bg-[#15803D]/10 transition-colors"
+        >
+          <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span className="truncate">WhatsApp</span>
+        </a>
+
+        <a
+          href={shareUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl text-xs font-semibold text-[#525C58] hover:bg-[#F7F8F7] hover:text-[#14171A] transition-colors"
+        >
+          <Share2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span className="truncate">Partager</span>
+        </a>
+      </div>
+
+      {/* Quiet Secondary Footer (Maps / Copy / Owner Controls) */}
+      <div className="px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#525C58]">
+        <div className="flex items-center gap-3">
+          {(room.locationDetails || room.locationCoords) && (
+            <a
+              href={mapsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 hover:text-[#0F4C3A] font-medium"
+            >
+              <MapPin className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
+              <span>Carte</span>
+            </a>
+          )}
+          <button
+            type="button"
+            onClick={handleCopyShareText}
+            className="inline-flex items-center gap-1 hover:text-[#14171A] font-medium cursor-pointer"
+          >
+            {copied ? (
+              <>
+                <Check className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
+                <span className="text-[#0F4C3A]">Texte copié</span>
+              </>
+            ) : (
+              <>
+                <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Copier</span>
+              </>
+            )}
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          {isAdmin && room.inFirestore && onToggleVerified && (
+            <button
+              type="button"
+              onClick={() => onToggleVerified(room)}
+              className="font-medium text-[#0F4C3A] hover:underline cursor-pointer"
+            >
+              {room.verifiedOnSite ? 'Retirer vérif.' : 'Vérifier'}
+            </button>
+          )}
+          {canManage && onEdit && (
+            <button
+              type="button"
+              onClick={() => onEdit(room)}
+              className="inline-flex items-center gap-1 font-medium text-[#0F4C3A] hover:underline cursor-pointer"
+            >
+              <Pencil className="w-3 h-3" aria-hidden="true" />
+              <span>Modifier</span>
+            </button>
+          )}
+          {canManage && onToggleAvailability && (
+            <button
+              type="button"
+              onClick={() => onToggleAvailability(room)}
+              className="font-medium text-[#525C58] hover:text-[#14171A] underline underline-offset-2 cursor-pointer"
+            >
+              {room.available ? 'Occupée' : 'Libre'}
+            </button>
+          )}
+          {canManage && onDelete && (
+            <button
+              type="button"
+              onClick={() => onDelete(room)}
+              className="p-1 text-[#525C58] hover:text-[#8C3B2B] cursor-pointer"
+              aria-label={`Supprimer ${room.title}`}
+            >
+              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => onInspect(room)}
+            className="font-semibold text-[#0F4C3A] hover:underline cursor-pointer"
+          >
+            Ouvrir l’annonce →
+          </button>
+        </div>
+      </div>
+    </article>
+  );
+}

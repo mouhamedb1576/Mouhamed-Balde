@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   BadgeCheck,
   BedDouble,
@@ -45,6 +45,7 @@ interface RoomDetailModalProps {
   isAdmin: boolean;
   canManage?: boolean;
   currentUserUid?: string | null;
+  publisherPhotoUrl?: string | null;
   canFollowOwner?: boolean;
   isFollowingOwner?: boolean;
   onToggleFollowOwner?: (ownerUid: string, ownerName?: string) => void;
@@ -53,6 +54,7 @@ interface RoomDetailModalProps {
   onEdit?: (room: Room) => void;
   onDelete?: (room: Room) => void;
   onContactTrack?: (room: Room) => void;
+  onDwell?: (room: Room, durationMs: number) => void;
   onClose: () => void;
   onRentRequest: (room: Room) => void;
   onOpenChat?: (room: Room) => void;
@@ -64,6 +66,7 @@ export function RoomDetailModal({
   isAdmin,
   canManage = false,
   currentUserUid,
+  publisherPhotoUrl,
   canFollowOwner = false,
   isFollowingOwner = false,
   onToggleFollowOwner,
@@ -72,6 +75,7 @@ export function RoomDetailModal({
   onEdit,
   onDelete,
   onContactTrack,
+  onDwell,
   onClose,
   onRentRequest,
   onOpenChat,
@@ -79,10 +83,48 @@ export function RoomDetailModal({
   const [imgFailed, setImgFailed] = useState(false);
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
   const [copied, setCopied] = useState(false);
+  const onDwellRef = useRef(onDwell);
+
+  useEffect(() => {
+    onDwellRef.current = onDwell;
+  }, [onDwell]);
 
   useEffect(() => {
     setActivePhotoIdx(0);
     setImgFailed(false);
+  }, [room?.id]);
+
+  // Measure active inspection dwell time on the announcement page
+  useEffect(() => {
+    if (!room) return;
+    let startedAt: number | null =
+      typeof document !== 'undefined' && document.visibilityState === 'visible'
+        ? Date.now()
+        : null;
+
+    const flush = () => {
+      if (startedAt !== null) {
+        const elapsed = Date.now() - startedAt;
+        startedAt = null;
+        if (elapsed >= 1200 && onDwellRef.current) {
+          onDwellRef.current(room, elapsed);
+        }
+      }
+    };
+
+    const onVis = () => {
+      if (document.visibilityState === 'visible') {
+        if (startedAt === null) startedAt = Date.now();
+      } else {
+        flush();
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      flush();
+    };
   }, [room?.id]);
 
   if (!room) return null;
@@ -122,7 +164,7 @@ export function RoomDetailModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#14171A]/50 backdrop-blur-[2px]"
+      className="fixed inset-0 z-[55] flex items-center justify-center p-4 bg-[#14171A]/50 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="room-detail-title"
@@ -143,7 +185,7 @@ export function RoomDetailModal({
             }}
             className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer group/pub"
           >
-            <PublisherAvatar name={publisherName} size="sm" />
+            <PublisherAvatar name={publisherName} size="sm" photoUrl={publisherPhotoUrl} />
             <div className="min-w-0">
               <div className="flex items-center gap-1">
                 <span className="text-xs font-bold text-[#14171A] truncate group-hover/pub:text-[#0F4C3A] transition-colors">

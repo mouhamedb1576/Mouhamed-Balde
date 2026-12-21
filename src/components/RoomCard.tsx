@@ -42,6 +42,7 @@ interface RoomCardProps {
   isAdmin: boolean;
   canManage: boolean;
   currentUserUid?: string | null;
+  publisherPhotoUrl?: string | null;
   proximityLabel?: string | null;
   recommendationReason?: string | null;
   isRecent?: boolean;
@@ -66,6 +67,7 @@ export function RoomCard({
   isAdmin,
   canManage,
   currentUserUid,
+  publisherPhotoUrl,
   proximityLabel,
   recommendationReason,
   isRecent,
@@ -138,7 +140,7 @@ export function RoomCard({
           }}
           className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer group/pub"
         >
-          <PublisherAvatar name={publisherName} size="sm" />
+          <PublisherAvatar name={publisherName} size="sm" photoUrl={publisherPhotoUrl} />
           <div className="min-w-0 leading-tight">
             <div className="flex items-center gap-1">
               <span className="text-xs font-bold text-[#14171A] truncate group-hover/pub:text-[#0F4C3A] transition-colors">

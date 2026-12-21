@@ -12,7 +12,7 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'prompt',
-        includeAssets: ['favicon.ico', 'logo-labyrinthe-kolda.png', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png', 'sw-notifications.js'],
+        includeAssets: ['favicon.ico', 'logo-labyrinthe-kolda.png', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png', 'notif-icon-192.png', 'notif-badge-96.png', 'sw-notifications.js'],
         manifest: {
           id: '/',
           name: 'Le Labyrinthe Kolda',
@@ -46,6 +46,12 @@ export default defineConfig(() => {
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
+            },
+            {
+              src: '/notif-badge-96.png',
+              sizes: '96x96',
+              type: 'image/png',
+              purpose: 'monochrome',
             },
           ],
         },

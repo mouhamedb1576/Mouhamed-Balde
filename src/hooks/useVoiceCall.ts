@@ -117,10 +117,11 @@ function fireIncomingCallNotification(callerName: string, callId: string, roomTi
   const body = roomTitle
     ? `Au sujet de « ${roomTitle} ». Touchez pour répondre ou refuser.`
     : 'Touchez pour répondre dans Le Labyrinthe Kolda.';
+  const origin = window.location?.origin || '';
   const options = {
     body,
-    icon: '/pwa-192x192.png',
-    badge: '/pwa-192x192.png',
+    icon: origin ? `${origin}/notif-icon-192.png` : '/notif-icon-192.png',
+    badge: origin ? `${origin}/notif-badge-96.png` : '/notif-badge-96.png',
     tag: `lk-call-${callId}`,
     renotify: true,
     requireInteraction: true,

@@ -74,8 +74,8 @@ export function NavigationDrawer({
     },
     {
       key: 'search',
-      label: 'Chercher un logement',
-      hint: 'Chambres, studios et maisons à Kolda',
+      label: 'Rechercher',
+      hint: 'Utilisateurs (tous) ou annonces (catégorie, prix, quartier)',
       icon: Search,
       active: activeView === 'search',
       onClick: () => {
