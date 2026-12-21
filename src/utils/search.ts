@@ -11,6 +11,8 @@ export interface SearchableUserEntry {
   availableRooms: number;
   hasVerified: boolean;
   isOfficialBrand: boolean;
+  isOfficialManager?: boolean;
+  searchAliases?: string[];
 }
 
 export function normalizeSearchText(value: string): string {
@@ -133,7 +135,8 @@ export function rankUsersByQuery(
     const areaNorm = normalizeSearchText(entry.neighborhoods.join(' '));
     const roleNorm = normalizeSearchText(entry.roleLabel);
     const regionNorm = normalizeSearchText(entry.region);
-    const fullHaystack = `${nameNorm} ${areaNorm} ${roleNorm} ${regionNorm}`.trim();
+    const aliasNorm = normalizeSearchText((entry.searchAliases ?? []).join(' '));
+    const fullHaystack = `${nameNorm} ${areaNorm} ${roleNorm} ${regionNorm} ${aliasNorm}`.trim();
 
     if (nameNorm === qNorm) {
       exactMatches.push({ entry, matchType: 'exact', score: 1000 });

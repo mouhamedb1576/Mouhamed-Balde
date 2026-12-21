@@ -338,8 +338,11 @@ export default function App() {
   const [publisherProfileTarget, setPublisherProfileTarget] = useState<{
     ownerUid: string;
     ownerName: string;
+    isOfficialManager?: boolean;
   } | null>(null);
   const [heroSearchFocused, setHeroSearchFocused] = useState(false);
+  const heroSearchContainerRef = useRef<HTMLDivElement | null>(null);
+  const heroSearchInputRef = useRef<HTMLInputElement | null>(null);
   const [publicDirectoryProfiles, setPublicDirectoryProfiles] = useState<
     Array<{
       uid: string;
@@ -348,14 +351,17 @@ export default function App() {
       region: string;
       role: 'locataire' | 'bailleur';
       photoUrl: string;
+      isOfficialManager?: boolean;
     }>
   >([]);
-  const publicDirectoryFetchedRef = useRef(false);
-  const publicProfileSyncedUidRef = useRef<string | null>(null);
+  const [publicDirectoryLoaded, setPublicDirectoryLoaded] = useState(false);
+  const publicProfileSyncSignatureRef = useRef<string | null>(null);
+  const autoBackfillSignatureRef = useRef<string | null>(null);
   const [adminDirectoryUsers, setAdminDirectoryUsers] = useState<
     Array<{
       uid: string;
       name: string;
+      email?: string;
       neighborhood: string;
       region: string;
       role: 'locataire' | 'bailleur';
@@ -1437,14 +1443,23 @@ export default function App() {
     return allDocs;
   };
 
-  const loadFullUserDirectory = async (force = false) => {
-    if (!force && publicDirectoryFetchedRef.current && (!isAdmin || adminDirectoryFetchedRef.current)) {
-      return;
+  const sanitizePublicPhotoUrl = (rawUrl: string): string => {
+    const clean = rawUrl.trim();
+    if (!clean || clean.length > 195000) return '';
+    if (
+      clean.startsWith('/src/assets/') ||
+      clean.startsWith('https://') ||
+      /^data:image\/(jpeg|png|webp);base64,/.test(clean)
+    ) {
+      return clean;
     }
+    return '';
+  };
+
+  const loadFullUserDirectory = async (force = false) => {
     setDirectoryLoading(true);
     try {
-      if (force || !publicDirectoryFetchedRef.current) {
-        publicDirectoryFetchedRef.current = true;
+      if (force || !publicDirectoryLoaded) {
         try {
           const docs = await fetchAllCollectionDocs('publicProfiles');
           const list = docs.map((d) => {
@@ -1456,11 +1471,13 @@ export default function App() {
               region: String(data.region ?? 'Kolda').trim(),
               role: (data.role === 'bailleur' ? 'bailleur' : 'locataire') as 'locataire' | 'bailleur',
               photoUrl: String(data.photoUrl ?? '').trim(),
+              isOfficialManager: Boolean(data.isOfficialManager),
             };
           });
           setPublicDirectoryProfiles(list);
+          setPublicDirectoryLoaded(true);
         } catch {
-          publicDirectoryFetchedRef.current = false;
+          // Keep live snapshot fallback
         }
       }
 
@@ -1476,6 +1493,7 @@ export default function App() {
             return {
               uid: String(data.uid ?? d.id),
               name: fullName,
+              email: String(data.email ?? '').trim(),
               neighborhood: String(data.neighborhood ?? '').trim(),
               region: String(data.region ?? '').trim(),
               role: (data.role === 'bailleur' ? 'bailleur' : 'locataire') as 'locataire' | 'bailleur',
@@ -1492,9 +1510,41 @@ export default function App() {
     }
   };
 
-  // Load full member directory whenever user search or Home feed (for avatars & smart friend suggestions) is active
+  // Real-time listener on publicProfiles so every user can search all members live
+  useEffect(() => {
+    if (!authReady) return;
+    setDirectoryLoading(true);
+    const q = query(collection(db, 'publicProfiles'), limit(300));
+    const unsubscribe = onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs.map((d) => {
+          const data = d.data() as Record<string, unknown>;
+          return {
+            uid: String(data.uid ?? d.id),
+            displayName: String(data.displayName ?? 'Membre').trim(),
+            neighborhood: String(data.neighborhood ?? '').trim(),
+            region: String(data.region ?? 'Kolda').trim(),
+            role: (data.role === 'bailleur' ? 'bailleur' : 'locataire') as 'locataire' | 'bailleur',
+            photoUrl: String(data.photoUrl ?? '').trim(),
+            isOfficialManager: Boolean(data.isOfficialManager),
+          };
+        });
+        setPublicDirectoryProfiles(list);
+        setPublicDirectoryLoaded(true);
+        setDirectoryLoading(false);
+      },
+      () => {
+        setDirectoryLoading(false);
+      }
+    );
+    return unsubscribe;
+  }, [authReady]);
+
+  // Load full member directory (including admin /users backfill pool) whenever active
   useEffect(() => {
     const wantsUsers =
+      isAdmin ||
       activeView === 'home' ||
       activeView === 'search' ||
       searchMode === 'users' ||
@@ -1504,29 +1554,56 @@ export default function App() {
     void loadFullUserDirectory(false);
   }, [activeView, searchMode, heroSearchFocused, userSearchQuery, isAdmin, user?.uid]);
 
-  // One-time sync of the signed-in member's own zero-PII public directory card
+  // Close Home quick-search dropdown cleanly when tapping outside (touch-safe on mobile/APK)
   useEffect(() => {
-    if (!authReady || !user || !userProfile) return;
-    if (publicProfileSyncedUidRef.current === user.uid) return;
-    publicProfileSyncedUidRef.current = user.uid;
+    if (!heroSearchFocused) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      const targetNode = event.target as Node | null;
+      if (
+        heroSearchContainerRef.current &&
+        targetNode &&
+        !heroSearchContainerRef.current.contains(targetNode)
+      ) {
+        setHeroSearchFocused(false);
+      }
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => document.removeEventListener('pointerdown', handlePointerDown);
+  }, [heroSearchFocused]);
 
+  // Automatic sync of the signed-in member's own zero-PII public directory card
+  useEffect(() => {
+    if (!authReady || !user) return;
+    const isManagerAccount = Boolean(
+      isAdmin || (user.emailVerified && user.email?.toLowerCase() === ADMIN_EMAIL)
+    );
+    const sig = `${user.uid}:${userProfile?.updatedAtMs ?? 0}:${userProfile?.firstName ?? ''}:${userProfile?.lastName ?? ''}:${userProfile?.neighborhood ?? ''}:${userProfile?.role ?? ''}:${isManagerAccount}`;
+    if (publicProfileSyncSignatureRef.current === sig) return;
+    if (!userProfile && !isManagerAccount) return;
+    publicProfileSyncSignatureRef.current = sig;
+
+    const rawName = userProfile
+      ? `${userProfile.firstName || ''} ${userProfile.lastName || ''}`.trim()
+      : user.displayName || (isManagerAccount ? 'Le Labyrinthe Kolda' : '');
     const displayName = clampToMaxDigits(
-      `${userProfile.firstName || ''} ${userProfile.lastName || ''}`.trim() ||
-        user.displayName ||
-        'Membre Kolda',
+      rawName || (isManagerAccount ? 'Le Labyrinthe Kolda' : 'Membre Kolda'),
       MAX_ALLOWED_DIGITS
     )
       .trim()
       .slice(0, 80);
     const neighborhood = clampToMaxDigits(
-      (userProfile.neighborhood || '').trim(),
+      (userProfile?.neighborhood || (isManagerAccount ? 'Kolda' : '')).trim(),
       MAX_ALLOWED_DIGITS
     )
       .trim()
       .slice(0, 80);
-    const region = (userProfile.region || 'Kolda').trim().slice(0, 60);
-    const role: UserRole = userProfile.role === 'bailleur' ? 'bailleur' : 'locataire';
-    const photoUrl = (userProfile.photoUrl || '').trim();
+    const region = (userProfile?.region || 'Kolda').trim().slice(0, 60);
+    const role: UserRole = isManagerAccount
+      ? 'bailleur'
+      : userProfile?.role === 'bailleur'
+        ? 'bailleur'
+        : 'locataire';
+    const photoUrl = sanitizePublicPhotoUrl(userProfile?.photoUrl || user.photoURL || '');
 
     if (!displayName) return;
     const pubRef = doc(db, 'publicProfiles', user.uid);
@@ -1539,12 +1616,13 @@ export default function App() {
             String(cur.neighborhood ?? '') === neighborhood &&
             String(cur.region ?? '') === region &&
             String(cur.role ?? '') === role &&
-            String(cur.photoUrl ?? '') === photoUrl
+            String(cur.photoUrl ?? '') === photoUrl &&
+            Boolean(cur.isOfficialManager) === isManagerAccount
           ) {
             return;
           }
         }
-        return setDoc(pubRef, {
+        const docPayload: Record<string, unknown> = {
           uid: user.uid,
           displayName,
           neighborhood,
@@ -1552,9 +1630,21 @@ export default function App() {
           role,
           photoUrl,
           updatedAt: serverTimestamp(),
-        }).then(() => {
+        };
+        if (isManagerAccount) {
+          docPayload.isOfficialManager = true;
+        }
+        return setDoc(pubRef, docPayload).then(() => {
           setPublicDirectoryProfiles((prev) => {
-            const nextEntry = { uid: user.uid, displayName, neighborhood, region, role, photoUrl };
+            const nextEntry = {
+              uid: user.uid,
+              displayName,
+              neighborhood,
+              region,
+              role,
+              photoUrl,
+              isOfficialManager: isManagerAccount,
+            };
             const idx = prev.findIndex((p) => p.uid === user.uid);
             if (idx >= 0) {
               const copy = [...prev];
@@ -1566,31 +1656,82 @@ export default function App() {
         });
       })
       .catch(() => {
-        // Non-critical directory sync
+        publicProfileSyncSignatureRef.current = null;
       });
-  }, [authReady, user, userProfile]);
+  }, [authReady, user, userProfile, isAdmin]);
 
   const missingPublicDirectoryCount = useMemo(() => {
     if (!isAdmin || adminDirectoryUsers.length === 0) return 0;
-    const pubSet = new Set(publicDirectoryProfiles.map((p) => p.uid));
-    return adminDirectoryUsers.filter((u) => u.uid && !pubSet.has(u.uid)).length;
+    const pubMap = new Map(publicDirectoryProfiles.map((p) => [p.uid, p]));
+    return adminDirectoryUsers.filter((u) => {
+      if (!u.uid) return false;
+      const pub = pubMap.get(u.uid);
+      if (!pub) return true;
+      if (u.email?.toLowerCase() === ADMIN_EMAIL && !pub.isOfficialManager) return true;
+      return false;
+    }).length;
   }, [isAdmin, adminDirectoryUsers, publicDirectoryProfiles]);
 
-  const handleSyncMissingPublicProfiles = async () => {
+  const handleSyncMissingPublicProfiles = async (silent = false) => {
     if (!isAdmin || syncingPublicDirectory) return;
-    const pubSet = new Set(publicDirectoryProfiles.map((p) => p.uid));
-    const missing = adminDirectoryUsers.filter((u) => u.uid && !pubSet.has(u.uid));
-    if (missing.length === 0) return;
+    const pubMap = new Map(publicDirectoryProfiles.map((p) => [p.uid, p]));
+
+    // Combine /users + any older /conversations members so every account is searchable
+    const sourceCandidates = new Map<
+      string,
+      {
+        uid: string;
+        name: string;
+        email: string;
+        neighborhood: string;
+        region: string;
+        role: UserRole;
+        photoUrl: string;
+      }
+    >();
+    for (const u of adminDirectoryUsers) {
+      if (!u.uid) continue;
+      sourceCandidates.set(u.uid, {
+        uid: u.uid,
+        name: u.name,
+        email: u.email || '',
+        neighborhood: u.neighborhood,
+        region: u.region,
+        role: u.role,
+        photoUrl: u.photoUrl,
+      });
+    }
+    for (const conv of conversations) {
+      if (!conv.userUid || sourceCandidates.has(conv.userUid)) continue;
+      sourceCandidates.set(conv.userUid, {
+        uid: conv.userUid,
+        name: conv.userName || 'Membre Kolda',
+        email: '',
+        neighborhood: conv.userNeighborhood || '',
+        region: 'Kolda',
+        role: 'locataire',
+        photoUrl: '',
+      });
+    }
+
+    const toSync = Array.from(sourceCandidates.values()).filter((u) => {
+      const pub = pubMap.get(u.uid);
+      if (!pub) return true;
+      if (u.email.toLowerCase() === ADMIN_EMAIL && !pub.isOfficialManager) return true;
+      return false;
+    });
+    if (toSync.length === 0) return;
 
     setSyncingPublicDirectory(true);
     try {
       const synced: typeof publicDirectoryProfiles = [];
-      for (let i = 0; i < missing.length; i += 200) {
-        const chunk = missing.slice(i, i + 200);
+      for (let i = 0; i < toSync.length; i += 200) {
+        const chunk = toSync.slice(i, i + 200);
         const batch = writeBatch(db);
         for (const u of chunk) {
+          const isManagerAcc = u.email.toLowerCase() === ADMIN_EMAIL;
           const displayName = clampToMaxDigits(
-            (u.name || 'Membre Kolda').trim(),
+            (u.name || (isManagerAcc ? 'Le Labyrinthe Kolda' : 'Membre Kolda')).trim(),
             MAX_ALLOWED_DIGITS
           )
             .trim()
@@ -1602,10 +1743,14 @@ export default function App() {
             .trim()
             .slice(0, 80);
           const region = (u.region || 'Kolda').trim().slice(0, 60);
-          const role: UserRole = u.role === 'bailleur' ? 'bailleur' : 'locataire';
-          const photoUrl = (u.photoUrl || '').trim();
+          const role: UserRole = isManagerAcc
+            ? 'bailleur'
+            : u.role === 'bailleur'
+              ? 'bailleur'
+              : 'locataire';
+          const photoUrl = sanitizePublicPhotoUrl(u.photoUrl || '');
           if (!displayName) continue;
-          batch.set(doc(db, 'publicProfiles', u.uid), {
+          const payload: Record<string, unknown> = {
             uid: u.uid,
             displayName,
             neighborhood,
@@ -1613,8 +1758,20 @@ export default function App() {
             role,
             photoUrl,
             updatedAt: serverTimestamp(),
+          };
+          if (isManagerAcc) {
+            payload.isOfficialManager = true;
+          }
+          batch.set(doc(db, 'publicProfiles', u.uid), payload);
+          synced.push({
+            uid: u.uid,
+            displayName,
+            neighborhood,
+            region,
+            role,
+            photoUrl,
+            isOfficialManager: isManagerAcc,
           });
-          synced.push({ uid: u.uid, displayName, neighborhood, region, role, photoUrl });
         }
         await batch.commit();
       }
@@ -1624,27 +1781,115 @@ export default function App() {
           for (const item of synced) map.set(item.uid, item);
           return Array.from(map.values());
         });
-        showBriefToast(
-          'Annuaire synchronisé',
-          `${synced.length} utilisateur(s) rendu(s) visible(s) dans la recherche.`,
-          2000
-        );
+        if (!silent) {
+          showBriefToast(
+            'Annuaire synchronisé',
+            `${synced.length} utilisateur(s) rendu(s) visible(s) dans la recherche.`,
+            2000
+          );
+        }
       }
     } catch {
-      showBriefToast('Erreur', 'Impossible de synchroniser l’annuaire.', 2000);
+      if (!silent) {
+        showBriefToast('Erreur', 'Impossible de synchroniser l’annuaire.', 2000);
+      }
     } finally {
       setSyncingPublicDirectory(false);
     }
   };
 
-  // All registered/known users across the entire database, strictly excluding current user
+  // Automatic background backfill whenever the manager opens the app
+  useEffect(() => {
+    if (!isAdmin || !authReady || !user || !publicDirectoryLoaded) return;
+    if (missingPublicDirectoryCount <= 0) return;
+    const sig = `${user.uid}:${missingPublicDirectoryCount}`;
+    if (autoBackfillSignatureRef.current === sig) return;
+    autoBackfillSignatureRef.current = sig;
+    void handleSyncMissingPublicProfiles(true);
+  }, [isAdmin, authReady, user, publicDirectoryLoaded, missingPublicDirectoryCount]);
+
+  // Always-resolved Official Manager entry (medzaa98@gmail.com) pinned at top of User Search
+  const pinnedManagerUser = useMemo<SearchableUserEntry>(() => {
+    const publicManager = publicDirectoryProfiles.find((p) => p.isOfficialManager);
+    const adminDirManager = adminDirectoryUsers.find(
+      (u) => u.email?.toLowerCase() === ADMIN_EMAIL
+    );
+    const currentIsManager = Boolean(
+      isAdmin && user && (user.email?.toLowerCase() === ADMIN_EMAIL || userProfile?.email?.toLowerCase() === ADMIN_EMAIL)
+    );
+    const managerUid =
+      publicManager?.uid ||
+      adminDirManager?.uid ||
+      (currentIsManager && user ? user.uid : '') ||
+      '__official_manager__';
+
+    const managerRooms = rooms.filter((r) =>
+      managerUid !== '__official_manager__'
+        ? r.ownerUid === managerUid || !r.ownerUid || r.ownerName?.trim() === 'Le Labyrinthe Kolda'
+        : !r.ownerUid || r.ownerName?.trim() === 'Le Labyrinthe Kolda'
+    );
+    const managerNeighborhoods = Array.from(
+      new Set(
+        [
+          publicManager?.neighborhood,
+          adminDirManager?.neighborhood,
+          currentIsManager ? userProfile?.neighborhood : '',
+          ...managerRooms.map((r) => (r.neighborhood || '').split(',')[0].trim()),
+        ]
+          .map((s) => (s || '').trim())
+          .filter(Boolean)
+      )
+    );
+    const rawName =
+      publicManager?.displayName ||
+      adminDirManager?.name ||
+      (currentIsManager && userProfile
+        ? `${userProfile.firstName || ''} ${userProfile.lastName || ''}`.trim()
+        : '') ||
+      (currentIsManager && user?.displayName ? user.displayName.trim() : '') ||
+      'Le Labyrinthe Kolda';
+    const resolvedPhoto =
+      publicManager?.photoUrl ||
+      adminDirManager?.photoUrl ||
+      (currentIsManager ? userProfile?.photoUrl || user?.photoURL || '' : '') ||
+      '/logo-labyrinthe-kolda.png';
+
+    return {
+      key: `manager:${managerUid}`,
+      uid: managerUid,
+      name: rawName,
+      neighborhoods: managerNeighborhoods.length > 0 ? managerNeighborhoods : ['Kolda'],
+      region: publicManager?.region || adminDirManager?.region || 'Kolda',
+      role: 'bailleur',
+      roleLabel: `Gestionnaire officiel · ${ADMIN_EMAIL}`,
+      photoUrl: resolvedPhoto,
+      totalRooms: managerRooms.length,
+      availableRooms: managerRooms.filter((r) => r.available).length,
+      hasVerified: true,
+      isOfficialBrand: true,
+      isOfficialManager: true,
+      searchAliases: [
+        ADMIN_EMAIL,
+        'medzaa98',
+        'gestionnaire',
+        'administrateur',
+        'admin',
+        'le labyrinthe kolda',
+        'labyrinthe',
+        'kolda',
+      ],
+    };
+  }, [publicDirectoryProfiles, adminDirectoryUsers, isAdmin, user, userProfile, rooms]);
+
+  // All registered/known users across the entire database (excluding self & separately pinned manager)
   const searchableOtherUsers = useMemo(() => {
     const map = new Map<string, SearchableUserEntry>();
     const currentUid = user?.uid ?? '';
+    const managerUid = pinnedManagerUser.uid;
 
     for (const r of rooms) {
       const uid = (r.ownerUid || '').trim();
-      if (!uid || uid === currentUid) continue;
+      if (!uid || uid === currentUid || uid === managerUid) continue;
       const rawName = (r.ownerName || '').trim();
       const name = rawName || 'Publieur Kolda';
       const key = `uid:${uid}`;
@@ -1680,7 +1925,7 @@ export default function App() {
     }
 
     for (const p of publicDirectoryProfiles) {
-      if (!p.uid || p.uid === currentUid) continue;
+      if (!p.uid || p.uid === currentUid || p.uid === managerUid || p.isOfficialManager) continue;
       const key = `uid:${p.uid}`;
       const area = p.neighborhood.split(',')[0].trim();
       const roleLabel = p.role === 'bailleur' ? 'Bailleur' : 'Locataire';
@@ -1717,7 +1962,7 @@ export default function App() {
     if (isAdmin) {
       for (const conv of conversations) {
         const uid = (conv.userUid || '').trim();
-        if (!uid || uid === currentUid) continue;
+        if (!uid || uid === currentUid || uid === managerUid) continue;
         const key = `uid:${uid}`;
         const area = (conv.userNeighborhood || '').split(',')[0].trim();
         const existing = map.get(key);
@@ -1747,7 +1992,8 @@ export default function App() {
       }
 
       for (const u of adminDirectoryUsers) {
-        if (!u.uid || u.uid === currentUid) continue;
+        if (!u.uid || u.uid === currentUid || u.uid === managerUid) continue;
+        if (u.email?.toLowerCase() === ADMIN_EMAIL) continue;
         const key = `uid:${u.uid}`;
         const area = u.neighborhood.split(',')[0].trim();
         const roleLabel = u.role === 'bailleur' ? 'Bailleur' : 'Locataire';
@@ -1783,7 +2029,7 @@ export default function App() {
     }
 
     return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
-  }, [rooms, publicDirectoryProfiles, isAdmin, conversations, adminDirectoryUsers, user?.uid]);
+  }, [rooms, publicDirectoryProfiles, isAdmin, conversations, adminDirectoryUsers, user?.uid, pinnedManagerUser.uid]);
 
   const userDirectoryNeighborhoods = useMemo(() => {
     const set = new Set<string>();
@@ -2207,10 +2453,15 @@ export default function App() {
     );
   };
 
-  const handleOpenPublisherProfile = (ownerUid: string, ownerName: string) => {
+  const handleOpenPublisherProfile = (
+    ownerUid: string,
+    ownerName: string,
+    isOfficialManager = false
+  ) => {
     setPublisherProfileTarget({
       ownerUid,
       ownerName: ownerName || 'Le Labyrinthe Kolda',
+      isOfficialManager: isOfficialManager || ownerUid === pinnedManagerUser.uid,
     });
   };
 
@@ -2722,11 +2973,12 @@ export default function App() {
       .slice(0, 80);
     const region = (payload.region || 'Kolda').trim().slice(0, 60);
     const role: UserRole = payload.role === 'bailleur' ? 'bailleur' : 'locataire';
-    const photoUrl = (payload.photoUrl || '').trim();
+    const photoUrl = sanitizePublicPhotoUrl(payload.photoUrl || '');
+    const isManagerAccount = isAdmin;
     if (!payload.uid || !displayName) return;
 
     try {
-      await setDoc(doc(db, 'publicProfiles', payload.uid), {
+      const docPayload: Record<string, unknown> = {
         uid: payload.uid,
         displayName,
         neighborhood,
@@ -2734,9 +2986,21 @@ export default function App() {
         role,
         photoUrl,
         updatedAt: serverTimestamp(),
-      });
+      };
+      if (isManagerAccount) {
+        docPayload.isOfficialManager = true;
+      }
+      await setDoc(doc(db, 'publicProfiles', payload.uid), docPayload);
       setPublicDirectoryProfiles((prev) => {
-        const nextEntry = { uid: payload.uid, displayName, neighborhood, region, role, photoUrl };
+        const nextEntry = {
+          uid: payload.uid,
+          displayName,
+          neighborhood,
+          region,
+          role,
+          photoUrl,
+          isOfficialManager: isManagerAccount,
+        };
         const idx = prev.findIndex((p) => p.uid === payload.uid);
         if (idx >= 0) {
           const copy = [...prev];
@@ -3532,7 +3796,10 @@ export default function App() {
           className="shrink-0 relative z-30 bg-white border-b border-[#DCE2DF] shadow-[0_2px_10px_rgba(15,76,58,0.06)]"
         >
           <div className="max-w-6xl mx-auto px-3 sm:px-6 py-2">
-            <div className="relative flex flex-wrap sm:flex-nowrap items-center gap-2">
+            <div
+              ref={heroSearchContainerRef}
+              className="relative flex flex-wrap sm:flex-nowrap items-center gap-2"
+            >
               {/* Two-Option Search Switch */}
               <div
                 className="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-[#F1F3F2] border border-[#E4E7E5] shrink-0"
@@ -3546,6 +3813,9 @@ export default function App() {
                   onClick={() => {
                     setSearchMode('users');
                     setHeroSearchFocused(true);
+                    window.requestAnimationFrame(() => {
+                      heroSearchInputRef.current?.focus({ preventScroll: true });
+                    });
                   }}
                   className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                     searchMode === 'users'
@@ -3564,6 +3834,9 @@ export default function App() {
                   onClick={() => {
                     setSearchMode('rooms');
                     setHeroSearchFocused(true);
+                    window.requestAnimationFrame(() => {
+                      heroSearchInputRef.current?.focus({ preventScroll: true });
+                    });
                   }}
                   className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                     searchMode === 'rooms'
@@ -3592,12 +3865,10 @@ export default function App() {
                     aria-hidden="true"
                   />
                   <input
+                    ref={heroSearchInputRef}
                     type="search"
                     value={searchMode === 'users' ? userSearchQuery : searchRoomQuery}
                     onFocus={() => setHeroSearchFocused(true)}
-                    onBlur={() => {
-                      window.setTimeout(() => setHeroSearchFocused(false), 260);
-                    }}
                     onKeyDown={(e) => {
                       if (e.key === 'Escape') setHeroSearchFocused(false);
                     }}
@@ -3611,7 +3882,7 @@ export default function App() {
                     }}
                     placeholder={
                       searchMode === 'users'
-                        ? "Nom d'un utilisateur..."
+                        ? 'Rechercher un utilisateur...'
                         : 'Chambre, quartier (Sikilo...), prix...'
                     }
                     className="w-full pl-8 pr-7 py-1.5 bg-transparent text-xs sm:text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none"
@@ -3619,7 +3890,6 @@ export default function App() {
                   {(searchMode === 'users' ? userSearchQuery : searchRoomQuery).length > 0 && (
                     <button
                       type="button"
-                      onMouseDown={(e) => e.preventDefault()}
                       onClick={() => {
                         if (searchMode === 'users') setUserSearchQuery('');
                         else setSearchRoomQuery('');
@@ -3674,120 +3944,164 @@ export default function App() {
               </button>
 
               {/* Floating Search Suggestions Dropdown (floats cleanly above the gliding feed) */}
-              {heroSearchFocused &&
-                searchMode === 'users' &&
-                (userSearchQuery.trim().length > 0 || searchableOtherUsers.length > 0) && (
-                  <div
-                    className="absolute left-0 right-0 top-full mt-2 z-50 bg-white border border-[#E4E7E5] rounded-2xl shadow-2xl overflow-hidden text-left max-h-[62dvh] overflow-y-auto feed-glide-scroll"
-                    role="listbox"
-                    aria-label="Suggestions d'utilisateurs"
-                  >
-                    {userSearchResults.spellingSuggestions.length > 0 && (
-                      <div className="px-3 py-2 bg-[#F7F8F7] border-b border-[#E4E7E5] flex flex-wrap items-center gap-1.5">
-                        <span className="text-[10px] font-semibold uppercase tracking-[0.05em] text-[#525C58]">
-                          Suggestions :
-                        </span>
-                        {userSearchResults.spellingSuggestions.slice(0, 4).map((sug) => (
-                          <button
-                            key={`hero-sug-${sug}`}
-                            type="button"
-                            onMouseDown={(e) => e.preventDefault()}
-                            onClick={() => setUserSearchQuery(sug)}
-                            className="px-2 py-0.5 rounded-md bg-white border border-[#0F4C3A]/25 text-[11px] font-semibold text-[#0F4C3A] hover:bg-[#0F4C3A] hover:text-white transition-colors cursor-pointer"
-                          >
-                            {sug}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-
-                    {directoryLoading && searchableOtherUsers.length === 0 ? (
-                      <div className="px-4 py-5 text-center text-xs text-[#525C58]">
-                        Chargement de l’annuaire des utilisateurs...
-                      </div>
-                    ) : userSearchResults.exactMatches.length === 0 &&
-                      userSearchResults.fuzzyMatches.length === 0 ? (
-                      <div className="px-4 py-5 text-center text-xs text-[#525C58]">
-                        Aucun autre utilisateur trouvé pour « {userSearchQuery.trim()} ».
-                      </div>
-                    ) : (
-                      <div className="p-2 space-y-0.5">
-                        <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-[#525C58]">
-                          {userSearchQuery.trim()
-                            ? `Utilisateurs (${
-                                userSearchResults.exactMatches.length +
-                                userSearchResults.fuzzyMatches.length
-                              })`
-                            : `Membres inscrits (${searchableOtherUsers.length}, sauf vous)`}
-                        </p>
-                        {[...userSearchResults.exactMatches, ...userSearchResults.fuzzyMatches]
-                          .slice(0, 6)
-                          .map(({ entry, matchType }) => (
-                            <button
-                              key={`hero-user-${entry.key}`}
-                              type="button"
-                              onMouseDown={(e) => e.preventDefault()}
-                              onClick={() => {
-                                const trimmed = userSearchQuery.trim();
-                                if (trimmed) {
-                                  updateUserHabits((prev) => recordSearchQuery(prev, trimmed));
-                                }
-                                setHeroSearchFocused(false);
-                                handleOpenPublisherProfile(entry.uid, entry.name);
-                              }}
-                              className="w-full px-2 py-2 rounded-xl hover:bg-[#F7F8F7] flex items-center gap-2.5 text-left transition-colors cursor-pointer"
-                            >
-                              <PublisherAvatar
-                                name={entry.name}
-                                size="sm"
-                                photoUrl={entry.photoUrl}
-                              />
-                              <div className="flex-1 min-w-0">
-                                <div className="flex items-center gap-1.5 min-w-0">
-                                  <span className="text-sm font-semibold text-[#14171A] truncate">
-                                    {entry.name}
-                                  </span>
-                                  {entry.hasVerified && (
-                                    <BadgeCheck
-                                      className="w-3.5 h-3.5 text-[#0284C7] shrink-0"
-                                      aria-hidden="true"
-                                    />
-                                  )}
-                                  {matchType === 'suggestion' && (
-                                    <span className="px-1.5 py-0.5 rounded bg-[#FEF3C7] text-[#92400E] text-[9px] font-semibold shrink-0">
-                                      Proche
-                                    </span>
-                                  )}
-                                </div>
-                                <p className="text-[11px] text-[#525C58] truncate">
-                                  {entry.roleLabel}
-                                  {entry.totalRooms > 0
-                                    ? ` · ${entry.totalRooms} ${entry.totalRooms > 1 ? 'logements' : 'logement'}`
-                                    : ''}
-                                  {entry.neighborhoods.length > 0
-                                    ? ` · ${entry.neighborhoods.slice(0, 2).join(', ')}`
-                                    : ''}
-                                </p>
-                              </div>
-                            </button>
-                          ))}
-                      </div>
-                    )}
-
+              {heroSearchFocused && searchMode === 'users' && (
+                <div
+                  className="absolute left-0 right-0 top-full mt-2 z-50 bg-white border border-[#E4E7E5] rounded-2xl shadow-2xl overflow-hidden text-left max-h-[64dvh] overflow-y-auto feed-glide-scroll"
+                  role="listbox"
+                  aria-label="Suggestions d'utilisateurs"
+                >
+                  {/* Always-Pinned Official Manager Account (medzaa98@gmail.com) */}
+                  <div className="p-2 bg-[#0F4C3A]/[0.05] border-b border-[#0F4C3A]/15">
+                    <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-[#0F4C3A] flex items-center gap-1">
+                      <ShieldCheck className="w-3 h-3 shrink-0" aria-hidden="true" />
+                      <span>Épinglé · Compte gestionnaire</span>
+                    </p>
                     <button
                       type="button"
-                      onMouseDown={(e) => e.preventDefault()}
                       onClick={() => {
                         setHeroSearchFocused(false);
-                        setSearchMode('users');
-                        navigateToView('search');
+                        handleOpenPublisherProfile(
+                          pinnedManagerUser.uid,
+                          pinnedManagerUser.name,
+                          true
+                        );
                       }}
-                      className="w-full px-4 py-2.5 bg-[#F7F8F7] hover:bg-[#EEF3F0] border-t border-[#E4E7E5] text-xs font-semibold text-[#0F4C3A] text-center cursor-pointer transition-colors"
+                      className="w-full px-2 py-2 rounded-xl bg-white hover:bg-[#F7F8F7] border border-[#0F4C3A]/20 flex items-center gap-2.5 text-left transition-colors cursor-pointer"
                     >
-                      Ouvrir la recherche complète des utilisateurs ({searchableOtherUsers.length})
+                      <PublisherAvatar
+                        name={pinnedManagerUser.name}
+                        size="sm"
+                        photoUrl={pinnedManagerUser.photoUrl}
+                      />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-sm font-bold text-[#14171A] truncate">
+                            {pinnedManagerUser.name}
+                          </span>
+                          <BadgeCheck
+                            className="w-3.5 h-3.5 text-[#0284C7] shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span className="px-1.5 py-0.5 rounded bg-[#0F4C3A] text-[#FDE68A] text-[9px] font-semibold shrink-0">
+                            Gestionnaire
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[#0F4C3A] font-medium truncate">
+                          {ADMIN_EMAIL}
+                          {pinnedManagerUser.totalRooms > 0
+                            ? ` · ${pinnedManagerUser.totalRooms} ${pinnedManagerUser.totalRooms > 1 ? 'annonces' : 'annonce'}`
+                            : ''}
+                        </p>
+                      </div>
+                      <ArrowRight className="w-4 h-4 text-[#0F4C3A] shrink-0" aria-hidden="true" />
                     </button>
                   </div>
-                )}
+
+                  {userSearchResults.spellingSuggestions.length > 0 && (
+                    <div className="px-3 py-2 bg-[#F7F8F7] border-b border-[#E4E7E5] flex flex-wrap items-center gap-1.5">
+                      <span className="text-[10px] font-semibold uppercase tracking-[0.05em] text-[#525C58]">
+                        Suggestions :
+                      </span>
+                      {userSearchResults.spellingSuggestions.slice(0, 4).map((sug) => (
+                        <button
+                          key={`hero-sug-${sug}`}
+                          type="button"
+                          onClick={() => setUserSearchQuery(sug)}
+                          className="px-2 py-0.5 rounded-md bg-white border border-[#0F4C3A]/25 text-[11px] font-semibold text-[#0F4C3A] hover:bg-[#0F4C3A] hover:text-white transition-colors cursor-pointer"
+                        >
+                          {sug}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {directoryLoading && searchableOtherUsers.length === 0 ? (
+                    <div className="px-4 py-4 text-center text-xs text-[#525C58]">
+                      Chargement des autres membres inscrits...
+                    </div>
+                  ) : userSearchResults.exactMatches.length === 0 &&
+                    userSearchResults.fuzzyMatches.length === 0 ? (
+                    <div className="px-4 py-4 text-center text-xs text-[#525C58]">
+                      {userSearchQuery.trim()
+                        ? `Aucun autre utilisateur trouvé pour « ${userSearchQuery.trim()} ».`
+                        : 'Aucun autre membre inscrit pour le moment.'}
+                    </div>
+                  ) : (
+                    <div className="p-2 space-y-0.5">
+                      <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-[#525C58]">
+                        {userSearchQuery.trim()
+                          ? `Membres trouvés (${
+                              userSearchResults.exactMatches.length +
+                              userSearchResults.fuzzyMatches.length
+                            })`
+                          : `Tous les membres (${searchableOtherUsers.length}, sauf vous)`}
+                      </p>
+                      {[...userSearchResults.exactMatches, ...userSearchResults.fuzzyMatches]
+                        .slice(0, 6)
+                        .map(({ entry, matchType }) => (
+                          <button
+                            key={`hero-user-${entry.key}`}
+                            type="button"
+                            onClick={() => {
+                              const trimmed = userSearchQuery.trim();
+                              if (trimmed) {
+                                updateUserHabits((prev) => recordSearchQuery(prev, trimmed));
+                              }
+                              setHeroSearchFocused(false);
+                              handleOpenPublisherProfile(entry.uid, entry.name);
+                            }}
+                            className="w-full px-2 py-2 rounded-xl hover:bg-[#F7F8F7] flex items-center gap-2.5 text-left transition-colors cursor-pointer"
+                          >
+                            <PublisherAvatar
+                              name={entry.name}
+                              size="sm"
+                              photoUrl={entry.photoUrl}
+                            />
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className="text-sm font-semibold text-[#14171A] truncate">
+                                  {entry.name}
+                                </span>
+                                {entry.hasVerified && (
+                                  <BadgeCheck
+                                    className="w-3.5 h-3.5 text-[#0284C7] shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                                {matchType === 'suggestion' && (
+                                  <span className="px-1.5 py-0.5 rounded bg-[#FEF3C7] text-[#92400E] text-[9px] font-semibold shrink-0">
+                                    Proche
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-[#525C58] truncate">
+                                {entry.roleLabel}
+                                {entry.totalRooms > 0
+                                  ? ` · ${entry.totalRooms} ${entry.totalRooms > 1 ? 'logements' : 'logement'}`
+                                  : ''}
+                                {entry.neighborhoods.length > 0
+                                  ? ` · ${entry.neighborhoods.slice(0, 2).join(', ')}`
+                                  : ''}
+                              </p>
+                            </div>
+                          </button>
+                        ))}
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHeroSearchFocused(false);
+                      setSearchMode('users');
+                      navigateToView('search');
+                    }}
+                    className="w-full px-4 py-2.5 bg-[#F7F8F7] hover:bg-[#EEF3F0] border-t border-[#E4E7E5] text-xs font-semibold text-[#0F4C3A] text-center cursor-pointer transition-colors"
+                  >
+                    Ouvrir la recherche complète des utilisateurs ({searchableOtherUsers.length + 1})
+                  </button>
+                </div>
+              )}
 
               {heroSearchFocused &&
                 searchMode === 'rooms' &&
@@ -3798,8 +4112,22 @@ export default function App() {
                     aria-label="Résultats d'annonces"
                   >
                     {filteredRooms.length === 0 ? (
-                      <div className="px-4 py-5 text-center text-xs text-[#525C58]">
-                        Aucune annonce trouvée pour « {searchRoomQuery.trim()} ».
+                      <div className="px-4 py-4 text-center space-y-2">
+                        <p className="text-xs text-[#525C58]">
+                          Aucune annonce trouvée pour « {searchRoomQuery.trim()} ».
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setUserSearchQuery(searchRoomQuery);
+                            setSearchMode('users');
+                            setHeroSearchFocused(true);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F4C3A]/10 hover:bg-[#0F4C3A] text-[#0F4C3A] hover:text-white text-xs font-semibold transition-colors cursor-pointer"
+                        >
+                          <Users className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Rechercher « {searchRoomQuery.trim()} » dans les utilisateurs</span>
+                        </button>
                       </div>
                     ) : (
                       <div className="p-2 space-y-0.5">
@@ -3810,7 +4138,6 @@ export default function App() {
                           <button
                             key={`quick-room-${room.id}`}
                             type="button"
-                            onMouseDown={(e) => e.preventDefault()}
                             onClick={() => {
                               const trimmed = searchRoomQuery.trim();
                               if (trimmed) {
@@ -3845,7 +4172,6 @@ export default function App() {
 
                     <button
                       type="button"
-                      onMouseDown={(e) => e.preventDefault()}
                       onClick={() => {
                         setHeroSearchFocused(false);
                         setSearchMode('rooms');
@@ -4865,7 +5191,7 @@ export default function App() {
                   <Users className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span className="truncate">1 · Utilisateurs</span>
                   <span className="px-1.5 py-0.5 rounded-md bg-[#0F4C3A]/10 text-[#0F4C3A] font-mono text-[11px] tabular-nums shrink-0">
-                    {searchableOtherUsers.length}
+                    {searchableOtherUsers.length + 1}
                   </span>
                 </button>
 
@@ -4888,19 +5214,101 @@ export default function App() {
                 </button>
               </div>
 
-              {/* OPTION 1: ALL USERS IN DATABASE (EXCEPT SELF) WITH SPELLING SUGGESTIONS */}
+              {/* OPTION 1: ALL USERS IN DATABASE + ALWAYS-PINNED MANAGER ACCOUNT */}
               {searchMode === 'users' ? (
                 <div className="mt-5 space-y-4">
+                  {/* Pinned Official Manager Card (medzaa98@gmail.com) */}
+                  <div className="rounded-2xl border border-[#0F4C3A]/30 bg-gradient-to-r from-[#0F4C3A]/[0.07] via-white to-[#FDE68A]/20 p-4 shadow-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0F4C3A] text-[#FDE68A] text-[11px] font-semibold tracking-[0.02em]">
+                        <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>Compte gestionnaire épinglé · {ADMIN_EMAIL}</span>
+                      </span>
+                      <span className="text-[11px] font-medium text-[#0F4C3A]">
+                        Toujours accessible en haut de la recherche
+                      </span>
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleOpenPublisherProfile(
+                            pinnedManagerUser.uid,
+                            pinnedManagerUser.name,
+                            true
+                          )
+                        }
+                        className="flex-1 min-w-0 flex items-center gap-3 text-left cursor-pointer group"
+                      >
+                        <PublisherAvatar
+                          name={pinnedManagerUser.name}
+                          size="md"
+                          photoUrl={pinnedManagerUser.photoUrl}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="text-sm sm:text-base font-bold text-[#14171A] group-hover:text-[#0F4C3A] truncate transition-colors">
+                              {pinnedManagerUser.name}
+                            </span>
+                            <BadgeCheck
+                              className="w-4 h-4 text-[#0284C7] shrink-0"
+                              aria-hidden="true"
+                            />
+                          </div>
+                          <p className="text-xs text-[#525C58] truncate">
+                            Gestionnaire officiel · {ADMIN_EMAIL}
+                            {pinnedManagerUser.totalRooms > 0
+                              ? ` · ${pinnedManagerUser.totalRooms} ${pinnedManagerUser.totalRooms > 1 ? 'logements' : 'logement'}`
+                              : ''}
+                          </p>
+                          {pinnedManagerUser.neighborhoods.length > 0 && (
+                            <p className="text-[11px] text-[#0F4C3A] truncate mt-0.5">
+                              {pinnedManagerUser.neighborhoods.slice(0, 3).join(', ')}
+                            </p>
+                          )}
+                        </div>
+                      </button>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleOpenPublisherProfile(
+                              pinnedManagerUser.uid,
+                              pinnedManagerUser.name,
+                              true
+                            )
+                          }
+                          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white border border-[#0F4C3A]/30 hover:border-[#0F4C3A] text-xs font-semibold text-[#0F4C3A] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                        >
+                          <span>Voir le profil</span>
+                          <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                        {!isAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => openDirectChat()}
+                            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                          >
+                            <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Chat direct</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
                   <div className="rounded-2xl border border-[#E4E7E5] bg-[#F7F8F7] p-4 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-xs text-[#525C58]">
-                        Tous les utilisateurs de la base de données (<strong className="text-[#14171A]">{searchableOtherUsers.length}</strong> sauf vous-même), avec tolérance et suggestions d’orthographe.
+                        Tous les utilisateurs inscrits (<strong className="text-[#14171A]">{searchableOtherUsers.length}</strong> membres + gestionnaire épinglé), avec suggestions d’orthographe.
                       </p>
                       <div className="flex flex-wrap items-center gap-2">
                         {isAdmin && missingPublicDirectoryCount > 0 && (
                           <button
                             type="button"
-                            onClick={() => void handleSyncMissingPublicProfiles()}
+                            onClick={() => void handleSyncMissingPublicProfiles(false)}
                             disabled={syncingPublicDirectory}
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-60"
                           >
@@ -6043,6 +6451,7 @@ export default function App() {
             onInspectRoom={handleInspectRoom}
             onRentRequest={scrollToInquiryForm}
             onOpenChat={openDirectChat}
+            onOpenManagerChat={() => openDirectChat()}
             onAdminChatOwner={handleAdminChatOwner}
             onContactTrack={handleTrackContact}
             onEditRoom={handleEditRoom}

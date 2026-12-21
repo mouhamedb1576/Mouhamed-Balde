@@ -14,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { db } from '../firebase';
-import { ROOM_CATEGORY_LABELS, type Room, type UserProfile } from '../types';
+import { ADMIN_EMAIL, ROOM_CATEGORY_LABELS, type Room, type UserProfile } from '../types';
 import { buildTelHref, formatFcfa } from '../utils/whatsapp';
 import { FollowOwnerButton } from './FollowOwnerButton';
 import { PublisherAvatar } from './PublisherAvatar';
@@ -23,6 +23,7 @@ import { RoomCard } from './RoomCard';
 export interface PublisherProfileTarget {
   ownerUid: string;
   ownerName: string;
+  isOfficialManager?: boolean;
 }
 
 interface PublisherProfileModalProps {
@@ -38,6 +39,7 @@ interface PublisherProfileModalProps {
   onInspectRoom: (room: Room) => void;
   onRentRequest: (room: Room) => void;
   onOpenChat: (room: Room) => void;
+  onOpenManagerChat?: () => void;
   onAdminChatOwner?: (ownerUid: string, ownerName: string, room?: Room) => void;
   onContactTrack?: (room: Room) => void;
   onEditRoom?: (room: Room) => void;
@@ -60,6 +62,7 @@ export function PublisherProfileModal({
   onInspectRoom,
   onRentRequest,
   onOpenChat,
+  onOpenManagerChat,
   onAdminChatOwner,
   onContactTrack,
   onEditRoom,
@@ -70,19 +73,27 @@ export function PublisherProfileModal({
 }: PublisherProfileModalProps) {
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [memberProfile, setMemberProfile] = useState<Partial<UserProfile> | null>(null);
+  const [publicIsManager, setPublicIsManager] = useState(false);
 
   const targetOwnerUid = target?.ownerUid ?? '';
-  const isOwnProfileTarget = Boolean(currentUserUid && targetOwnerUid && currentUserUid === targetOwnerUid);
+  const isSyntheticManagerId = targetOwnerUid === '__official_manager__';
+  const isOwnProfileTarget = Boolean(
+    currentUserUid && targetOwnerUid && !isSyntheticManagerId && currentUserUid === targetOwnerUid
+  );
 
   useEffect(() => {
     setMemberProfile(null);
-    if (!targetOwnerUid || isOwnProfileTarget) return;
+    setPublicIsManager(Boolean(target?.isOfficialManager));
+    if (!targetOwnerUid || isOwnProfileTarget || isSyntheticManagerId) return;
     let cancelled = false;
     const loadPublicFallback = () =>
       getDoc(doc(db, 'publicProfiles', targetOwnerUid))
         .then((snap) => {
           if (cancelled || !snap.exists()) return;
           const data = snap.data() as Record<string, unknown>;
+          if (data.isOfficialManager === true) {
+            setPublicIsManager(true);
+          }
           setMemberProfile({
             uid: String(data.uid ?? targetOwnerUid),
             firstName: String(data.displayName ?? ''),
@@ -108,6 +119,9 @@ export function PublisherProfileModal({
             return;
           }
           const data = snap.data() as Record<string, unknown>;
+          if (String(data.email ?? '').toLowerCase() === ADMIN_EMAIL) {
+            setPublicIsManager(true);
+          }
           setMemberProfile({
             uid: String(data.uid ?? targetOwnerUid),
             firstName: String(data.firstName ?? ''),
@@ -129,12 +143,12 @@ export function PublisherProfileModal({
     return () => {
       cancelled = true;
     };
-  }, [isAdmin, targetOwnerUid, isOwnProfileTarget]);
+  }, [isAdmin, targetOwnerUid, isOwnProfileTarget, isSyntheticManagerId, target?.isOfficialManager]);
 
   const publisherRooms = useMemo(() => {
     if (!target) return [];
     const list = rooms.filter((r) => {
-      if (target.ownerUid) {
+      if (target.ownerUid && target.ownerUid !== '__official_manager__') {
         return r.ownerUid === target.ownerUid;
       }
       return !r.ownerUid || r.ownerName?.trim() === 'Le Labyrinthe Kolda';
@@ -172,8 +186,11 @@ export function PublisherProfileModal({
 
   if (!target) return null;
 
-  const isOwnProfile = Boolean(currentUserUid && target.ownerUid && currentUserUid === target.ownerUid);
-  const canFollow = Boolean(currentUserUid && target.ownerUid && !isOwnProfile);
+  const isManagerProfile = Boolean(target.isOfficialManager || publicIsManager || isSyntheticManagerId);
+  const isOwnProfile = Boolean(
+    currentUserUid && target.ownerUid && !isSyntheticManagerId && currentUserUid === target.ownerUid
+  );
+  const canFollow = Boolean(currentUserUid && target.ownerUid && !isSyntheticManagerId && !isOwnProfile);
   const profileFullName =
     memberProfile && (memberProfile.firstName || memberProfile.lastName)
       ? `${memberProfile.firstName || ''} ${memberProfile.lastName || ''}`.trim()
@@ -183,8 +200,9 @@ export function PublisherProfileModal({
     profileFullName ||
     target.ownerName.trim() ||
     'Le Labyrinthe Kolda';
-  const roleLabel =
-    memberProfile?.role === 'bailleur'
+  const roleLabel = isManagerProfile
+    ? 'Gestionnaire officiel · Le Labyrinthe Kolda'
+    : memberProfile?.role === 'bailleur'
       ? 'Bailleur inscrit'
       : memberProfile?.role === 'locataire'
         ? 'Locataire inscrit'
@@ -268,12 +286,19 @@ export function PublisherProfileModal({
           <div className="mt-4 space-y-1.5">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
               <span className="text-sm font-bold text-[#14171A]">{displayName}</span>
+              {isManagerProfile && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#0F4C3A] text-[#FDE68A] text-[10px] font-semibold">
+                  Gestionnaire · {ADMIN_EMAIL}
+                </span>
+              )}
               <span className="text-xs text-[#525C58]">
                 {isOwnProfile
                   ? 'Votre page publique'
-                  : stats.total > 0
-                    ? 'Publieur sur Le Labyrinthe Kolda'
-                    : 'Membre sur Le Labyrinthe Kolda'}
+                  : isManagerProfile
+                    ? 'Compte officiel épinglé'
+                    : stats.total > 0
+                      ? 'Publieur sur Le Labyrinthe Kolda'
+                      : 'Membre sur Le Labyrinthe Kolda'}
               </span>
               {stats.verifiedCount > 0 && (
                 <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0F4C3A]">
@@ -370,14 +395,28 @@ export function PublisherProfileModal({
               </div>
             )}
 
-            {isAdmin && target.ownerUid && !isOwnProfile && onAdminChatOwner && (
+            {isManagerProfile && !isAdmin && !isOwnProfile && onOpenManagerChat && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenManagerChat();
+                }}
+                className="flex-1 min-w-[160px] min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Discuter avec le gestionnaire</span>
+              </button>
+            )}
+
+            {isAdmin && target.ownerUid && !isSyntheticManagerId && !isOwnProfile && onAdminChatOwner && (
               <button
                 type="button"
                 onClick={() => {
                   onClose();
                   onAdminChatOwner(target.ownerUid, displayName, publisherRooms[0]);
                 }}
-                className="flex-1 min-w-[160px] min-h-[38px] inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#14171A] hover:bg-[#2A2F35] text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                className="flex-1 min-w-[160px] min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#14171A] hover:bg-[#2A2F35] text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
               >
                 <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Chat direct (Admin)</span>
@@ -391,7 +430,7 @@ export function PublisherProfileModal({
                   onClose();
                   onOpenPublish();
                 }}
-                className="flex-1 min-w-[160px] min-h-[38px] inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                className="flex-1 min-w-[160px] min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Plus className="w-4 h-4" aria-hidden="true" />
                 <span>Nouvelle publication</span>

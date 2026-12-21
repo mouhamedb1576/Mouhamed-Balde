@@ -774,6 +774,10 @@
           "maxLength": 200000,
           "description": "Photo de profil compressée ou avatar public"
         },
+        "isOfficialManager": {
+          "type": "boolean",
+          "description": "Indique le compte officiel du gestionnaire (medzaa98@gmail.com), attribuable uniquement par l'administrateur"
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time",

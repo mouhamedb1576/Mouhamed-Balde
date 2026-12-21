@@ -119,7 +119,7 @@ service cloud.firestore {
         'uid', 'displayName', 'neighborhood', 'region', 'role', 'photoUrl', 'updatedAt'
       ]) &&
       data.keys().hasOnly([
-        'uid', 'displayName', 'neighborhood', 'region', 'role', 'photoUrl', 'updatedAt'
+        'uid', 'displayName', 'neighborhood', 'region', 'role', 'photoUrl', 'isOfficialManager', 'updatedAt'
       ]) &&
       data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
       data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
@@ -127,6 +127,7 @@ service cloud.firestore {
       data.region is string && data.region.size() <= 60 &&
       data.role in ['locataire', 'bailleur'] &&
       isValidProfilePhoto(data.photoUrl) &&
+      (!('isOfficialManager' in data) || data.isOfficialManager is bool) &&
       data.updatedAt is timestamp;
     }
 
@@ -417,6 +418,7 @@ service cloud.firestore {
         (request.auth.uid == userId || isAdmin()) &&
         isValidPublicProfile(incoming()) &&
         incoming().uid == userId &&
+        (!('isOfficialManager' in incoming()) || incoming().isOfficialManager == false || isAdmin()) &&
         hasAtMostFiveDigits(incoming().displayName) &&
         hasAtMostFiveDigits(incoming().neighborhood) &&
         incoming().updatedAt == request.time;
