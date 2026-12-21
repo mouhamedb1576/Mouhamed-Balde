@@ -92,6 +92,8 @@ import {
   signOutUser,
 } from './firebase';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
+import { useVoiceCall } from './hooks/useVoiceCall';
+import { VoiceCallModal } from './components/VoiceCallModal';
 import {
   ADMIN_EMAIL,
   COORDINATOR_WHATSAPP_DISPLAY,
@@ -742,6 +744,13 @@ export default function App() {
       active = false;
     };
   }, [authReady, user]);
+
+  const voiceCall = useVoiceCall({
+    user,
+    userProfile,
+    isAdmin,
+    authReady,
+  });
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
@@ -3182,6 +3191,9 @@ export default function App() {
                 const found = rooms.find((r) => r.id === roomId);
                 if (found) handleInspectRoom(found);
               }}
+              onStartVoiceCall={(target) => {
+                void voiceCall.startCall(target);
+              }}
             />
           </Suspense>
         )}
@@ -3664,6 +3676,23 @@ export default function App() {
           />
         )}
       </Suspense>
+
+      <VoiceCallModal
+        phase={voiceCall.phase}
+        peerName={voiceCall.peerName}
+        isPeerAdmin={voiceCall.isPeerAdmin}
+        roomTitle={voiceCall.roomTitle}
+        durationSec={voiceCall.durationSec}
+        isMuted={voiceCall.isMuted}
+        isSpeakerOn={voiceCall.isSpeakerOn}
+        errorMessage={voiceCall.errorMessage}
+        onAccept={() => void voiceCall.acceptCall()}
+        onDecline={() => void voiceCall.declineCall()}
+        onEnd={() => void voiceCall.endCall()}
+        onToggleMute={voiceCall.toggleMute}
+        onToggleSpeaker={voiceCall.toggleSpeaker}
+        onDismissError={voiceCall.dismissError}
+      />
     </div>
   );
 }

@@ -98,6 +98,11 @@ interface DirectChatSectionProps {
   onClearContextRoom: () => void;
   onClearAdminTargetOwner?: () => void;
   onInspectRoom?: (roomId: string) => void;
+  onStartVoiceCall?: (target: {
+    memberUid: string;
+    calleeName: string;
+    roomTitle?: string;
+  }) => void;
 }
 
 const VALID_ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
@@ -560,6 +565,7 @@ export function DirectChatSection({
   onClearContextRoom,
   onClearAdminTargetOwner,
   onInspectRoom,
+  onStartVoiceCall,
 }: DirectChatSectionProps) {
   const [selectedUserId, setSelectedUserId] = useState<string | null>(() =>
     isAdmin ? null : user.uid
@@ -1718,6 +1724,34 @@ export function DirectChatSection({
                     </p>
                   </div>
                 </div>
+
+                {onStartVoiceCall && activeConversationId && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onStartVoiceCall({
+                        memberUid: activeConversationId,
+                        calleeName: isAdmin
+                          ? activeConversation?.userName ||
+                            (adminTargetOwner?.ownerUid === activeConversationId
+                              ? adminTargetOwner.ownerName
+                              : '') ||
+                            'Membre'
+                          : 'Le Labyrinthe Kolda',
+                        roomTitle:
+                          activeConversation?.lastRoomTitle ||
+                          contextRoom?.title ||
+                          undefined,
+                      })
+                    }
+                    aria-label="Lancer un appel vocal dans Le Labyrinthe Kolda"
+                    title="Appel vocal direct"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-[#0F4C3A] hover:bg-[#0B3A2C] active:scale-95 text-white text-xs font-semibold shadow-sm transition shrink-0 cursor-pointer"
+                  >
+                    <Phone className="w-3.5 h-3.5 text-[#FDE68A]" aria-hidden="true" />
+                    <span className="hidden sm:inline">Appeler</span>
+                  </button>
+                )}
               </div>
 
               {/* Optional Room Context Bar (when user clicked "Chat direct" on a room) */}

@@ -221,3 +221,22 @@ export const INQUIRY_STATUS_LABELS: Record<InquiryStatus, string> = {
   loue: 'Loué',
   archive: 'Archivé',
 };
+
+export type VoiceCallStatus = 'ringing' | 'active' | 'ended' | 'declined' | 'missed';
+
+export interface VoiceCallRecord {
+  callId: string;
+  memberUid: string;
+  callerUid: string;
+  callerRole: ChatSenderRole;
+  callerName: string;
+  calleeName: string;
+  status: VoiceCallStatus;
+  offerSdp: string;
+  answerSdp?: string;
+  roomTitle?: string;
+  endedByRole?: ChatSenderRole;
+  createdAtMs?: number;
+  updatedAtMs?: number;
+  endedAtMs?: number;
+}

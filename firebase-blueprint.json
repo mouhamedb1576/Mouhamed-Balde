@@ -639,6 +639,103 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "VoiceCall": {
+      "title": "VoiceCall",
+      "description": "Signalisation temps réel WebRTC pour les appels vocaux directs entre un membre et le gestionnaire (sans transit audio par Firestore).",
+      "type": "object",
+      "properties": {
+        "callId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Identifiant unique de la session d'appel"
+        },
+        "memberUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID du membre participant (identique à l'ID du document)"
+        },
+        "callerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "UID de la personne qui appelle"
+        },
+        "callerRole": {
+          "type": "string",
+          "enum": ["user", "admin"],
+          "description": "Rôle de l'appelant"
+        },
+        "callerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Nom affiché de l'appelant"
+        },
+        "calleeName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Nom affiché du destinataire"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ringing", "active", "ended", "declined", "missed"],
+          "description": "État courant de l'appel vocal"
+        },
+        "offerSdp": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 25000,
+          "description": "Offre SDP WebRTC de l'appelant"
+        },
+        "answerSdp": {
+          "type": "string",
+          "maxLength": 25000,
+          "description": "Réponse SDP WebRTC du destinataire"
+        },
+        "roomTitle": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Annonce concernée (optionnel)"
+        },
+        "endedByRole": {
+          "type": "string",
+          "enum": ["user", "admin"],
+          "description": "Rôle ayant terminé ou refusé l'appel"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de lancement"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de mise à jour"
+        },
+        "endedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de fin"
+        }
+      },
+      "required": [
+        "callId",
+        "memberUid",
+        "callerUid",
+        "callerRole",
+        "callerName",
+        "calleeName",
+        "status",
+        "offerSdp",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -683,6 +780,12 @@
         "$ref": "#/entities/ChatMessage"
       },
       "description": "Messages immuables en temps réel entre le membre et le gestionnaire."
+    },
+    "/voiceCalls/{userId}": {
+      "schema": {
+        "$ref": "#/entities/VoiceCall"
+      },
+      "description": "Session active d'appel vocal WebRTC privée entre un membre et le gestionnaire (signalisation uniquement)."
     }
   }
 }

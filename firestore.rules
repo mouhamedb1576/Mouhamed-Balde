@@ -299,6 +299,47 @@ service cloud.firestore {
       data.updatedAt is timestamp;
     }
 
+    // --- Validation Blueprint: WebRTC Voice Call Signaling ---
+    function isValidVoiceCall(data) {
+      return data.keys().hasAll([
+        'callId', 'memberUid', 'callerUid', 'callerRole', 'callerName',
+        'calleeName', 'status', 'offerSdp', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'callId', 'memberUid', 'callerUid', 'callerRole', 'callerName',
+        'calleeName', 'status', 'offerSdp', 'answerSdp', 'roomTitle',
+        'endedByRole', 'createdAt', 'updatedAt', 'endedAt'
+      ]) &&
+      isValidId(data.callId) &&
+      isValidId(data.memberUid) &&
+      data.callerUid is string && data.callerUid.size() >= 1 && data.callerUid.size() <= 128 &&
+      data.callerRole in ['user', 'admin'] &&
+      data.callerName is string && data.callerName.size() >= 1 && data.callerName.size() <= 80 &&
+      data.calleeName is string && data.calleeName.size() >= 1 && data.calleeName.size() <= 80 &&
+      data.status in ['ringing', 'active', 'ended', 'declined', 'missed'] &&
+      data.offerSdp is string && data.offerSdp.size() >= 1 && data.offerSdp.size() <= 25000 &&
+      (!('answerSdp' in data) || (data.answerSdp is string && data.answerSdp.size() <= 25000)) &&
+      (!('roomTitle' in data) || (data.roomTitle is string && data.roomTitle.size() <= 120)) &&
+      (!('endedByRole' in data) || data.endedByRole in ['user', 'admin']) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp &&
+      (!('endedAt' in data) || data.endedAt is timestamp);
+    }
+
+    function isValidIceCandidate(data) {
+      return data.keys().hasAll([
+        'callId', 'candidate', 'sdpMid', 'sdpMLineIndex', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'callId', 'candidate', 'sdpMid', 'sdpMLineIndex', 'createdAt'
+      ]) &&
+      isValidId(data.callId) &&
+      data.candidate is string && data.candidate.size() >= 1 && data.candidate.size() <= 2048 &&
+      data.sdpMid is string && data.sdpMid.size() <= 64 &&
+      data.sdpMLineIndex is int && data.sdpMLineIndex >= 0 && data.sdpMLineIndex <= 10 &&
+      data.createdAt is timestamp;
+    }
+
     // --- Collection: admins ---
     match /admins/{adminId} {
       allow get: if isValidId(adminId) && isVerifiedUser() && (request.auth.uid == adminId || isAdmin());
@@ -641,6 +682,100 @@ service cloud.firestore {
 
         allow update: if false;
         allow delete: if isValidId(userId) && isValidId(messageId) && isAdmin();
+      }
+    }
+
+    // --- Collection: voiceCalls (Private 1-to-1 WebRTC signaling: Member <-> Admin) ---
+    match /voiceCalls/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidVoiceCall(incoming()) &&
+        incoming().memberUid == userId &&
+        incoming().callerUid == request.auth.uid &&
+        incoming().status == 'ringing' &&
+        !('answerSdp' in incoming()) &&
+        !('endedAt' in incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          (incoming().callerRole == 'user' && request.auth.uid == userId) ||
+          (incoming().callerRole == 'admin' && isAdmin())
+        );
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        (request.auth.uid == userId || isAdmin()) &&
+        isValidVoiceCall(incoming()) &&
+        incoming().memberUid == existing().memberUid &&
+        incoming().updatedAt == request.time &&
+        (
+          // Start a fresh call replacing a previous call doc
+          (
+            incoming().callId != existing().callId &&
+            incoming().callerUid == request.auth.uid &&
+            incoming().status == 'ringing' &&
+            !('answerSdp' in incoming()) &&
+            !('endedAt' in incoming()) &&
+            incoming().createdAt == request.time &&
+            (
+              (incoming().callerRole == 'user' && request.auth.uid == userId) ||
+              (incoming().callerRole == 'admin' && isAdmin())
+            )
+          ) ||
+          // Callee answers an incoming ringing call
+          (
+            incoming().callId == existing().callId &&
+            incoming().callerUid == existing().callerUid &&
+            incoming().createdAt == existing().createdAt &&
+            existing().status == 'ringing' &&
+            existing().callerUid != request.auth.uid &&
+            incoming().status == 'active' &&
+            'answerSdp' in incoming() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'answerSdp', 'updatedAt'])
+          ) ||
+          // Either participant ends, declines, or marks missed
+          (
+            incoming().callId == existing().callId &&
+            incoming().callerUid == existing().callerUid &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().status in ['ended', 'declined', 'missed'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'endedByRole', 'endedAt', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(userId) && isSignedIn() && (request.auth.uid == userId || isAdmin());
+
+      match /callerCandidates/{candId} {
+        allow get, list: if isValidId(userId) && isSignedIn() && (request.auth.uid == userId || isAdmin());
+        allow create: if isValidId(userId) &&
+          isValidId(candId) &&
+          isSignedIn() &&
+          (request.auth.uid == userId || isAdmin()) &&
+          isValidIceCandidate(incoming()) &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/voiceCalls/$(userId)) &&
+          get(/databases/$(database)/documents/voiceCalls/$(userId)).data.callId == incoming().callId &&
+          get(/databases/$(database)/documents/voiceCalls/$(userId)).data.callerUid == request.auth.uid;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isSignedIn() && (request.auth.uid == userId || isAdmin());
+      }
+
+      match /calleeCandidates/{candId} {
+        allow get, list: if isValidId(userId) && isSignedIn() && (request.auth.uid == userId || isAdmin());
+        allow create: if isValidId(userId) &&
+          isValidId(candId) &&
+          isSignedIn() &&
+          (request.auth.uid == userId || isAdmin()) &&
+          isValidIceCandidate(incoming()) &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/voiceCalls/$(userId)) &&
+          get(/databases/$(database)/documents/voiceCalls/$(userId)).data.callId == incoming().callId &&
+          get(/databases/$(database)/documents/voiceCalls/$(userId)).data.callerUid != request.auth.uid;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isSignedIn() && (request.auth.uid == userId || isAdmin());
       }
     }
   }
