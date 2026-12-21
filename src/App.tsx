@@ -752,6 +752,22 @@ export default function App() {
         setUserProfile(null);
         setProfileLoaded(true);
         setNotifications([]);
+        setConversations([]);
+        setUserConversation(null);
+        setUserConversationReady(false);
+        setChatContextRoom(null);
+        setChatContextRequestKey(null);
+        setAdminChatTargetOwner(null);
+        setPublisherProfileTarget(null);
+        setInspectedRoom(null);
+        setEditingRoom(null);
+        setSelectedRoomForForm(null);
+        setShowAddRoomModal(false);
+        setShowNavDrawer(false);
+        setShowUserSpace(false);
+        viewHistoryRef.current = [];
+        activeViewRef.current = 'home';
+        setActiveView('home');
       } else {
         setProfileLoaded(false);
       }
@@ -1619,10 +1635,29 @@ export default function App() {
     setShowUserSpace(true);
   };
 
+  const resetToHomeView = () => {
+    setChatContextRoom(null);
+    setChatContextRequestKey(null);
+    setAdminChatTargetOwner(null);
+    setPublisherProfileTarget(null);
+    setInspectedRoom(null);
+    setEditingRoom(null);
+    setSelectedRoomForForm(null);
+    setShowNavDrawer(false);
+    setShowUserSpace(false);
+    viewHistoryRef.current = [];
+    activeViewRef.current = 'home';
+    setActiveView('home');
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  };
+
   const handleSignIn = async (intent?: UserRole) => {
     setAuthError(null);
     try {
       await signInWithGooglePopup();
+      resetToHomeView();
       if (intent === 'bailleur') {
         setShowAddRoomModal(true);
       }
@@ -1749,6 +1784,8 @@ export default function App() {
 
   const handleAuthSuccess = (signedUser: User) => {
     setAuthError(null);
+    resetToHomeView();
+    setShowAddRoomModal(false);
     setUser(signedUser);
   };
 
@@ -1760,7 +1797,11 @@ export default function App() {
   };
 
   const handleSignOut = async () => {
-    setShowUserSpace(false);
+    resetToHomeView();
+    setShowAddRoomModal(false);
+    setConversations([]);
+    setUserConversation(null);
+    setUserConversationReady(false);
     await signOutUser();
   };
 
