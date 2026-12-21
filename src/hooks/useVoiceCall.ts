@@ -544,9 +544,23 @@ export function useVoiceCall(params: {
         },
         video: false,
       });
-    } catch {
+    } catch (err) {
+      const errName =
+        typeof err === 'object' && err !== null && 'name' in err
+          ? String((err as { name: unknown }).name)
+          : '';
+      if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError') {
+        throw new Error(
+          'Aucun microphone détecté sur cet appareil. Branchez un micro ou un kit écouteurs, ou utilisez WhatsApp / l’appel normal.'
+        );
+      }
+      if (errName === 'NotReadableError' || errName === 'TrackStartError') {
+        throw new Error(
+          'Le microphone est déjà utilisé par une autre application. Fermez-la puis appuyez sur Réessayer.'
+        );
+      }
       throw new Error(
-        'Accès au microphone refusé. Autorisez le micro ou passez par WhatsApp / appel normal.'
+        'Accès au microphone refusé. Autorisez le micro dans votre navigateur ou les réglages du PC, puis appuyez sur Réessayer.'
       );
     }
   }, []);

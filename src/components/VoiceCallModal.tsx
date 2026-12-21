@@ -192,6 +192,15 @@ export function VoiceCallModal({
                   : `${peerName} est injoignable pour le moment. Une notification d’appel manqué a été envoyée dans le chat.`)}
             </p>
 
+            {errorMessage && errorMessage.toLowerCase().includes('microphone refusé') && (
+              <div className="rounded-xl bg-white/10 border border-white/15 p-2.5 text-left text-[11px] text-white/90 space-y-1">
+                <p className="font-semibold text-[#FDE68A]">Comment autoriser le micro :</p>
+                <p>1. Touchez l’icône 🔒 ou ⚙️ tout en haut à gauche de l’adresse.</p>
+                <p>2. Activez « Microphone → Autoriser » puis cliquez sur Réessayer.</p>
+                <p>3. Si vous êtes dans l’aperçu, ouvrez le site dans un nouvel onglet.</p>
+              </div>
+            )}
+
             {fallbackPhone ? (
               <div className="space-y-2 pt-1">
                 <p className="text-[11px] font-medium text-[#FDE68A]">
