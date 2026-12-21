@@ -736,6 +736,59 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Annuaire public minimal d'un membre inscrit permettant de le retrouver depuis la barre de recherche (sans téléphone, sans e-mail, sans date ni lieu de naissance).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Identifiant Firebase unique du membre (identique à l'ID du document)"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Nom public affiché (max 5 chiffres, jamais de numéro)"
+        },
+        "neighborhood": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Quartier public de résidence (max 5 chiffres)"
+        },
+        "region": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Région de résidence"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["locataire", "bailleur"],
+          "description": "Rôle public du membre"
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 200000,
+          "description": "Photo de profil compressée ou avatar public"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de dernière mise à jour"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "neighborhood",
+        "region",
+        "role",
+        "photoUrl",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -744,6 +797,12 @@
         "$ref": "#/entities/UserProfile"
       },
       "description": "Profil unique et privé de chaque membre (identité, naissance, photo, numéro WhatsApp, e-mail) lisible uniquement par lui-même et l'administrateur."
+    },
+    "/publicProfiles/{userId}": {
+      "schema": {
+        "$ref": "#/entities/PublicProfile"
+      },
+      "description": "Fiche publique minimaliste (nom, quartier, région, rôle, avatar) recherchable depuis la barre de recherche sans aucune donnée privée."
     },
     "/userNotifications/{notifId}": {
       "schema": {

@@ -6,6 +6,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   increment,
   limit,
   onSnapshot,
@@ -20,6 +21,7 @@ import {
 } from 'firebase/firestore';
 import {
   ArrowRight,
+  BadgeCheck,
   Bell,
   Building2,
   Clock,
@@ -42,6 +44,7 @@ import {
   X,
 } from 'lucide-react';
 import { NavigationDrawer, type AppView } from './components/NavigationDrawer';
+import { PublisherAvatar } from './components/PublisherAvatar';
 import { RoomCard } from './components/RoomCard';
 import type { UserSpaceTab } from './components/UserSpaceModal';
 import {
@@ -280,6 +283,30 @@ export default function App() {
     ownerUid: string;
     ownerName: string;
   } | null>(null);
+  const [heroSearchFocused, setHeroSearchFocused] = useState(false);
+  const [publicDirectoryProfiles, setPublicDirectoryProfiles] = useState<
+    Array<{
+      uid: string;
+      displayName: string;
+      neighborhood: string;
+      region: string;
+      role: 'locataire' | 'bailleur';
+      photoUrl: string;
+    }>
+  >([]);
+  const publicDirectoryFetchedRef = useRef(false);
+  const publicProfileSyncedUidRef = useRef<string | null>(null);
+  const [adminDirectoryUsers, setAdminDirectoryUsers] = useState<
+    Array<{
+      uid: string;
+      name: string;
+      neighborhood: string;
+      region: string;
+      role: 'locataire' | 'bailleur';
+      photoUrl: string;
+    }>
+  >([]);
+  const adminDirectoryFetchedRef = useRef(false);
   const [editingRoom, setEditingRoom] = useState<Room | null>(null);
   const [showUserSpace, setShowUserSpace] = useState(false);
   const [userSpaceTab, setUserSpaceTab] = useState<UserSpaceTab>('menu');
@@ -1333,17 +1360,356 @@ export default function App() {
     );
   };
 
+  // Lazy one-time fetch of public, zero-PII member directory when searching
+  useEffect(() => {
+    if (!searchRoomQuery.trim() || publicDirectoryFetchedRef.current) return;
+    publicDirectoryFetchedRef.current = true;
+    getDocs(query(collection(db, 'publicProfiles'), limit(150)))
+      .then((snap) => {
+        const list = snap.docs.map((d) => {
+          const data = d.data() as Record<string, unknown>;
+          return {
+            uid: String(data.uid ?? d.id),
+            displayName: String(data.displayName ?? 'Membre').trim(),
+            neighborhood: String(data.neighborhood ?? '').trim(),
+            region: String(data.region ?? 'Kolda').trim(),
+            role: (data.role === 'bailleur' ? 'bailleur' : 'locataire') as 'locataire' | 'bailleur',
+            photoUrl: String(data.photoUrl ?? '').trim(),
+          };
+        });
+        setPublicDirectoryProfiles(list);
+      })
+      .catch(() => {
+        publicDirectoryFetchedRef.current = false;
+      });
+  }, [searchRoomQuery]);
+
+  // One-time sync of the signed-in member's own zero-PII public directory card
+  useEffect(() => {
+    if (!authReady || !user || !userProfile) return;
+    if (publicProfileSyncedUidRef.current === user.uid) return;
+    publicProfileSyncedUidRef.current = user.uid;
+
+    const displayName = clampToMaxDigits(
+      `${userProfile.firstName || ''} ${userProfile.lastName || ''}`.trim() ||
+        user.displayName ||
+        'Membre Kolda',
+      MAX_ALLOWED_DIGITS
+    )
+      .trim()
+      .slice(0, 80);
+    const neighborhood = clampToMaxDigits(
+      (userProfile.neighborhood || '').trim(),
+      MAX_ALLOWED_DIGITS
+    )
+      .trim()
+      .slice(0, 80);
+    const region = (userProfile.region || 'Kolda').trim().slice(0, 60);
+    const role: UserRole = userProfile.role === 'bailleur' ? 'bailleur' : 'locataire';
+    const photoUrl = (userProfile.photoUrl || '').trim();
+
+    if (!displayName) return;
+    const pubRef = doc(db, 'publicProfiles', user.uid);
+    getDoc(pubRef)
+      .then((snap) => {
+        if (snap.exists()) {
+          const cur = snap.data() as Record<string, unknown>;
+          if (
+            String(cur.displayName ?? '') === displayName &&
+            String(cur.neighborhood ?? '') === neighborhood &&
+            String(cur.region ?? '') === region &&
+            String(cur.role ?? '') === role &&
+            String(cur.photoUrl ?? '') === photoUrl
+          ) {
+            return;
+          }
+        }
+        return setDoc(pubRef, {
+          uid: user.uid,
+          displayName,
+          neighborhood,
+          region,
+          role,
+          photoUrl,
+          updatedAt: serverTimestamp(),
+        }).then(() => {
+          setPublicDirectoryProfiles((prev) => {
+            const nextEntry = { uid: user.uid, displayName, neighborhood, region, role, photoUrl };
+            const idx = prev.findIndex((p) => p.uid === user.uid);
+            if (idx >= 0) {
+              const copy = [...prev];
+              copy[idx] = nextEntry;
+              return copy;
+            }
+            return [nextEntry, ...prev];
+          });
+        });
+      })
+      .catch(() => {
+        // Non-critical directory sync
+      });
+  }, [authReady, user, userProfile]);
+
+  useEffect(() => {
+    if (!isAdmin || !user) {
+      adminDirectoryFetchedRef.current = false;
+      setAdminDirectoryUsers([]);
+      return;
+    }
+    if (!searchRoomQuery.trim() || adminDirectoryFetchedRef.current) return;
+    adminDirectoryFetchedRef.current = true;
+    getDocs(query(collection(db, 'users'), limit(100)))
+      .then((snap) => {
+        const list = snap.docs.map((d) => {
+          const data = d.data() as Record<string, unknown>;
+          const first = String(data.firstName ?? '').trim();
+          const last = String(data.lastName ?? '').trim();
+          const fullName = `${first} ${last}`.trim() || 'Membre';
+          return {
+            uid: String(data.uid ?? d.id),
+            name: fullName,
+            neighborhood: String(data.neighborhood ?? '').trim(),
+            region: String(data.region ?? '').trim(),
+            role: (data.role === 'bailleur' ? 'bailleur' : 'locataire') as 'locataire' | 'bailleur',
+            photoUrl: String(data.photoUrl ?? '').trim(),
+          };
+        });
+        setAdminDirectoryUsers(list);
+      })
+      .catch(() => {
+        adminDirectoryFetchedRef.current = false;
+      });
+  }, [isAdmin, user, searchRoomQuery]);
+
+  const directoryEntries = useMemo(() => {
+    interface DirectoryEntry {
+      key: string;
+      uid: string;
+      name: string;
+      neighborhoods: string[];
+      region: string;
+      roleLabel: string;
+      photoUrl: string;
+      totalRooms: number;
+      availableRooms: number;
+      hasVerified: boolean;
+      isOfficialBrand: boolean;
+    }
+
+    const map = new Map<string, DirectoryEntry>();
+
+    for (const r of rooms) {
+      const uid = (r.ownerUid || '').trim();
+      const rawName = (r.ownerName || '').trim();
+      const name = rawName || 'Le Labyrinthe Kolda';
+      const key = uid ? `uid:${uid}` : 'brand:official';
+      const area = (r.neighborhood || '').split(',')[0].trim();
+
+      const existing = map.get(key);
+      if (existing) {
+        existing.totalRooms += 1;
+        if (r.available) existing.availableRooms += 1;
+        if (r.verifiedOnSite) existing.hasVerified = true;
+        if (area && !existing.neighborhoods.includes(area)) {
+          existing.neighborhoods.push(area);
+        }
+        if (existing.name === 'Le Labyrinthe Kolda' && rawName) {
+          existing.name = rawName;
+        }
+      } else {
+        map.set(key, {
+          key,
+          uid,
+          name,
+          neighborhoods: area ? [area] : [],
+          region: 'Kolda',
+          roleLabel: !uid || name === 'Le Labyrinthe Kolda' ? 'Officiel' : 'Publieur',
+          photoUrl: '',
+          totalRooms: 1,
+          availableRooms: r.available ? 1 : 0,
+          hasVerified: Boolean(r.verifiedOnSite),
+          isOfficialBrand: !uid || name === 'Le Labyrinthe Kolda',
+        });
+      }
+    }
+
+    if (!map.has('brand:official')) {
+      map.set('brand:official', {
+        key: 'brand:official',
+        uid: '',
+        name: 'Le Labyrinthe Kolda',
+        neighborhoods: ['Kolda'],
+        region: 'Kolda',
+        roleLabel: 'Officiel · Médiation',
+        photoUrl: '',
+        totalRooms: 0,
+        availableRooms: 0,
+        hasVerified: true,
+        isOfficialBrand: true,
+      });
+    }
+
+    for (const p of publicDirectoryProfiles) {
+      if (!p.uid) continue;
+      const key = `uid:${p.uid}`;
+      const area = p.neighborhood.split(',')[0].trim();
+      const roleLabel = p.role === 'bailleur' ? 'Bailleur' : 'Locataire';
+      const existing = map.get(key);
+      if (existing) {
+        if (p.photoUrl) existing.photoUrl = p.photoUrl;
+        if (p.region) existing.region = p.region;
+        if (existing.totalRooms === 0) existing.roleLabel = roleLabel;
+        else if (p.role === 'bailleur') existing.roleLabel = 'Bailleur';
+        if (area && !existing.neighborhoods.includes(area)) {
+          existing.neighborhoods.push(area);
+        }
+        if (p.displayName && (!existing.name || existing.name === 'Membre')) {
+          existing.name = p.displayName;
+        }
+      } else {
+        map.set(key, {
+          key,
+          uid: p.uid,
+          name: p.displayName,
+          neighborhoods: area ? [area] : [],
+          region: p.region || 'Kolda',
+          roleLabel,
+          photoUrl: p.photoUrl,
+          totalRooms: 0,
+          availableRooms: 0,
+          hasVerified: false,
+          isOfficialBrand: false,
+        });
+      }
+    }
+
+    if (isAdmin) {
+      for (const conv of conversations) {
+        const uid = (conv.userUid || '').trim();
+        if (!uid) continue;
+        const key = `uid:${uid}`;
+        const area = (conv.userNeighborhood || '').split(',')[0].trim();
+        const existing = map.get(key);
+        if (existing) {
+          if (area && !existing.neighborhoods.includes(area)) {
+            existing.neighborhoods.push(area);
+          }
+          if (!existing.name && conv.userName) {
+            existing.name = conv.userName.trim();
+          }
+        } else {
+          map.set(key, {
+            key,
+            uid,
+            name: (conv.userName || 'Membre').trim(),
+            neighborhoods: area ? [area] : [],
+            region: 'Kolda',
+            roleLabel: 'Membre',
+            photoUrl: '',
+            totalRooms: 0,
+            availableRooms: 0,
+            hasVerified: false,
+            isOfficialBrand: false,
+          });
+        }
+      }
+
+      for (const u of adminDirectoryUsers) {
+        if (!u.uid) continue;
+        const key = `uid:${u.uid}`;
+        const area = u.neighborhood.split(',')[0].trim();
+        const roleLabel = u.role === 'bailleur' ? 'Bailleur' : 'Locataire';
+        const existing = map.get(key);
+        if (existing) {
+          if (u.photoUrl) existing.photoUrl = u.photoUrl;
+          if (u.region) existing.region = u.region;
+          if (existing.totalRooms === 0) existing.roleLabel = roleLabel;
+          else if (u.role === 'bailleur') existing.roleLabel = 'Bailleur';
+          if (area && !existing.neighborhoods.includes(area)) {
+            existing.neighborhoods.push(area);
+          }
+          if (u.name && (!existing.name || existing.name === 'Membre')) {
+            existing.name = u.name;
+          }
+        } else {
+          map.set(key, {
+            key,
+            uid: u.uid,
+            name: u.name,
+            neighborhoods: area ? [area] : [],
+            region: u.region || 'Kolda',
+            roleLabel,
+            photoUrl: u.photoUrl,
+            totalRooms: 0,
+            availableRooms: 0,
+            hasVerified: false,
+            isOfficialBrand: false,
+          });
+        }
+      }
+    }
+
+    return Array.from(map.values());
+  }, [rooms, publicDirectoryProfiles, isAdmin, conversations, adminDirectoryUsers]);
+
+  const normalizeSearch = (val: string) =>
+    val
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+
+  const matchedUsers = useMemo(() => {
+    const q = normalizeSearch(searchRoomQuery);
+    if (!q) return [];
+    const tokens = q.split(/\s+/).filter(Boolean);
+    const list = directoryEntries.filter((entry) => {
+      const haystack = normalizeSearch(
+        [
+          entry.name,
+          entry.roleLabel,
+          entry.region,
+          entry.neighborhoods.join(' '),
+          entry.isOfficialBrand ? 'gestionnaire admin officiel labyrinthe kolda' : '',
+        ].join(' ')
+      );
+      return tokens.every((tok) => haystack.includes(tok));
+    });
+
+    return list.sort((a, b) => {
+      const aName = normalizeSearch(a.name);
+      const bName = normalizeSearch(b.name);
+      const aPrefix = aName.startsWith(q) ? 1 : 0;
+      const bPrefix = bName.startsWith(q) ? 1 : 0;
+      if (aPrefix !== bPrefix) return bPrefix - aPrefix;
+      const aNameMatch = aName.includes(q) ? 1 : 0;
+      const bNameMatch = bName.includes(q) ? 1 : 0;
+      if (aNameMatch !== bNameMatch) return bNameMatch - aNameMatch;
+      if (a.totalRooms !== b.totalRooms) return b.totalRooms - a.totalRooms;
+      if (a.hasVerified !== b.hasVerified) return a.hasVerified ? -1 : 1;
+      return a.name.localeCompare(b.name, 'fr');
+    });
+  }, [directoryEntries, searchRoomQuery]);
+
   const filteredRooms = useMemo(() => {
-    const q = searchRoomQuery.trim().toLowerCase();
+    const q = normalizeSearch(searchRoomQuery);
     const list = rooms.filter((r) => {
       const catOk = categoryFilter === 'all' || r.category === categoryFilter;
       const availOk = !onlyAvailable || r.available;
-      const queryOk =
-        !q ||
-        r.title.toLowerCase().includes(q) ||
-        r.neighborhood.toLowerCase().includes(q) ||
-        r.locationDetails.toLowerCase().includes(q) ||
-        r.description.toLowerCase().includes(q);
+      const haystack = q
+        ? normalizeSearch(
+            [
+              r.title,
+              r.neighborhood,
+              r.locationDetails,
+              r.description,
+              r.ownerName || '',
+              ROOM_CATEGORY_LABELS[r.category] || '',
+              (r.amenities || []).join(' '),
+            ].join(' ')
+          )
+        : '';
+      const queryOk = !q || haystack.includes(q);
       return catOk && availOk && queryOk;
     });
 
@@ -1814,6 +2180,57 @@ export default function App() {
     }
   };
 
+  const syncPublicProfile = async (payload: {
+    uid: string;
+    firstName: string;
+    lastName: string;
+    region: string;
+    neighborhood: string;
+    role: UserRole;
+    photoUrl: string;
+  }) => {
+    const displayName = clampToMaxDigits(
+      `${payload.firstName || ''} ${payload.lastName || ''}`.trim() || 'Membre Kolda',
+      MAX_ALLOWED_DIGITS
+    )
+      .trim()
+      .slice(0, 80);
+    const neighborhood = clampToMaxDigits(
+      (payload.neighborhood || '').trim(),
+      MAX_ALLOWED_DIGITS
+    )
+      .trim()
+      .slice(0, 80);
+    const region = (payload.region || 'Kolda').trim().slice(0, 60);
+    const role: UserRole = payload.role === 'bailleur' ? 'bailleur' : 'locataire';
+    const photoUrl = (payload.photoUrl || '').trim();
+    if (!payload.uid || !displayName) return;
+
+    try {
+      await setDoc(doc(db, 'publicProfiles', payload.uid), {
+        uid: payload.uid,
+        displayName,
+        neighborhood,
+        region,
+        role,
+        photoUrl,
+        updatedAt: serverTimestamp(),
+      });
+      setPublicDirectoryProfiles((prev) => {
+        const nextEntry = { uid: payload.uid, displayName, neighborhood, region, role, photoUrl };
+        const idx = prev.findIndex((p) => p.uid === payload.uid);
+        if (idx >= 0) {
+          const copy = [...prev];
+          copy[idx] = nextEntry;
+          return copy;
+        }
+        return [nextEntry, ...prev];
+      });
+    } catch {
+      // Non-critical public directory sync
+    }
+  };
+
   const handleCompleteRegistration = async (
     signedUser: User,
     profilePayload: ProfileRegistrationPayload
@@ -1835,6 +2252,16 @@ export default function App() {
       role: profilePayload.role,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
+    });
+
+    void syncPublicProfile({
+      uid: signedUser.uid,
+      firstName: profilePayload.firstName,
+      lastName: profilePayload.lastName,
+      region: profilePayload.region,
+      neighborhood: profilePayload.neighborhood,
+      role: profilePayload.role,
+      photoUrl: profilePayload.photoUrl,
     });
 
     try {
@@ -1889,6 +2316,15 @@ export default function App() {
         updatedAt: serverTimestamp(),
       });
     }
+    void syncPublicProfile({
+      uid: user.uid,
+      firstName: updates.firstName,
+      lastName: updates.lastName,
+      region: updates.region,
+      neighborhood: updates.neighborhood,
+      role: updates.role,
+      photoUrl: updates.photoUrl,
+    });
   };
 
   const handleMarkNotificationRead = async (notifId: string) => {
@@ -2601,34 +3037,165 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* Quick Inline Search */}
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      navigateToView('search');
-                    }}
-                    className="flex items-center gap-2 bg-white rounded-xl p-1.5 shadow-sm"
-                  >
-                    <div className="relative flex-1 min-w-0">
-                      <Search
-                        className="w-4 h-4 text-[#8A9490] absolute left-3 top-1/2 -translate-y-1/2"
-                        aria-hidden="true"
-                      />
-                      <input
-                        type="search"
-                        value={searchRoomQuery}
-                        onChange={(e) => setSearchRoomQuery(e.target.value)}
-                        placeholder="Quartier (Sikilo, Doumassou...) ou type"
-                        className="w-full pl-9 pr-2 py-2 bg-transparent text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none"
-                      />
-                    </div>
-                    <button
-                      type="submit"
-                      className="min-h-[40px] px-4 py-2 bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  {/* Quick Inline Search (Rooms + Users simultaneously) */}
+                  <div className="relative">
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        setHeroSearchFocused(false);
+                        navigateToView('search');
+                      }}
+                      className="flex items-center gap-2 bg-white rounded-xl p-1.5 shadow-sm"
                     >
-                      Chercher
-                    </button>
-                  </form>
+                      <div className="relative flex-1 min-w-0">
+                        <Search
+                          className="w-4 h-4 text-[#8A9490] absolute left-3 top-1/2 -translate-y-1/2"
+                          aria-hidden="true"
+                        />
+                        <input
+                          type="search"
+                          value={searchRoomQuery}
+                          onFocus={() => setHeroSearchFocused(true)}
+                          onBlur={() => {
+                            window.setTimeout(() => setHeroSearchFocused(false), 160);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Escape') setHeroSearchFocused(false);
+                          }}
+                          onChange={(e) => {
+                            setSearchRoomQuery(e.target.value);
+                            setHeroSearchFocused(true);
+                          }}
+                          placeholder="Chambre, quartier ou personne..."
+                          className="w-full pl-9 pr-2 py-2 bg-transparent text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        className="min-h-[40px] px-4 py-2 bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        Chercher
+                      </button>
+                    </form>
+
+                    {heroSearchFocused && searchRoomQuery.trim().length > 0 && (
+                      <div
+                        className="absolute left-0 right-0 top-full mt-2 z-40 bg-white border border-[#E4E7E5] rounded-2xl shadow-2xl overflow-hidden text-left max-h-[65vh] overflow-y-auto"
+                        role="listbox"
+                        aria-label="Résultats rapides"
+                      >
+                        {matchedUsers.length === 0 && filteredRooms.length === 0 ? (
+                          <div className="px-4 py-5 text-center text-xs text-[#525C58]">
+                            Aucun logement ni utilisateur trouvé pour « {searchRoomQuery.trim()} ».
+                          </div>
+                        ) : (
+                          <>
+                            {matchedUsers.length > 0 && (
+                              <div className="p-2 border-b border-[#E4E7E5]">
+                                <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-[#525C58]">
+                                  Utilisateurs ({matchedUsers.length})
+                                </p>
+                                <div className="space-y-0.5">
+                                  {matchedUsers.slice(0, 4).map((entry) => (
+                                    <button
+                                      key={entry.key}
+                                      type="button"
+                                      onMouseDown={(e) => e.preventDefault()}
+                                      onClick={() => {
+                                        setHeroSearchFocused(false);
+                                        handleOpenPublisherProfile(entry.uid, entry.name);
+                                      }}
+                                      className="w-full px-2 py-2 rounded-xl hover:bg-[#F7F8F7] flex items-center gap-2.5 text-left transition-colors cursor-pointer"
+                                    >
+                                      <PublisherAvatar
+                                        name={entry.name}
+                                        size="sm"
+                                        photoUrl={entry.photoUrl}
+                                      />
+                                      <div className="flex-1 min-w-0">
+                                        <div className="flex items-center gap-1 min-w-0">
+                                          <span className="text-sm font-semibold text-[#14171A] truncate">
+                                            {entry.name}
+                                          </span>
+                                          {entry.hasVerified && (
+                                            <BadgeCheck
+                                              className="w-3.5 h-3.5 text-[#0284C7] shrink-0"
+                                              aria-hidden="true"
+                                            />
+                                          )}
+                                        </div>
+                                        <p className="text-[11px] text-[#525C58] truncate">
+                                          {entry.roleLabel}
+                                          {entry.totalRooms > 0
+                                            ? ` · ${entry.totalRooms} ${entry.totalRooms > 1 ? 'logements' : 'logement'}`
+                                            : ''}
+                                          {entry.neighborhoods.length > 0
+                                            ? ` · ${entry.neighborhoods.slice(0, 2).join(', ')}`
+                                            : ''}
+                                        </p>
+                                      </div>
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {filteredRooms.length > 0 && (
+                              <div className="p-2">
+                                <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-[#525C58]">
+                                  Logements ({filteredRooms.length})
+                                </p>
+                                <div className="space-y-0.5">
+                                  {filteredRooms.slice(0, 4).map((room) => (
+                                    <button
+                                      key={`quick-room-${room.id}`}
+                                      type="button"
+                                      onMouseDown={(e) => e.preventDefault()}
+                                      onClick={() => {
+                                        setHeroSearchFocused(false);
+                                        handleInspectRoom(room);
+                                      }}
+                                      className="w-full px-2 py-2 rounded-xl hover:bg-[#F7F8F7] flex items-center gap-2.5 text-left transition-colors cursor-pointer"
+                                    >
+                                      <img
+                                        src={room.imageUrl}
+                                        alt={room.title}
+                                        referrerPolicy="no-referrer"
+                                        className="w-10 h-10 rounded-lg object-cover bg-[#F1F3F2] shrink-0"
+                                      />
+                                      <div className="flex-1 min-w-0">
+                                        <p className="text-sm font-semibold text-[#14171A] truncate">
+                                          {room.title}
+                                        </p>
+                                        <p className="text-[11px] text-[#525C58] truncate tabular-nums">
+                                          {room.neighborhood.split(',')[0]} ·{' '}
+                                          <strong className="text-[#0F4C3A] font-semibold">
+                                            {formatFcfa(room.priceMonthFcfa)}/mois
+                                          </strong>
+                                        </p>
+                                      </div>
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            <button
+                              type="button"
+                              onMouseDown={(e) => e.preventDefault()}
+                              onClick={() => {
+                                setHeroSearchFocused(false);
+                                navigateToView('search');
+                              }}
+                              className="w-full px-4 py-2.5 bg-[#F7F8F7] hover:bg-[#EEF3F0] border-t border-[#E4E7E5] text-xs font-semibold text-[#0F4C3A] text-center cursor-pointer transition-colors"
+                            >
+                              Voir tous les résultats ({matchedUsers.length + filteredRooms.length})
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
 
                   {/* 2 Primary Actions */}
                   <div className="flex flex-wrap items-center gap-2.5">
@@ -3095,7 +3662,7 @@ export default function App() {
                     Catalogue complet à Kolda
                   </p>
                   <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#14171A] tracking-[-0.02em]">
-                    Chercher un <em className="italic font-medium text-[#0F4C3A]">logement</em>
+                    Chercher un <em className="italic font-medium text-[#0F4C3A]">logement</em> ou une personne
                   </h1>
                 </div>
 
@@ -3167,7 +3734,7 @@ export default function App() {
                       type="search"
                       value={searchRoomQuery}
                       onChange={(e) => setSearchRoomQuery(e.target.value)}
-                      placeholder="Rechercher un quartier (Sikilo, Doumassou...), un type ou un prix..."
+                      placeholder="Chambre, quartier (Sikilo...), type ou nom d'une personne..."
                       className="w-full pl-9 pr-3 py-2.5 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
                     />
                   </div>
@@ -3243,10 +3810,67 @@ export default function App() {
                 </div>
               </div>
 
+              {searchRoomQuery.trim().length > 0 && matchedUsers.length > 0 && (
+                <div className="mt-6">
+                  <div className="flex items-center justify-between gap-2 mb-3">
+                    <h2 className="text-xs font-semibold uppercase tracking-[0.06em] text-[#0F4C3A] flex items-center gap-1.5">
+                      <Users className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Utilisateurs & publieurs ({matchedUsers.length})</span>
+                    </h2>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {matchedUsers.map((entry) => (
+                      <button
+                        key={`search-user-${entry.key}`}
+                        type="button"
+                        onClick={() => handleOpenPublisherProfile(entry.uid, entry.name)}
+                        className="w-full p-3 rounded-2xl border border-[#E4E7E5] hover:border-[#0F4C3A]/40 bg-[#F7F8F7] hover:bg-white flex items-center gap-3 text-left transition-all cursor-pointer shadow-xs"
+                      >
+                        <PublisherAvatar
+                          name={entry.name}
+                          size="md"
+                          photoUrl={entry.photoUrl}
+                        />
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="text-sm font-semibold text-[#14171A] truncate">
+                              {entry.name}
+                            </span>
+                            {entry.hasVerified && (
+                              <BadgeCheck
+                                className="w-4 h-4 text-[#0284C7] shrink-0"
+                                aria-hidden="true"
+                              />
+                            )}
+                          </div>
+                          <p className="text-xs text-[#525C58] truncate">
+                            {entry.roleLabel}
+                            {entry.totalRooms > 0
+                              ? ` · ${entry.totalRooms} ${entry.totalRooms > 1 ? 'logements' : 'logement'}`
+                              : ''}
+                          </p>
+                          {entry.neighborhoods.length > 0 && (
+                            <p className="text-[11px] text-[#0F4C3A] truncate mt-0.5">
+                              {entry.neighborhoods.slice(0, 3).join(', ')}
+                            </p>
+                          )}
+                        </div>
+                        <ArrowRight
+                          className="w-4 h-4 text-[#8A9490] shrink-0"
+                          aria-hidden="true"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {filteredRooms.length === 0 ? (
-                <div className="mt-8 p-10 text-center border border-[#E4E7E5] rounded-2xl bg-[#F7F8F7]">
+                <div className="mt-7 p-8 sm:p-10 text-center border border-[#E4E7E5] rounded-2xl bg-[#F7F8F7]">
                   <p className="text-sm font-medium text-[#14171A]">
-                    Aucun logement ne correspond à votre recherche
+                    {matchedUsers.length > 0
+                      ? 'Aucun logement ne correspond directement à cette recherche.'
+                      : 'Aucun logement ni utilisateur ne correspond à votre recherche.'}
                   </p>
                   <button
                     type="button"
@@ -3261,7 +3885,14 @@ export default function App() {
                   </button>
                 </div>
               ) : (
-                <div className="mt-7 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <div className="mt-7">
+                  {searchRoomQuery.trim().length > 0 && (
+                    <h2 className="text-xs font-semibold uppercase tracking-[0.06em] text-[#525C58] mb-3 flex items-center gap-1.5">
+                      <Home className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
+                      <span>Logements ({filteredRooms.length})</span>
+                    </h2>
+                  )}
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                   {filteredRooms.map((room) => {
                     const canManage = Boolean(
                       user && room.inFirestore && (isAdmin || room.ownerUid === user.uid)
@@ -3295,6 +3926,7 @@ export default function App() {
                       />
                     );
                   })}
+                  </div>
                 </div>
               )}
             </div>

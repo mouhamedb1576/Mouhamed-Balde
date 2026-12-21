@@ -76,27 +76,56 @@ export function PublisherProfileModal({
 
   useEffect(() => {
     setMemberProfile(null);
-    if (!isAdmin || !targetOwnerUid || isOwnProfileTarget) return;
+    if (!targetOwnerUid || isOwnProfileTarget) return;
     let cancelled = false;
-    getDoc(doc(db, 'users', targetOwnerUid))
-      .then((snap) => {
-        if (cancelled || !snap.exists()) return;
-        const data = snap.data() as Record<string, unknown>;
-        setMemberProfile({
-          uid: String(data.uid ?? targetOwnerUid),
-          firstName: String(data.firstName ?? ''),
-          lastName: String(data.lastName ?? ''),
-          region: String(data.region ?? ''),
-          neighborhood: String(data.neighborhood ?? ''),
-          phone: String(data.phone ?? ''),
-          email: String(data.email ?? ''),
-          photoUrl: String(data.photoUrl ?? ''),
-          role: data.role === 'bailleur' ? 'bailleur' : 'locataire',
+    const loadPublicFallback = () =>
+      getDoc(doc(db, 'publicProfiles', targetOwnerUid))
+        .then((snap) => {
+          if (cancelled || !snap.exists()) return;
+          const data = snap.data() as Record<string, unknown>;
+          setMemberProfile({
+            uid: String(data.uid ?? targetOwnerUid),
+            firstName: String(data.displayName ?? ''),
+            lastName: '',
+            region: String(data.region ?? ''),
+            neighborhood: String(data.neighborhood ?? ''),
+            phone: '',
+            email: '',
+            photoUrl: String(data.photoUrl ?? ''),
+            role: data.role === 'bailleur' ? 'bailleur' : 'locataire',
+          });
+        })
+        .catch(() => {
+          // Non-critical: public directory card may not exist yet.
         });
-      })
-      .catch(() => {
-        // Non-critical: member may not have created a /users profile document yet.
-      });
+
+    if (isAdmin) {
+      getDoc(doc(db, 'users', targetOwnerUid))
+        .then((snap) => {
+          if (cancelled) return;
+          if (!snap.exists()) {
+            void loadPublicFallback();
+            return;
+          }
+          const data = snap.data() as Record<string, unknown>;
+          setMemberProfile({
+            uid: String(data.uid ?? targetOwnerUid),
+            firstName: String(data.firstName ?? ''),
+            lastName: String(data.lastName ?? ''),
+            region: String(data.region ?? ''),
+            neighborhood: String(data.neighborhood ?? ''),
+            phone: String(data.phone ?? ''),
+            email: String(data.email ?? ''),
+            photoUrl: String(data.photoUrl ?? ''),
+            role: data.role === 'bailleur' ? 'bailleur' : 'locataire',
+          });
+        })
+        .catch(() => {
+          void loadPublicFallback();
+        });
+    } else {
+      void loadPublicFallback();
+    }
     return () => {
       cancelled = true;
     };
@@ -162,13 +191,12 @@ export function PublisherProfileModal({
         : null;
   const adminMemberPhone = isAdmin && !isOwnProfile ? (memberProfile?.phone || '').trim() : '';
   const adminMemberEmail = isAdmin && !isOwnProfile ? (memberProfile?.email || '').trim() : '';
-  const adminMemberLocation =
-    isAdmin && !isOwnProfile
-      ? [memberProfile?.neighborhood, memberProfile?.region]
-          .map((s) => (s || '').trim())
-          .filter(Boolean)
-          .join(', ')
-      : '';
+  const publicMemberLocation = !isOwnProfile
+    ? [memberProfile?.neighborhood, memberProfile?.region]
+        .map((s) => (s || '').trim())
+        .filter(Boolean)
+        .join(', ')
+    : '';
 
   return (
     <div
@@ -241,7 +269,11 @@ export function PublisherProfileModal({
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
               <span className="text-sm font-bold text-[#14171A]">{displayName}</span>
               <span className="text-xs text-[#525C58]">
-                {isOwnProfile ? 'Votre page publique' : 'Publieur sur Le Labyrinthe Kolda'}
+                {isOwnProfile
+                  ? 'Votre page publique'
+                  : stats.total > 0
+                    ? 'Publieur sur Le Labyrinthe Kolda'
+                    : 'Membre sur Le Labyrinthe Kolda'}
               </span>
               {stats.verifiedCount > 0 && (
                 <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0F4C3A]">
@@ -283,12 +315,12 @@ export function PublisherProfileModal({
               </p>
             )}
 
-            {isAdmin && roleLabel && (
+            {roleLabel && (
               <p className="text-xs text-[#525C58] flex items-center gap-1.5">
                 <UserRound className="w-3.5 h-3.5 text-[#0F4C3A] shrink-0" aria-hidden="true" />
                 <span>
                   Statut : <strong className="font-medium text-[#14171A]">{roleLabel}</strong>
-                  {adminMemberLocation ? ` · ${adminMemberLocation}` : ''}
+                  {publicMemberLocation ? ` · ${publicMemberLocation}` : ''}
                 </span>
               </p>
             )}
