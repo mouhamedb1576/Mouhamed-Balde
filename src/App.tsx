@@ -6,6 +6,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  increment,
   limit,
   onSnapshot,
   orderBy,
@@ -94,6 +95,10 @@ import {
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { useVoiceCall } from './hooks/useVoiceCall';
 import { VoiceCallModal } from './components/VoiceCallModal';
+import {
+  QuickChatReplyBubble,
+  type QuickReplyTarget,
+} from './components/QuickChatReplyBubble';
 import {
   ADMIN_EMAIL,
   COORDINATOR_WHATSAPP_DISPLAY,
@@ -302,6 +307,7 @@ export default function App() {
     target: 'notifications' | 'chat' | 'room' | 'update';
     room?: Room;
   } | null>(null);
+  const [quickReplyPopup, setQuickReplyPopup] = useState<QuickReplyTarget | null>(null);
   const [showNotifPromptBanner, setShowNotifPromptBanner] = useState<boolean>(() =>
     shouldOfferNotifPrompt()
   );
@@ -774,6 +780,7 @@ export default function App() {
         setShowAddRoomModal(false);
         setShowNavDrawer(false);
         setShowUserSpace(false);
+        setQuickReplyPopup(null);
         viewHistoryRef.current = [];
         activeViewRef.current = 'home';
         setActiveView('home');
@@ -960,17 +967,31 @@ export default function App() {
                 const isMissedCallAlert =
                   incoming.lastMessageText.startsWith('📞 Appel vocal manqué') ||
                   incoming.lastMessageText.startsWith('📞 Appel vocal refusé');
-                showLiveAlert(
-                  isMissedCallAlert
-                    ? `Appel manqué — ${incoming.userName}`
-                    : `Chat — ${incoming.userName}`,
-                  isMissedCallAlert
-                    ? `${incoming.lastMessageText.replace(/^📞\s*/, '')} · Touchez pour rappeler.`
-                    : incoming.lastMessageText || 'Nouveau message reçu.',
-                  'chat',
-                  `chat-${incoming.id}-${incoming.lastMessageAtMs}`,
-                  notOnChat
+                const notifTitle = isMissedCallAlert
+                  ? `Appel manqué — ${incoming.userName}`
+                  : `Chat — ${incoming.userName}`;
+                const notifBody = isMissedCallAlert
+                  ? `${incoming.lastMessageText.replace(/^📞\s*/, '')} · Touchez pour rappeler.`
+                  : incoming.lastMessageText || 'Nouveau message reçu.';
+                sendDeviceNotification(
+                  notifTitle,
+                  notifBody,
+                  `chat-${incoming.id}-${incoming.lastMessageAtMs}`
                 );
+                if (notOnChat) {
+                  setQuickReplyPopup({
+                    id: Date.now(),
+                    conversationId: incoming.id,
+                    senderName: incoming.userName || 'Membre',
+                    senderIsAdmin: false,
+                    previewText: isMissedCallAlert
+                      ? incoming.lastMessageText.replace(/^📞\s*/, '')
+                      : incoming.lastMessageText || 'Nouveau message reçu.',
+                    roomId: incoming.lastRoomId || '',
+                    roomTitle: incoming.lastRoomTitle || '',
+                    isMissedCall: isMissedCallAlert,
+                  });
+                }
               }
             }
           }
@@ -1028,17 +1049,31 @@ export default function App() {
                 const isMissedCallAlert =
                   conv.lastMessageText.startsWith('📞 Appel vocal manqué') ||
                   conv.lastMessageText.startsWith('📞 Appel vocal refusé');
-                showLiveAlert(
-                  isMissedCallAlert
-                    ? 'Appel manqué du gestionnaire'
-                    : 'Réponse du gestionnaire',
-                  isMissedCallAlert
-                    ? `${conv.lastMessageText.replace(/^📞\s*/, '')} · Touchez pour rappeler.`
-                    : conv.lastMessageText || 'Nouveau message dans le Chat direct.',
-                  'chat',
-                  `chat-admin-${conv.lastMessageAtMs}`,
-                  notOnChat
+                const notifTitle = isMissedCallAlert
+                  ? 'Appel manqué du gestionnaire'
+                  : 'Réponse du gestionnaire';
+                const notifBody = isMissedCallAlert
+                  ? `${conv.lastMessageText.replace(/^📞\s*/, '')} · Touchez pour rappeler.`
+                  : conv.lastMessageText || 'Nouveau message dans le Chat direct.';
+                sendDeviceNotification(
+                  notifTitle,
+                  notifBody,
+                  `chat-admin-${conv.lastMessageAtMs}`
                 );
+                if (notOnChat) {
+                  setQuickReplyPopup({
+                    id: Date.now(),
+                    conversationId: conv.id,
+                    senderName: 'Le Labyrinthe Kolda',
+                    senderIsAdmin: true,
+                    previewText: isMissedCallAlert
+                      ? conv.lastMessageText.replace(/^📞\s*/, '')
+                      : conv.lastMessageText || 'Nouveau message reçu.',
+                    roomId: conv.lastRoomId || '',
+                    roomTitle: conv.lastRoomTitle || '',
+                    isMissedCall: isMissedCallAlert,
+                  });
+                }
               }
             }
           }
@@ -1508,12 +1543,99 @@ export default function App() {
   };
 
   const openDirectChat = (room?: Room) => {
+    setQuickReplyPopup(null);
     if (room) {
       updateUserHabits((prev) => recordRoomContact(prev, room));
       setChatContextRoom(room);
       setChatContextRequestKey(`${room.id}:${Date.now()}`);
     }
     navigateToView('chat');
+  };
+
+  const handleSendQuickReply = async (target: QuickReplyTarget, rawText: string) => {
+    if (!user) {
+      throw new Error('Connexion requise.');
+    }
+    const conversationId = target.conversationId.trim();
+    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(conversationId)) {
+      throw new Error('Conversation invalide.');
+    }
+    const trimmed = rawText.trim().slice(0, 1000);
+    if (!trimmed) return;
+
+    const preview = trimmed.slice(0, 200);
+    const safeRoomId =
+      target.roomId && /^[a-zA-Z0-9_-]{1,128}$/.test(target.roomId) ? target.roomId : '';
+    const safeRoomTitle = (target.roomTitle || '').slice(0, 120);
+    const senderRole: 'admin' | 'user' = isAdmin ? 'admin' : 'user';
+    const senderName = isAdmin
+      ? 'Le Labyrinthe Kolda'
+      : (userProfile
+          ? `${userProfile.firstName} ${userProfile.lastName}`.trim()
+          : user.displayName || 'Membre'
+        ).slice(0, 80) || 'Membre';
+    const userNeighborhood = (userProfile?.neighborhood || 'Kolda').slice(0, 80);
+
+    const convRef = doc(db, 'conversations', conversationId);
+    const msgRef = doc(collection(db, 'conversations', conversationId, 'messages'));
+    const batch = writeBatch(db);
+
+    if (isAdmin) {
+      batch.update(convRef, {
+        lastRoomId: safeRoomId,
+        lastRoomTitle: safeRoomTitle,
+        lastMessageText: preview,
+        lastSenderRole: 'admin',
+        unreadForUser: increment(1),
+        lastMessageAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.update(convRef, {
+        userName: senderName,
+        userNeighborhood,
+        lastRoomId: safeRoomId,
+        lastRoomTitle: safeRoomTitle,
+        lastMessageText: preview,
+        lastSenderRole: 'user',
+        unreadForAdmin: increment(1),
+        lastMessageAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    batch.set(msgRef, {
+      conversationId,
+      senderUid: user.uid,
+      senderRole,
+      senderName,
+      text: trimmed,
+      roomId: safeRoomId,
+      roomTitle: safeRoomTitle,
+      messageType: 'text',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    await batch.commit();
+
+    // Clear our own unread counter cleanly using the exact rule-allowed keys
+    updateDoc(
+      convRef,
+      isAdmin
+        ? {
+            unreadForAdmin: 0,
+            adminDeliveredAt: serverTimestamp(),
+            adminReadAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          }
+        : {
+            unreadForUser: 0,
+            userDeliveredAt: serverTimestamp(),
+            userReadAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          }
+    ).catch(() => undefined);
   };
 
   const recentRooms = useMemo(() => {
@@ -1668,6 +1790,7 @@ export default function App() {
     setSelectedRoomForForm(null);
     setShowNavDrawer(false);
     setShowUserSpace(false);
+    setQuickReplyPopup(null);
     viewHistoryRef.current = [];
     activeViewRef.current = 'home';
     setActiveView('home');
@@ -3707,6 +3830,12 @@ export default function App() {
           />
         )}
       </Suspense>
+
+      <QuickChatReplyBubble
+        target={quickReplyPopup}
+        onSendQuickReply={handleSendQuickReply}
+        onClose={() => setQuickReplyPopup(null)}
+      />
 
       <VoiceCallModal
         phase={voiceCall.phase}
