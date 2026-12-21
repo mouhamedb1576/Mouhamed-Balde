@@ -21,6 +21,7 @@ import {
   ArrowRight,
   Bell,
   Building2,
+  Clock,
   Home,
   MapPin,
   Menu,
@@ -30,9 +31,12 @@ import {
   Phone,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   Share2,
   ShieldCheck,
+  Sparkles,
+  Users,
   WifiOff,
   X,
 } from 'lucide-react';
@@ -115,6 +119,22 @@ import {
   formatPhoneDisplay,
   isValidPhone,
 } from './utils/whatsapp';
+import {
+  clearUserHabits,
+  createEmptyHabits,
+  getHabitInsightSummary,
+  loadUserHabits,
+  rankRoomsForUser,
+  recordCategoryFilter,
+  recordRoomContact,
+  recordRoomView,
+  recordSearchQuery,
+  saveUserHabits,
+  toggleFollowOwner,
+  type FeedMode,
+  type RankedRoomEntry,
+  type UserHabitsData,
+} from './utils/userHabits';
 
 const LOCAL_INQUIRIES_KEY = 'le_labyrinthe_kolda_local_inquiries_v1';
 
@@ -226,6 +246,8 @@ export default function App() {
   const [userCoords, setUserCoords] = useState<GeoPoint | null>(null);
   const [locatingUser, setLocatingUser] = useState(false);
   const [locationNotice, setLocationNotice] = useState<string | null>(null);
+  const [userHabits, setUserHabits] = useState<UserHabitsData>(() => createEmptyHabits());
+  const [feedMode, setFeedMode] = useState<FeedMode>('for_you');
 
   const [activeView, setActiveView] = useState<AppView>('home');
   const [showNavDrawer, setShowNavDrawer] = useState(false);
@@ -1296,8 +1318,84 @@ export default function App() {
   const totalUnreadBadge =
     unreadNotificationsCount + chatUnreadCount + unseenPublicationsCount;
 
+  useEffect(() => {
+    setUserHabits(loadUserHabits(user?.uid));
+  }, [user?.uid]);
+
+  useEffect(() => {
+    const trimmed = searchRoomQuery.trim();
+    if (!user?.uid || trimmed.length < 3) return;
+    const uid = user.uid;
+    const timer = window.setTimeout(() => {
+      setUserHabits((prev) => {
+        const next = recordSearchQuery(prev, trimmed);
+        if (next === prev) return prev;
+        saveUserHabits(uid, next);
+        return next;
+      });
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [searchRoomQuery, user?.uid]);
+
+  const updateUserHabits = (updater: (prev: UserHabitsData) => UserHabitsData) => {
+    if (!user?.uid) return;
+    const uid = user.uid;
+    setUserHabits((prev) => {
+      const next = updater(prev);
+      saveUserHabits(uid, next);
+      return next;
+    });
+  };
+
+  const handleInspectRoom = (room: Room) => {
+    setInspectedRoom(room);
+    updateUserHabits((prev) => recordRoomView(prev, room));
+  };
+
+  const handleTrackContact = (room: Room) => {
+    updateUserHabits((prev) => recordRoomContact(prev, room));
+  };
+
+  const handleToggleFollowOwner = (ownerUid: string) => {
+    if (!ownerUid || !user?.uid) return;
+    let nowFollowing = false;
+    setUserHabits((prev) => {
+      const result = toggleFollowOwner(prev, ownerUid);
+      nowFollowing = result.following;
+      saveUserHabits(user.uid, result.habits);
+      return result.habits;
+    });
+    setLiveToast({
+      id: Date.now(),
+      title: nowFollowing ? 'Propriétaire suivi' : 'Abonnement retiré',
+      body: nowFollowing
+        ? 'Ses prochaines annonces apparaîtront en priorité dans votre fil.'
+        : 'Vous ne suivez plus cet annonceur.',
+      target: 'notifications',
+    });
+  };
+
+  const handleResetHabits = () => {
+    setUserHabits(clearUserHabits(user?.uid));
+    setFeedMode('for_you');
+    setLiveToast({
+      id: Date.now(),
+      title: 'Préférences réinitialisées',
+      body: 'Votre fil dynamique repart à zéro sur cet appareil.',
+      target: 'notifications',
+    });
+  };
+
+  const handleSelectCategoryFilter = (cat: 'all' | RoomCategory) => {
+    setCategoryFilter(cat);
+    if (cat !== 'all') {
+      updateUserHabits((prev) => recordCategoryFilter(prev, cat));
+    }
+  };
+
   const openDirectChat = (room?: Room) => {
     if (room) {
+      updateUserHabits((prev) => recordRoomContact(prev, room));
       setChatContextRoom(room);
       setChatContextRequestKey(`${room.id}:${Date.now()}`);
     }
@@ -1309,7 +1407,7 @@ export default function App() {
     const source = avail.length > 0 ? avail : rooms;
     return [...source]
       .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0))
-      .slice(0, 3);
+      .slice(0, 6);
   }, [rooms]);
 
   const nearbyRooms = useMemo(() => {
@@ -1322,7 +1420,7 @@ export default function App() {
         if (scoreB !== scoreA) return scoreB - scoreA;
         return (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0);
       })
-      .slice(0, 3);
+      .slice(0, 6);
   }, [rooms, roomProximityMap]);
 
   const hasProximityMatch = useMemo(
@@ -1331,9 +1429,83 @@ export default function App() {
   );
 
   const recentIdsSet = useMemo(
-    () => new Set(recentRooms.map((r) => r.id)),
+    () => new Set(recentRooms.slice(0, 3).map((r) => r.id)),
     [recentRooms]
   );
+
+  const proximityScoresMap = useMemo(() => {
+    const map: Record<string, number> = {};
+    Object.entries(roomProximityMap).forEach(([id, meta]) => {
+      map[id] = meta.score ?? 0;
+    });
+    return map;
+  }, [roomProximityMap]);
+
+  const rankedRoomEntries = useMemo(
+    () =>
+      rankRoomsForUser({
+        rooms,
+        habits: userHabits,
+        userProfile,
+        proximityScores: proximityScoresMap,
+      }),
+    [rooms, userHabits, userProfile, proximityScoresMap]
+  );
+
+  const followedOwnerSet = useMemo(
+    () => new Set(userHabits.followedOwnerUids),
+    [userHabits.followedOwnerUids]
+  );
+
+  const followingFeedEntries = useMemo<RankedRoomEntry[]>(
+    () =>
+      rankedRoomEntries
+        .filter((entry) => Boolean(entry.room.ownerUid && followedOwnerSet.has(entry.room.ownerUid)))
+        .slice(0, 6),
+    [rankedRoomEntries, followedOwnerSet]
+  );
+
+  const habitInsights = useMemo(
+    () => getHabitInsightSummary(userHabits, userProfile),
+    [userHabits, userProfile]
+  );
+
+  const activeHomeFeedEntries = useMemo<RankedRoomEntry[]>(() => {
+    if (feedMode === 'following') return followingFeedEntries;
+    if (feedMode === 'nearby') {
+      return nearbyRooms.map((room) => ({
+        room,
+        score: roomProximityMap[room.id]?.score ?? 0,
+        reason:
+          (roomProximityMap[room.id]?.score ?? 0) > 0
+            ? roomProximityMap[room.id]?.proximityLabel || 'Près de vous'
+            : null,
+      }));
+    }
+    if (feedMode === 'recent') {
+      return recentRooms.map((room) => ({
+        room,
+        score: room.createdAtMs ?? 0,
+        reason: 'Publié récemment',
+      }));
+    }
+    return rankedRoomEntries.slice(0, 6);
+  }, [feedMode, followingFeedEntries, nearbyRooms, recentRooms, rankedRoomEntries, roomProximityMap]);
+
+  const habitInsightParts = useMemo(() => {
+    const parts: string[] = [];
+    if (habitInsights.topCategoryLabel) parts.push(habitInsights.topCategoryLabel);
+    if (habitInsights.topNeighborhood) parts.push(habitInsights.topNeighborhood.split(',')[0]);
+    if (habitInsights.preferredBudgetFcfa) {
+      parts.push(`~${formatFcfa(habitInsights.preferredBudgetFcfa)}`);
+    }
+    if (habitInsights.followedCount > 0) {
+      parts.push(
+        `${habitInsights.followedCount} propriétaire${habitInsights.followedCount > 1 ? 's' : ''} suivi${habitInsights.followedCount > 1 ? 's' : ''}`
+      );
+    }
+    return parts;
+  }, [habitInsights]);
 
   const navigateToView = (view: AppView) => {
     const current = activeViewRef.current;
@@ -1777,6 +1949,7 @@ export default function App() {
   };
 
   const scrollToInquiryForm = (room: Room) => {
+    updateUserHabits((prev) => recordRoomContact(prev, room));
     setSelectedRoomForForm(room);
     setActiveView('demandes');
     requestAnimationFrame(() => {
@@ -2270,24 +2443,33 @@ export default function App() {
               </div>
             </section>
 
-            {/* Suggested Available Rooms Near the Renter */}
+            {/* Dynamic Personalized Feed */}
             <section>
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-4">
                 <div>
                   <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#14171A] tracking-[-0.02em]">
-                    Près de <em className="italic font-medium text-[#0F4C3A]">chez vous</em>
+                    Votre fil <em className="italic font-medium text-[#0F4C3A]">dynamique</em>
                   </h2>
                   <p className="text-xs text-[#525C58] mt-0.5">
-                    {userCoords
-                      ? 'Chambres disponibles triées selon votre position GPS actuelle.'
-                      : hasProximityMatch && userProfile?.neighborhood
-                        ? `Suggestions disponibles autour de ${userProfile.neighborhood}. Activez le GPS pour plus de précision.`
-                        : 'Activez votre localisation pour voir les chambres disponibles les plus proches de vous.'}
+                    {feedMode === 'for_you'
+                      ? 'Annonces classées selon vos habitudes, votre budget, votre proximité et vos abonnements.'
+                      : feedMode === 'following'
+                        ? 'Les dernières publications des propriétaires que vous suivez.'
+                        : feedMode === 'nearby'
+                          ? userCoords
+                            ? 'Logements disponibles triés selon votre position GPS actuelle.'
+                            : hasProximityMatch && userProfile?.neighborhood
+                              ? `Suggestions autour de ${userProfile.neighborhood}. Activez le GPS pour affiner.`
+                              : 'Activez votre localisation pour voir les logements les plus proches.'
+                          : 'Les toutes dernières chambres et maisons ajoutées à Kolda.'}
                   </p>
                 </div>
                 <button
                   type="button"
-                  onClick={handleLocateUser}
+                  onClick={() => {
+                    setFeedMode('nearby');
+                    handleLocateUser();
+                  }}
                   disabled={locatingUser}
                   className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 bg-white border border-[#0F4C3A]/35 hover:border-[#0F4C3A] text-[#0F4C3A] text-xs font-semibold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-auto disabled:opacity-60"
                 >
@@ -2302,83 +2484,154 @@ export default function App() {
                 </button>
               </div>
 
+              {/* Feed Mode Switcher */}
+              <div
+                className="flex items-center gap-1 p-1 bg-[#F1F3F2] rounded-xl overflow-x-auto mb-3.5"
+                role="tablist"
+                aria-label="Filtrer le fil d’actualité"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={feedMode === 'for_you'}
+                  onClick={() => setFeedMode('for_you')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    feedMode === 'for_you'
+                      ? 'bg-white text-[#0F4C3A] shadow-sm'
+                      : 'text-[#525C58] hover:text-[#14171A]'
+                  }`}
+                >
+                  <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Pour vous</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={feedMode === 'following'}
+                  onClick={() => setFeedMode('following')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    feedMode === 'following'
+                      ? 'bg-white text-[#0F4C3A] shadow-sm'
+                      : 'text-[#525C58] hover:text-[#14171A]'
+                  }`}
+                >
+                  <Users className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>
+                    Suivis{habitInsights.followedCount > 0 ? ` (${habitInsights.followedCount})` : ''}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={feedMode === 'nearby'}
+                  onClick={() => setFeedMode('nearby')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    feedMode === 'nearby'
+                      ? 'bg-white text-[#0F4C3A] shadow-sm'
+                      : 'text-[#525C58] hover:text-[#14171A]'
+                  }`}
+                >
+                  <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Près de vous</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={feedMode === 'recent'}
+                  onClick={() => setFeedMode('recent')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    feedMode === 'recent'
+                      ? 'bg-white text-[#0F4C3A] shadow-sm'
+                      : 'text-[#525C58] hover:text-[#14171A]'
+                  }`}
+                >
+                  <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Récents</span>
+                </button>
+              </div>
+
+              {/* Habit Insight Strip */}
+              {habitInsights.hasInsights && habitInsightParts.length > 0 && (
+                <div className="mb-4 px-3.5 py-2.5 bg-[#0F4C3A]/[0.05] border border-[#0F4C3A]/15 rounded-xl flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-start sm:items-center gap-2 min-w-0">
+                    <Sparkles className="w-3.5 h-3.5 text-[#0F4C3A] shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
+                    <p className="text-[11px] sm:text-xs text-[#14171A] leading-snug">
+                      <span className="font-semibold text-[#0F4C3A]">Adapté à votre profil :</span>{' '}
+                      <span className="text-[#525C58]">{habitInsightParts.join(' · ')}</span>
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleResetHabits}
+                    className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-[#525C58] hover:text-[#0F4C3A] rounded-lg hover:bg-white/70 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    title="Réinitialiser les préférences apprises sur cet appareil"
+                  >
+                    <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                    <span>Réinitialiser</span>
+                  </button>
+                </div>
+              )}
+
               {locationNotice && (
                 <p className="mb-3 text-xs text-[#0F4C3A] font-medium" role="status">
                   {locationNotice}
                 </p>
               )}
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                {nearbyRooms.map((room) => {
-                  const canManage = Boolean(
-                    user && room.inFirestore && (isAdmin || room.ownerUid === user.uid)
-                  );
-                  return (
-                    <RoomCard
-                      key={`nearby-${room.id}`}
-                      room={room}
-                      appUrl={appUrl}
-                      isAdmin={isAdmin}
-                      canManage={canManage}
-                      proximityLabel={roomProximityMap[room.id]?.proximityLabel}
-                      isRecent={recentIdsSet.has(room.id)}
-                      onInspect={setInspectedRoom}
-                      onRentRequest={scrollToInquiryForm}
-                      onOpenChat={openDirectChat}
-                      onToggleAvailability={handleToggleRoomAvailability}
-                      onToggleVerified={isAdmin ? handleToggleRoomVerified : undefined}
-                      onDelete={handleDeleteRoom}
-                    />
-                  );
-                })}
-              </div>
-            </section>
-
-            {/* Recent Publications */}
-            <section>
-              <div className="flex items-end justify-between gap-3 mb-4">
-                <div>
-                  <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#14171A] tracking-[-0.02em]">
-                    Publications <em className="italic font-medium text-[#0F4C3A]">récentes</em>
-                  </h2>
-                  <p className="text-xs text-[#525C58] mt-0.5">
-                    Les dernières chambres et maisons ajoutées à Kolda.
+              {feedMode === 'following' && activeHomeFeedEntries.length === 0 ? (
+                <div className="p-8 text-center bg-white border border-[#E4E7E5] rounded-2xl">
+                  <div className="w-11 h-11 mx-auto mb-3 rounded-xl bg-[#0F4C3A]/10 text-[#0F4C3A] flex items-center justify-center">
+                    <Users className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  <p className="text-sm font-semibold text-[#14171A]">
+                    Aucun propriétaire suivi pour le moment
                   </p>
+                  <p className="text-xs text-[#525C58] mt-1 max-w-md mx-auto">
+                    Appuyez sur <span className="font-semibold text-[#14171A]">Suivre</span> sur une annonce qui vous plaît pour retrouver ses prochaines publications ici en priorité.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setFeedMode('for_you')}
+                    className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Découvrir Pour vous</span>
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => navigateToView('search')}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F4C3A] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <span>Tout voir ({rooms.length})</span>
-                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                {recentRooms.map((room) => {
-                  const canManage = Boolean(
-                    user && room.inFirestore && (isAdmin || room.ownerUid === user.uid)
-                  );
-                  return (
-                    <RoomCard
-                      key={`recent-${room.id}`}
-                      room={room}
-                      appUrl={appUrl}
-                      isAdmin={isAdmin}
-                      canManage={canManage}
-                      proximityLabel={roomProximityMap[room.id]?.proximityLabel}
-                      isRecent
-                      onInspect={setInspectedRoom}
-                      onRentRequest={scrollToInquiryForm}
-                      onOpenChat={openDirectChat}
-                      onToggleAvailability={handleToggleRoomAvailability}
-                      onToggleVerified={isAdmin ? handleToggleRoomVerified : undefined}
-                      onDelete={handleDeleteRoom}
-                    />
-                  );
-                })}
-              </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                  {activeHomeFeedEntries.map(({ room, reason }) => {
+                    const canManage = Boolean(
+                      user && room.inFirestore && (isAdmin || room.ownerUid === user.uid)
+                    );
+                    const canFollowOwner = Boolean(
+                      user && room.ownerUid && room.ownerUid !== user.uid
+                    );
+                    return (
+                      <RoomCard
+                        key={`feed-${feedMode}-${room.id}`}
+                        room={room}
+                        appUrl={appUrl}
+                        isAdmin={isAdmin}
+                        canManage={canManage}
+                        proximityLabel={roomProximityMap[room.id]?.proximityLabel}
+                        recommendationReason={reason}
+                        isRecent={recentIdsSet.has(room.id)}
+                        isFollowingOwner={Boolean(room.ownerUid && followedOwnerSet.has(room.ownerUid))}
+                        canFollowOwner={canFollowOwner}
+                        onToggleFollowOwner={handleToggleFollowOwner}
+                        onContactTrack={handleTrackContact}
+                        onInspect={handleInspectRoom}
+                        onRentRequest={scrollToInquiryForm}
+                        onOpenChat={openDirectChat}
+                        onToggleAvailability={handleToggleRoomAvailability}
+                        onToggleVerified={isAdmin ? handleToggleRoomVerified : undefined}
+                        onDelete={handleDeleteRoom}
+                      />
+                    );
+                  })}
+                </div>
+              )}
 
               <div className="mt-5 flex justify-center">
                 <button
@@ -2391,6 +2644,62 @@ export default function App() {
                 </button>
               </div>
             </section>
+
+            {/* Recent Publications (hidden when Récents tab is active to avoid duplicates) */}
+            {feedMode !== 'recent' && (
+              <section>
+                <div className="flex items-end justify-between gap-3 mb-4">
+                  <div>
+                    <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#14171A] tracking-[-0.02em]">
+                      Publications <em className="italic font-medium text-[#0F4C3A]">récentes</em>
+                    </h2>
+                    <p className="text-xs text-[#525C58] mt-0.5">
+                      Les dernières chambres et maisons ajoutées à Kolda.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => navigateToView('search')}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F4C3A] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <span>Tout voir ({rooms.length})</span>
+                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                  {recentRooms.slice(0, 3).map((room) => {
+                    const canManage = Boolean(
+                      user && room.inFirestore && (isAdmin || room.ownerUid === user.uid)
+                    );
+                    const canFollowOwner = Boolean(
+                      user && room.ownerUid && room.ownerUid !== user.uid
+                    );
+                    return (
+                      <RoomCard
+                        key={`recent-${room.id}`}
+                        room={room}
+                        appUrl={appUrl}
+                        isAdmin={isAdmin}
+                        canManage={canManage}
+                        proximityLabel={roomProximityMap[room.id]?.proximityLabel}
+                        isRecent
+                        isFollowingOwner={Boolean(room.ownerUid && followedOwnerSet.has(room.ownerUid))}
+                        canFollowOwner={canFollowOwner}
+                        onToggleFollowOwner={handleToggleFollowOwner}
+                        onContactTrack={handleTrackContact}
+                        onInspect={handleInspectRoom}
+                        onRentRequest={scrollToInquiryForm}
+                        onOpenChat={openDirectChat}
+                        onToggleAvailability={handleToggleRoomAvailability}
+                        onToggleVerified={isAdmin ? handleToggleRoomVerified : undefined}
+                        onDelete={handleDeleteRoom}
+                      />
+                    );
+                  })}
+                </div>
+              </section>
+            )}
 
             {/* Quick 2-Card Shortcut Strip */}
             <section className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -2474,7 +2783,7 @@ export default function App() {
                   <div className="flex items-center gap-1 p-1 bg-[#F1F3F2] rounded-xl overflow-x-auto">
                     <button
                       type="button"
-                      onClick={() => setCategoryFilter('all')}
+                      onClick={() => handleSelectCategoryFilter('all')}
                       className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                         categoryFilter === 'all'
                           ? 'bg-white text-[#14171A] shadow-sm'
@@ -2487,7 +2796,7 @@ export default function App() {
                       <button
                         key={cat}
                         type="button"
-                        onClick={() => setCategoryFilter(cat)}
+                        onClick={() => handleSelectCategoryFilter(cat)}
                         className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                           categoryFilter === cat
                             ? 'bg-white text-[#14171A] shadow-sm'
@@ -2619,6 +2928,9 @@ export default function App() {
                     const canManage = Boolean(
                       user && room.inFirestore && (isAdmin || room.ownerUid === user.uid)
                     );
+                    const canFollowOwner = Boolean(
+                      user && room.ownerUid && room.ownerUid !== user.uid
+                    );
                     return (
                       <RoomCard
                         key={room.id}
@@ -2628,7 +2940,11 @@ export default function App() {
                         canManage={canManage}
                         proximityLabel={roomProximityMap[room.id]?.proximityLabel}
                         isRecent={recentIdsSet.has(room.id)}
-                        onInspect={setInspectedRoom}
+                        isFollowingOwner={Boolean(room.ownerUid && followedOwnerSet.has(room.ownerUid))}
+                        canFollowOwner={canFollowOwner}
+                        onToggleFollowOwner={handleToggleFollowOwner}
+                        onContactTrack={handleTrackContact}
+                        onInspect={handleInspectRoom}
                         onRentRequest={scrollToInquiryForm}
                         onOpenChat={openDirectChat}
                         onToggleAvailability={handleToggleRoomAvailability}
@@ -2668,7 +2984,7 @@ export default function App() {
               }}
               onInspectRoom={(roomId) => {
                 const found = rooms.find((r) => r.id === roomId);
-                if (found) setInspectedRoom(found);
+                if (found) handleInspectRoom(found);
               }}
             />
           </Suspense>
@@ -2925,7 +3241,7 @@ export default function App() {
               if (target === 'chat') {
                 openDirectChat();
               } else if (target === 'room' && targetRoom) {
-                setInspectedRoom(targetRoom);
+                handleInspectRoom(targetRoom);
               } else if (target === 'update' && pendingSwUpdate) {
                 const fn = pendingSwUpdate;
                 setPendingSwUpdate(null);
@@ -3028,6 +3344,14 @@ export default function App() {
             room={activeInspectedRoom}
             appUrl={appUrl}
             isAdmin={isAdmin}
+            canFollowOwner={Boolean(
+              user && activeInspectedRoom.ownerUid && activeInspectedRoom.ownerUid !== user.uid
+            )}
+            isFollowingOwner={Boolean(
+              activeInspectedRoom.ownerUid && followedOwnerSet.has(activeInspectedRoom.ownerUid)
+            )}
+            onToggleFollowOwner={handleToggleFollowOwner}
+            onContactTrack={handleTrackContact}
             onClose={() => setInspectedRoom(null)}
             onRentRequest={scrollToInquiryForm}
             onOpenChat={openDirectChat}
@@ -3076,7 +3400,7 @@ export default function App() {
             onOpenPrivacy={() => setShowPrivacyModal(true)}
             chatUnreadCount={chatUnreadCount}
             onOpenChat={() => openDirectChat()}
-            onInspectRoom={setInspectedRoom}
+            onInspectRoom={handleInspectRoom}
             onSignOut={handleSignOut}
           />
         )}

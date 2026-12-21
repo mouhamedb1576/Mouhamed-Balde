@@ -39,10 +39,15 @@ interface RoomCardProps {
   isAdmin: boolean;
   canManage: boolean;
   proximityLabel?: string | null;
+  recommendationReason?: string | null;
   isRecent?: boolean;
+  isFollowingOwner?: boolean;
+  canFollowOwner?: boolean;
   onInspect: (room: Room) => void;
   onRentRequest: (room: Room) => void;
   onOpenChat?: (room: Room) => void;
+  onContactTrack?: (room: Room) => void;
+  onToggleFollowOwner?: (ownerUid: string) => void;
   onToggleAvailability?: (room: Room) => void;
   onToggleVerified?: (room: Room) => void;
   onDelete?: (room: Room) => void;
@@ -54,10 +59,15 @@ export function RoomCard({
   isAdmin,
   canManage,
   proximityLabel,
+  recommendationReason,
   isRecent,
+  isFollowingOwner = false,
+  canFollowOwner = false,
   onInspect,
   onRentRequest,
   onOpenChat,
+  onContactTrack,
+  onToggleFollowOwner,
   onToggleAvailability,
   onToggleVerified,
   onDelete,
@@ -131,14 +141,35 @@ export function RoomCard({
           </div>
         </button>
 
-        <span
-          className={`text-[11px] font-semibold shrink-0 whitespace-nowrap ${
-            room.available ? 'text-[#0F4C3A]' : 'text-[#8C3B2B]'
-          }`}
-        >
-          {room.available ? 'Disponible' : 'Occupée'}
-        </span>
+        <div className="flex items-center gap-2 shrink-0">
+          {canFollowOwner && room.ownerUid && onToggleFollowOwner && (
+            <button
+              type="button"
+              onClick={() => onToggleFollowOwner(room.ownerUid!)}
+              aria-pressed={isFollowingOwner}
+              className={`min-h-[28px] px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                isFollowingOwner
+                  ? 'bg-[#0F4C3A]/10 text-[#0F4C3A] border border-[#0F4C3A]/25'
+                  : 'bg-[#0F4C3A] text-white hover:bg-[#0B3A2C]'
+              }`}
+            >
+              {isFollowingOwner ? 'Suivi' : 'Suivre'}
+            </button>
+          )}
+          <span
+            className={`text-[11px] font-semibold shrink-0 whitespace-nowrap ${
+              room.available ? 'text-[#0F4C3A]' : 'text-[#8C3B2B]'
+            }`}
+          >
+            {room.available ? 'Disponible' : 'Occupée'}
+          </span>
+        </div>
       </div>
+      {recommendationReason && (
+        <div className="px-3.5 py-1 bg-[#F4F8F6] border-b border-[#E8EFEA] text-[10.5px] font-medium text-[#0F4C3A] truncate">
+          {recommendationReason}
+        </div>
+      )}
 
       {/* Full-bleed Instagram-style Media Stage with Carousel & Price Scrim */}
       <div className="relative aspect-[4/4] sm:aspect-[4/4] w-full bg-[#14171A] overflow-hidden">
@@ -271,6 +302,7 @@ export function RoomCard({
             href={contactUrl}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={() => onContactTrack?.(room)}
             title="WhatsApp officiel"
             aria-label={`Contacter sur WhatsApp pour ${room.title}`}
             className="w-9 h-9 rounded-full flex items-center justify-center text-[#15803D] hover:bg-[#15803D]/10 transition-colors"
@@ -424,6 +456,7 @@ export function RoomCard({
               href={contactUrl}
               target="_blank"
               rel="noopener noreferrer"
+              onClick={() => onContactTrack?.(room)}
               className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-[#15803D] text-white text-xs font-semibold rounded-xl hover:bg-[#116430] transition-colors whitespace-nowrap shrink-0"
             >
               <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />

@@ -187,15 +187,38 @@ export function buildLandlordToCoordinatorUrl(roomTitle?: string, contactPhone?:
   return `https://wa.me/${COORDINATOR_WHATSAPP_INTL}?text=${encodeURIComponent(text)}`;
 }
 
+function getLandlordPropertyPhrase(category: Room['category']): string {
+  switch (category) {
+    case 'chambre_simple':
+      return 'votre chambre simple';
+    case 'chambre_ventilee':
+      return 'votre chambre ventilée';
+    case 'chambre_climatisee':
+      return 'votre chambre climatisée';
+    case 'studio_meuble':
+      return 'votre studio meublé';
+    case 'suite_familiale':
+      return 'votre suite familiale';
+    case 'maison':
+      return 'votre maison / appartement';
+    default:
+      return 'votre logement';
+  }
+}
+
 /**
  * Admin-only: direct WhatsApp link to the room owner sending the ENTIRE listing.
  * Always reminds owner to route clients through Le Labyrinthe Kolda (77 938 52 43).
  */
 export function buildAdminToLandlordWhatsappUrl(room: Room, appUrl?: string): string {
   const intl = normalizePhoneForWhatsapp(room.contactPhone);
+  const greeting = room.contactName?.trim()
+    ? `Bonjour ${room.contactName.trim()}`
+    : 'Bonjour';
+  const propertyPhrase = getLandlordPropertyPhrase(room.category);
   const text = buildFullListingMessage(room, appUrl, {
-    header: `Bonjour ${room.contactName || ''}, ici Le Labyrinthe Kolda (${COORDINATOR_WHATSAPP_DISPLAY}). Un client sérieux est intéressé par votre annonce ci-dessous :`,
-    footer: `Passez uniquement par notre numéro officiel ${COORDINATOR_WHATSAPP_DISPLAY} pour organiser la visite.`,
+    header: `${greeting}, ici Le Labyrinthe Kolda (${COORDINATOR_WHATSAPP_DISPLAY}). Une personne est intéressée par ${propertyPhrase} ci-dessous :`,
+    footer: `Merci de passer uniquement par notre numéro officiel ${COORDINATOR_WHATSAPP_DISPLAY} pour organiser la visite.`,
     maxLen: 1800,
   });
   return `https://wa.me/${intl}?text=${encodeURIComponent(text)}`;
@@ -205,9 +228,13 @@ export function buildAdminToLandlordWhatsappUrl(room: Room, appUrl?: string): st
  * Admin-only: direct SMS link to the room owner sending the ENTIRE listing.
  */
 export function buildAdminToLandlordSmsUrl(room: Room, appUrl?: string): string {
+  const greeting = room.contactName?.trim()
+    ? `Bonjour ${room.contactName.trim()}`
+    : 'Bonjour';
+  const propertyPhrase = getLandlordPropertyPhrase(room.category);
   const text = buildFullListingMessage(room, appUrl, {
-    header: `Bonjour ${room.contactName || ''}, ici Le Labyrinthe Kolda (${COORDINATOR_WHATSAPP_DISPLAY}). Un client est intéressé par votre annonce :`,
-    footer: `Contact visite uniquement via ${COORDINATOR_WHATSAPP_DISPLAY}.`,
+    header: `${greeting}, ici Le Labyrinthe Kolda (${COORDINATOR_WHATSAPP_DISPLAY}). Une personne est intéressée par ${propertyPhrase} ci-dessous :`,
+    footer: `Merci de passer uniquement par notre numéro officiel ${COORDINATOR_WHATSAPP_DISPLAY} pour organiser la visite.`,
     maxLen: 1200,
   });
   return buildSmsHref(room.contactPhone, text);

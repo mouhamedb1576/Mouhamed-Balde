@@ -39,6 +39,10 @@ interface RoomDetailModalProps {
   room: Room | null;
   appUrl: string;
   isAdmin: boolean;
+  canFollowOwner?: boolean;
+  isFollowingOwner?: boolean;
+  onToggleFollowOwner?: (ownerUid: string) => void;
+  onContactTrack?: (room: Room) => void;
   onClose: () => void;
   onRentRequest: (room: Room) => void;
   onOpenChat?: (room: Room) => void;
@@ -48,6 +52,10 @@ export function RoomDetailModal({
   room,
   appUrl,
   isAdmin,
+  canFollowOwner = false,
+  isFollowingOwner = false,
+  onToggleFollowOwner,
+  onContactTrack,
   onClose,
   onRentRequest,
   onOpenChat,
@@ -136,14 +144,30 @@ export function RoomDetailModal({
               </div>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2 text-[#525C58] hover:text-[#14171A] rounded-lg hover:bg-[#F1F3F2] transition-colors cursor-pointer shrink-0"
-            aria-label="Fermer la fiche"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {canFollowOwner && room.ownerUid && onToggleFollowOwner && (
+              <button
+                type="button"
+                onClick={() => onToggleFollowOwner(room.ownerUid!)}
+                aria-pressed={isFollowingOwner}
+                className={`min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                  isFollowingOwner
+                    ? 'bg-[#0F4C3A]/10 text-[#0F4C3A] border border-[#0F4C3A]/25'
+                    : 'bg-[#0F4C3A] text-white hover:bg-[#0B3A2C]'
+                }`}
+              >
+                {isFollowingOwner ? 'Suivi' : 'Suivre'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-2 text-[#525C58] hover:text-[#14171A] rounded-lg hover:bg-[#F1F3F2] transition-colors cursor-pointer shrink-0"
+              aria-label="Fermer la fiche"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2">
@@ -397,6 +421,7 @@ export function RoomDetailModal({
                 href={contactUrl}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={() => onContactTrack?.(room)}
                 className={`w-full inline-flex items-center justify-center gap-2 py-3 px-4 text-sm font-medium rounded-lg transition-colors ${
                   onOpenChat
                     ? 'bg-[#15803D] text-white hover:bg-[#116430]'
