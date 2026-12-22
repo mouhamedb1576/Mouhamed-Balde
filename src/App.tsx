@@ -411,17 +411,22 @@ export default function App() {
   const toastTimerRef = useRef<number | null>(null);
   const activeViewRef = useRef<AppView>(activeView);
   const viewHistoryRef = useRef<AppView[]>([]);
-  const guardActiveRef = useRef<boolean>(false);
+  const historyDepthRef = useRef<number>(0);
+  const guardUserActivatedRef = useRef<boolean>(false);
   const ignoreNextPopRef = useRef<boolean>(false);
-  const exitTapCountRef = useRef<number>(0);
+  const lastHomeBackAtRef = useRef<number>(0);
   const exitResetTimerRef = useRef<number | null>(null);
+  const pushNavHistoryRef = useRef<((kind: 'guard' | 'nav' | 'modal') => void) | null>(null);
   const overlayRef = useRef({
+    quickReplyPopup: false,
     showPrivacyModal: false,
     showAddRoomModal: false,
-    publisherProfileTarget: null as { ownerUid: string; ownerName: string } | null,
+    publisherProfileTarget: null as { ownerUid: string; ownerName: string; isOfficialManager?: boolean } | null,
     inspectedRoom: null as Room | null,
     showUserSpace: false,
     showNavDrawer: false,
+    heroSearchFocused: false,
+    showKoldaOverview: false,
   });
   const userUidRef = useRef<string | null>(null);
   const notifInitForUidRef = useRef<string | null>(null);
@@ -436,27 +441,62 @@ export default function App() {
     activeViewRef.current = activeView;
   }, [activeView]);
 
+  const prevOverlayCountRef = useRef<number>(0);
+
   useEffect(() => {
+    const nextOverlayCount =
+      (quickReplyPopup ? 1 : 0) +
+      (showPrivacyModal ? 1 : 0) +
+      (showAddRoomModal ? 1 : 0) +
+      (inspectedRoom ? 1 : 0) +
+      (publisherProfileTarget ? 1 : 0) +
+      (showUserSpace ? 1 : 0) +
+      (showNavDrawer ? 1 : 0) +
+      (heroSearchFocused ? 1 : 0) +
+      (showKoldaOverview ? 1 : 0);
+
     overlayRef.current = {
+      quickReplyPopup: Boolean(quickReplyPopup),
       showPrivacyModal,
       showAddRoomModal,
       publisherProfileTarget,
       inspectedRoom,
       showUserSpace,
       showNavDrawer,
+      heroSearchFocused,
+      showKoldaOverview,
     };
-  }, [showPrivacyModal, showAddRoomModal, publisherProfileTarget, inspectedRoom, showUserSpace, showNavDrawer]);
+
+    if (nextOverlayCount > prevOverlayCountRef.current) {
+      pushNavHistoryRef.current?.('modal');
+    }
+    prevOverlayCountRef.current = nextOverlayCount;
+  }, [
+    quickReplyPopup,
+    showPrivacyModal,
+    showAddRoomModal,
+    publisherProfileTarget,
+    inspectedRoom,
+    showUserSpace,
+    showNavDrawer,
+    heroSearchFocused,
+    showKoldaOverview,
+  ]);
 
   useEffect(() => {
     userUidRef.current = user?.uid ?? null;
   }, [user]);
 
   const hasOpenOverlay = Boolean(
-    showPrivacyModal ||
+    quickReplyPopup ||
+      showPrivacyModal ||
       showAddRoomModal ||
       inspectedRoom ||
+      publisherProfileTarget ||
       showUserSpace ||
-      showNavDrawer
+      showNavDrawer ||
+      heroSearchFocused ||
+      showKoldaOverview
   );
 
   // Clear pending exit-tap warning whenever user navigates or opens a modal
@@ -466,81 +506,151 @@ export default function App() {
         window.clearTimeout(exitResetTimerRef.current);
         exitResetTimerRef.current = null;
       }
-      exitTapCountRef.current = 0;
+      lastHomeBackAtRef.current = 0;
       setExitHint(null);
     }
   }, [hasOpenOverlay, activeView]);
 
-  // Arm a user-activated guard entry above base so Chrome Android / TWA cannot skip it via History Manipulation Intervention
+  // Native-like Android Back stack (Facebook / TikTok / Instagram behavior inside Chrome & TWA APK)
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    if (!window.history.state?.lkBase && !window.history.state?.lkGuard) {
-      window.history.replaceState(
-        { ...(window.history.state || {}), lkBase: true },
-        '',
-        window.location.href
-      );
+    const EXIT_CONFIRM_WINDOW_MS = 2500;
+    const MAX_HISTORY_DEPTH = 20;
+
+    // Establish lkBase at depth 0 if not already tagged
+    const initialState = window.history.state as Record<string, unknown> | null;
+    if (!initialState || (initialState.lkBase !== true && initialState.lkGuard !== true)) {
+      try {
+        window.history.replaceState(
+          { ...(initialState || {}), lkBase: true, lkDepth: 0 },
+          '',
+          window.location.href
+        );
+      } catch {
+        // Ignore restricted history environments
+      }
+      historyDepthRef.current = 0;
+      guardUserActivatedRef.current = false;
+    } else if (typeof initialState.lkDepth === 'number') {
+      historyDepthRef.current = Math.max(0, Math.min(MAX_HISTORY_DEPTH, initialState.lkDepth));
+      guardUserActivatedRef.current = initialState.lkGuard === true;
+    } else {
+      historyDepthRef.current = initialState.lkGuard === true ? 1 : 0;
+      guardUserActivatedRef.current = false;
     }
 
-    const ensureUserActivatedGuard = () => {
+    const pushLayer = (kind: 'guard' | 'nav' | 'modal', fromUserGesture = false) => {
       if (ignoreNextPopRef.current) return;
-      if (!guardActiveRef.current && !window.history.state?.lkGuard) {
+      const curState = window.history.state as Record<string, unknown> | null;
+      const curDepth =
+        curState && typeof curState.lkDepth === 'number'
+          ? Math.max(0, curState.lkDepth)
+          : historyDepthRef.current;
+
+      // Never let history stack grow unbounded
+      if (curDepth >= MAX_HISTORY_DEPTH && kind !== 'guard') {
         try {
-          window.history.pushState({ lkGuard: true }, '', window.location.href);
-          guardActiveRef.current = true;
+          window.history.replaceState(
+            { lkGuard: true, lkKind: kind, lkDepth: curDepth, lkUser: fromUserGesture },
+            '',
+            window.location.href
+          );
+          historyDepthRef.current = curDepth;
+          if (fromUserGesture) guardUserActivatedRef.current = true;
         } catch {
           // Ignore restricted history environments
         }
-      } else {
-        guardActiveRef.current = Boolean(window.history.state?.lkGuard);
+        return;
+      }
+
+      const nextDepth = Math.min(MAX_HISTORY_DEPTH, curDepth + 1);
+      try {
+        window.history.pushState(
+          { lkGuard: true, lkKind: kind, lkDepth: nextDepth, lkUser: fromUserGesture },
+          '',
+          window.location.href
+        );
+        historyDepthRef.current = nextDepth;
+        guardUserActivatedRef.current = fromUserGesture;
+      } catch {
+        // Ignore restricted history environments
       }
     };
 
-    // Sync guard state if browser already restored a guard entry on reload
-    guardActiveRef.current = Boolean(window.history.state?.lkGuard);
+    pushNavHistoryRef.current = (kind) => {
+      const hasActivation =
+        typeof navigator !== 'undefined' && navigator.userActivation
+          ? navigator.userActivation.isActive
+          : true;
+      if (kind === 'guard') {
+        if (historyDepthRef.current === 0 || (!guardUserActivatedRef.current && hasActivation)) {
+          pushLayer('guard', hasActivation);
+        }
+        return;
+      }
+      pushLayer(kind, hasActivation);
+    };
 
-    const resetExitCounter = () => {
+    const ensureUserActivatedGuard = () => {
+      if (ignoreNextPopRef.current) return;
+      const hasActivation =
+        typeof navigator !== 'undefined' && navigator.userActivation
+          ? navigator.userActivation.isActive
+          : true;
+      if (!hasActivation) return;
+      if (historyDepthRef.current === 0 || !guardUserActivatedRef.current) {
+        pushLayer('guard', true);
+      }
+    };
+
+    const resetExitPrompt = () => {
       if (exitResetTimerRef.current !== null) {
         window.clearTimeout(exitResetTimerRef.current);
         exitResetTimerRef.current = null;
       }
-      exitTapCountRef.current = 0;
+      lastHomeBackAtRef.current = 0;
       setExitHint(null);
     };
 
-    const rearmGuard = () => {
-      if (!guardActiveRef.current && !window.history.state?.lkGuard) {
-        try {
-          window.history.pushState({ lkGuard: true }, '', window.location.href);
-          guardActiveRef.current = true;
-        } catch {
-          // Ignore restricted history environments
-        }
+    const rearmGuardAfterPop = () => {
+      if (historyDepthRef.current === 0) {
+        pushLayer('guard', false);
       }
     };
 
-    const onPopState = () => {
+    const onPopState = (event: PopStateEvent) => {
+      const state = event.state as Record<string, unknown> | null;
+      if (typeof state?.lkDepth === 'number') {
+        historyDepthRef.current = Math.max(0, state.lkDepth);
+      } else if (state?.lkBase === true) {
+        historyDepthRef.current = 0;
+      } else {
+        historyDepthRef.current = Math.max(0, historyDepthRef.current - 1);
+      }
+      guardUserActivatedRef.current = Boolean(state?.lkGuard === true && state?.lkUser === true);
+
       if (ignoreNextPopRef.current) {
         ignoreNextPopRef.current = false;
-        guardActiveRef.current = Boolean(window.history.state?.lkGuard);
         return;
       }
 
-      guardActiveRef.current = Boolean(window.history.state?.lkGuard);
-
-      // Give nested layers (camera modal, photo lightbox, mobile chat thread, profile sub-tab) first chance
+      // 1) Nested layers first (PhotoEditorModal, ChatCameraModal, Lightbox, Stickers, Admin chat thread, Profile sub-tab)
       const backEvent = new CustomEvent('lk-back-press', { cancelable: true });
       window.dispatchEvent(backEvent);
       if (backEvent.defaultPrevented) {
-        resetExitCounter();
-        rearmGuard();
+        resetExitPrompt();
+        rearmGuardAfterPop();
         return;
       }
 
+      // 2) Active modals & overlays in strict top-to-bottom priority
       const ov = overlayRef.current;
       let closedOverlay = false;
 
-      if (ov.showPrivacyModal) {
+      if (ov.quickReplyPopup) {
+        closedOverlay = true;
+        setQuickReplyPopup(null);
+      } else if (ov.showPrivacyModal) {
         closedOverlay = true;
         setShowPrivacyModal(false);
         if (window.location.hash === '#confidentialite') {
@@ -566,66 +676,100 @@ export default function App() {
       } else if (ov.showNavDrawer) {
         closedOverlay = true;
         setShowNavDrawer(false);
+      } else if (ov.heroSearchFocused) {
+        closedOverlay = true;
+        setHeroSearchFocused(false);
+      } else if (ov.showKoldaOverview) {
+        closedOverlay = true;
+        setShowKoldaOverview(false);
       }
 
       if (closedOverlay) {
-        resetExitCounter();
-        rearmGuard();
+        resetExitPrompt();
+        rearmGuardAfterPop();
         return;
       }
 
-      // No overlays open: step back through previous in-app views
+      // 3) In-app navigation stack (Search / Chat / Demandes / Share -> previous view -> Home)
       const prevView = viewHistoryRef.current.pop();
       if (prevView) {
-        resetExitCounter();
+        resetExitPrompt();
         setActiveView(prevView);
         homeFeedScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
         secondaryScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
-        rearmGuard();
+        rearmGuardAfterPop();
         return;
       }
       if (activeViewRef.current !== 'home') {
-        resetExitCounter();
+        resetExitPrompt();
         setActiveView('home');
         homeFeedScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
         secondaryScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
-        rearmGuard();
+        rearmGuardAfterPop();
         return;
       }
 
-      // On home screen with nothing open: require 2 quick Back presses within 3s to close the APK
-      if (exitResetTimerRef.current !== null) {
-        window.clearTimeout(exitResetTimerRef.current);
-        exitResetTimerRef.current = null;
+      // 4) On Home feed with nothing open: first scroll smoothly back to top if scrolled down
+      const feedEl = homeFeedScrollRef.current;
+      if (feedEl && feedEl.scrollTop > 180) {
+        resetExitPrompt();
+        feedEl.scrollTo({ top: 0, behavior: 'smooth' });
+        try {
+          navigator.vibrate?.(15);
+        } catch {
+          // Ignore vibrate restrictions
+        }
+        rearmGuardAfterPop();
+        return;
       }
-      exitTapCountRef.current += 1;
 
-      if (exitTapCountRef.current < 2) {
+      // 5) At the top of Home: require 2 consecutive Back presses within 2.5s to close the APK
+      const now = Date.now();
+      const isSecondPress =
+        lastHomeBackAtRef.current > 0 &&
+        now - lastHomeBackAtRef.current <= EXIT_CONFIRM_WINDOW_MS;
+
+      if (!isSecondPress) {
+        if (exitResetTimerRef.current !== null) {
+          window.clearTimeout(exitResetTimerRef.current);
+        }
+        lastHomeBackAtRef.current = now;
         setExitHint('Appuyez encore une fois pour quitter');
         try {
           navigator.vibrate?.(35);
         } catch {
           // Ignore vibrate restrictions
         }
-        rearmGuard();
+        rearmGuardAfterPop();
         exitResetTimerRef.current = window.setTimeout(() => {
-          exitTapCountRef.current = 0;
+          lastHomeBackAtRef.current = 0;
           setExitHint(null);
           exitResetTimerRef.current = null;
-        }, 3000);
+        }, EXIT_CONFIRM_WINDOW_MS);
         return;
       }
 
-      resetExitCounter();
+      // Exact 2nd consecutive press: jump cleanly past lkBase and exit the APK
+      resetExitPrompt();
       ignoreNextPopRef.current = true;
-      window.history.back();
+      const stepsBack = Math.min(
+        historyDepthRef.current + 1,
+        Math.max(1, window.history.length - 1)
+      );
+      try {
+        window.history.go(-stepsBack);
+      } catch {
+        window.history.back();
+      }
     };
 
-    window.addEventListener('pointerdown', ensureUserActivatedGuard, {
+    // Listen on true user-activation events (click / touchend / pointerup / keydown)
+    // so Chrome Android / TWA marks the guard entry as non-skippable.
+    window.addEventListener('pointerup', ensureUserActivatedGuard, {
       capture: true,
       passive: true,
     });
-    window.addEventListener('touchstart', ensureUserActivatedGuard, {
+    window.addEventListener('touchend', ensureUserActivatedGuard, {
       capture: true,
       passive: true,
     });
@@ -639,8 +783,9 @@ export default function App() {
     });
     window.addEventListener('popstate', onPopState);
     return () => {
-      window.removeEventListener('pointerdown', ensureUserActivatedGuard, true);
-      window.removeEventListener('touchstart', ensureUserActivatedGuard, true);
+      pushNavHistoryRef.current = null;
+      window.removeEventListener('pointerup', ensureUserActivatedGuard, true);
+      window.removeEventListener('touchend', ensureUserActivatedGuard, true);
       window.removeEventListener('click', ensureUserActivatedGuard, true);
       window.removeEventListener('keydown', ensureUserActivatedGuard, true);
       window.removeEventListener('popstate', onPopState);
@@ -855,7 +1000,8 @@ export default function App() {
       setAuthReady(true);
       if (!nextUser) {
         setIsAdminDoc(false);
-        publicProfileSyncedUidRef.current = null;
+        publicProfileSyncSignatureRef.current = null;
+        autoBackfillSignatureRef.current = null;
         adminDirectoryFetchedRef.current = false;
         setAdminDirectoryUsers([]);
         setUserProfile(null);
@@ -2880,12 +3026,14 @@ export default function App() {
     if (view !== current) {
       if (view === 'home') {
         viewHistoryRef.current = [];
+        pushNavHistoryRef.current?.('guard');
       } else {
         const stack = viewHistoryRef.current;
         if (stack[stack.length - 1] !== current) {
           stack.push(current);
           if (stack.length > 20) stack.shift();
         }
+        pushNavHistoryRef.current?.('nav');
       }
     }
     updateUserHabits((prev) => recordAppSectionActivity(prev, view));

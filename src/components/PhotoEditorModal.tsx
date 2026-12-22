@@ -217,7 +217,7 @@ export function PhotoEditorModal({
     return Math.round(Math.max(100, Math.min(250, ratio * 100)));
   }, [baseCropSize.w, cropBox.w]);
 
-  // Handle Escape key cleanly without bubbling to parent modals
+  // Handle Escape key and Android Back press cleanly without closing parent modals
   useEffect(() => {
     if (!source) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -227,8 +227,16 @@ export function PhotoEditorModal({
         onCancel();
       }
     };
+    const onBackPress = (e: Event) => {
+      e.preventDefault();
+      onCancel();
+    };
     window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
+    window.addEventListener('lk-back-press', onBackPress);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('lk-back-press', onBackPress);
+    };
   }, [source, onCancel]);
 
   // Load File or string URL cleanly
