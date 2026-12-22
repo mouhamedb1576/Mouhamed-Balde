@@ -232,7 +232,19 @@ function shouldOfferNotifPrompt(): boolean {
   }
 }
 
-function sendDeviceNotification(title: string, body: string, tag: string): void {
+interface DeviceNotificationData {
+  chatConversationId?: string;
+  senderName?: string;
+  senderNeighborhood?: string;
+  senderIsAdmin?: boolean;
+}
+
+function sendDeviceNotification(
+  title: string,
+  body: string,
+  tag: string,
+  extraData?: DeviceNotificationData
+): void {
   if (typeof window === 'undefined' || typeof Notification === 'undefined') return;
   if (Notification.permission !== 'granted') return;
   const origin = window.location?.origin || '';
@@ -246,7 +258,12 @@ function sendDeviceNotification(title: string, body: string, tag: string): void 
     ...baseOptions,
     renotify: true,
     vibrate: [200, 100, 200],
-    data: { url: '/' },
+    data: {
+      url: extraData?.chatConversationId
+        ? `/?openChat=${encodeURIComponent(extraData.chatConversationId)}`
+        : '/',
+      ...(extraData || {}),
+    },
   } as NotificationOptions;
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.ready
@@ -1268,7 +1285,13 @@ export default function App() {
                 sendDeviceNotification(
                   notifTitle,
                   notifBody,
-                  `chat-${incoming.id}-${incoming.lastMessageAtMs}`
+                  `chat-${incoming.id}-${incoming.lastMessageAtMs}`,
+                  {
+                    chatConversationId: incoming.id,
+                    senderName: incoming.userName || 'Membre',
+                    senderNeighborhood: incoming.userNeighborhood || 'Kolda',
+                    senderIsAdmin: false,
+                  }
                 );
                 if (notOnChat) {
                   setQuickReplyPopup({
@@ -1276,6 +1299,7 @@ export default function App() {
                     conversationId: incoming.id,
                     senderName: incoming.userName || 'Membre',
                     senderIsAdmin: false,
+                    senderNeighborhood: incoming.userNeighborhood || 'Kolda',
                     previewText: isMissedCallAlert
                       ? incoming.lastMessageText.replace(/^📞\s*/, '')
                       : incoming.lastMessageText || 'Nouveau message reçu.',
@@ -1350,7 +1374,13 @@ export default function App() {
                 sendDeviceNotification(
                   notifTitle,
                   notifBody,
-                  `chat-admin-${conv.lastMessageAtMs}`
+                  `chat-admin-${conv.lastMessageAtMs}`,
+                  {
+                    chatConversationId: conv.id,
+                    senderName: 'Le Labyrinthe Kolda',
+                    senderNeighborhood: conv.userNeighborhood || 'Kolda',
+                    senderIsAdmin: true,
+                  }
                 );
                 if (notOnChat) {
                   setQuickReplyPopup({
@@ -1358,6 +1388,7 @@ export default function App() {
                     conversationId: conv.id,
                     senderName: 'Le Labyrinthe Kolda',
                     senderIsAdmin: true,
+                    senderNeighborhood: conv.userNeighborhood || 'Kolda',
                     previewText: isMissedCallAlert
                       ? conv.lastMessageText.replace(/^📞\s*/, '')
                       : conv.lastMessageText || 'Nouveau message reçu.',
@@ -3053,6 +3084,7 @@ export default function App() {
 
   const openDirectChat = (room?: Room) => {
     setQuickReplyPopup(null);
+    setAdminChatTargetOwner(null);
     if (room) {
       updateUserHabits((prev) => recordRoomContact(prev, room));
       setChatContextRoom(room);
@@ -3063,6 +3095,90 @@ export default function App() {
     }
     navigateToView('chat');
   };
+
+  const handleOpenChatFromBubble = (target: QuickReplyTarget) => {
+    setQuickReplyPopup(null);
+    setShowNavDrawer(false);
+    setShowUserSpace(false);
+    setStoryViewerAuthorUid(null);
+    setShowStoryCreator(false);
+    setPublisherProfileTarget(null);
+    setInspectedRoom(null);
+    setShowAddRoomModal(false);
+    setEditingRoom(null);
+    setSelectedRoomForForm(null);
+    setChatContextRoom(null);
+
+    if (isAdmin && !target.senderIsAdmin && target.conversationId) {
+      setAdminChatTargetOwner({
+        ownerUid: target.conversationId,
+        ownerName: target.senderName || 'Membre',
+        neighborhood: target.senderNeighborhood || 'Kolda',
+      });
+      setChatContextRequestKey(`bubble:${target.conversationId}:${Date.now()}`);
+    } else {
+      setAdminChatTargetOwner(null);
+      setChatContextRequestKey(null);
+    }
+    navigateToView('chat');
+  };
+
+  const openChatFromBubbleRef = useRef(handleOpenChatFromBubble);
+  openChatFromBubbleRef.current = handleOpenChatFromBubble;
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
+    const onSwMessage = (event: MessageEvent) => {
+      const payload = event.data as Record<string, unknown> | null;
+      if (!payload || payload.type !== 'OPEN_CHAT_CONVERSATION') return;
+      const conversationId =
+        typeof payload.conversationId === 'string' ? payload.conversationId : '';
+      if (!conversationId) return;
+      openChatFromBubbleRef.current({
+        id: Date.now(),
+        conversationId,
+        senderName:
+          typeof payload.senderName === 'string' && payload.senderName
+            ? payload.senderName
+            : 'Membre',
+        senderIsAdmin: Boolean(payload.senderIsAdmin),
+        senderNeighborhood:
+          typeof payload.senderNeighborhood === 'string'
+            ? payload.senderNeighborhood
+            : 'Kolda',
+        previewText: '',
+      });
+    };
+    navigator.serviceWorker.addEventListener('message', onSwMessage);
+    return () => {
+      navigator.serviceWorker.removeEventListener('message', onSwMessage);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!authReady || !user || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const openChatId = params.get('openChat');
+    if (!openChatId) return;
+    const matched = conversations.find((c) => c.userUid === openChatId);
+    if (isAdmin && !matched && conversations.length === 0) return;
+
+    params.delete('openChat');
+    const nextSearch = params.toString();
+    const cleanedUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
+    window.history.replaceState(null, '', cleanedUrl);
+
+    openChatFromBubbleRef.current({
+      id: Date.now(),
+      conversationId: openChatId,
+      senderName: isAdmin
+        ? matched?.userName || 'Membre'
+        : 'Le Labyrinthe Kolda',
+      senderIsAdmin: !isAdmin,
+      senderNeighborhood: matched?.userNeighborhood || 'Kolda',
+      previewText: '',
+    });
+  }, [authReady, user, isAdmin, conversations]);
 
   const handleSendQuickReply = async (target: QuickReplyTarget, rawText: string) => {
     if (!user) {
@@ -7861,6 +7977,7 @@ export default function App() {
       <QuickChatReplyBubble
         target={quickReplyPopup}
         onSendQuickReply={handleSendQuickReply}
+        onOpenChat={handleOpenChatFromBubble}
         onClose={() => setQuickReplyPopup(null)}
       />
 

@@ -29,6 +29,12 @@
       ]
     },
     {
+      "source": "/api/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-store, max-age=0" }
+      ]
+    },
+    {
       "source": "/index.html",
       "headers": [
         { "key": "Cache-Control", "value": "no-cache, must-revalidate" }
@@ -37,7 +43,7 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!\\.well-known/|assets/|src/|sw\\.js|workbox-.*\\.js|manifest\\.webmanifest|favicon\\.ico|robots\\.txt|og-image\\.jpg|logo-labyrinthe-kolda\\.png|pwa-.*\\.png|apple-touch-icon\\.png).*)",
+      "source": "/((?!api/|\\.well-known/|assets/|src/|sw\\.js|workbox-.*\\.js|manifest\\.webmanifest|favicon\\.ico|robots\\.txt|og-image\\.jpg|logo-labyrinthe-kolda\\.png|pwa-.*\\.png|apple-touch-icon\\.png).*)",
       "destination": "/index.html"
     }
   ]

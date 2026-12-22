@@ -130,6 +130,7 @@ export function StoryCreatorModal({
   const videoInputRef = useRef<HTMLInputElement | null>(null);
   const cameraVideoInputRef = useRef<HTMLInputElement | null>(null);
   const preScanSeqRef = useRef(0);
+  const verifiedMediaSignatureRef = useRef<string>('');
 
   const selectableRooms = useMemo(() => {
     const seen = new Set<string>();
@@ -146,6 +147,7 @@ export function StoryCreatorModal({
     if (!open) return;
     setErrorMsg(null);
     setDetectedSources({ photo: false, video: false, text: false });
+    verifiedMediaSignatureRef.current = '';
   }, [open]);
 
   useEffect(() => {
@@ -171,6 +173,8 @@ export function StoryCreatorModal({
   }) => {
     if (!user) return;
     const seq = ++preScanSeqRef.current;
+    const sig = `${opts.photos?.[0] || ''}|${opts.videoUrl || ''}`;
+    verifiedMediaSignatureRef.current = '';
     setAnalyzingMedia(true);
     try {
       const report = await moderateMediaAgainstSenegalPhones({
@@ -180,6 +184,7 @@ export function StoryCreatorModal({
       });
       if (preScanSeqRef.current !== seq) return;
       if (!report.allowed) {
+        verifiedMediaSignatureRef.current = '';
         setDetectedSources((prev) => ({
           photo: report.detectedInPhoto || prev.photo,
           video: report.detectedInVideo || prev.video,
@@ -187,6 +192,7 @@ export function StoryCreatorModal({
         }));
         setErrorMsg(report.messageFr);
       } else {
+        verifiedMediaSignatureRef.current = sig;
         setDetectedSources((prev) => ({
           photo: opts.photos ? false : prev.photo,
           video: opts.videoUrl ? false : prev.video,
@@ -194,6 +200,7 @@ export function StoryCreatorModal({
         }));
       }
     } catch {
+      verifiedMediaSignatureRef.current = '';
       // Final blocking verification still runs unconditionally in handleSubmit
     } finally {
       if (preScanSeqRef.current === seq) {
@@ -325,14 +332,43 @@ export function StoryCreatorModal({
     setAnalyzingMedia(true);
     setSubmitting(true);
     try {
-      const moderation = await moderateMediaAgainstSenegalPhones({
-        user,
-        caption: safeCaption,
-        photos: storyType === 'photo' && photoDataUrl ? [photoDataUrl] : [],
-        videoUrl: storyType === 'video' ? activeVideoUrl : undefined,
-      });
+      const currentMediaSig =
+        storyType === 'photo'
+          ? `${photoDataUrl}|`
+          : storyType === 'video'
+            ? `|${activeVideoUrl}`
+            : '|';
+      const canReuseCleanMediaScan =
+        storyType !== 'text' &&
+        !safeCaption &&
+        Boolean(verifiedMediaSignatureRef.current) &&
+        verifiedMediaSignatureRef.current === currentMediaSig;
+
+      const moderation = canReuseCleanMediaScan
+        ? {
+            allowed: true,
+            detectedInPhoto: false,
+            detectedInVideo: false,
+            detectedInText: false,
+            messageFr: '',
+          }
+        : await moderateMediaAgainstSenegalPhones({
+            user,
+            caption: safeCaption,
+            photos:
+              storyType === 'photo' &&
+              photoDataUrl &&
+              verifiedMediaSignatureRef.current !== currentMediaSig
+                ? [photoDataUrl]
+                : [],
+            videoUrl:
+              storyType === 'video' && verifiedMediaSignatureRef.current !== currentMediaSig
+                ? activeVideoUrl
+                : undefined,
+          });
 
       if (!moderation.allowed) {
+        verifiedMediaSignatureRef.current = '';
         setDetectedSources({
           photo: moderation.detectedInPhoto,
           video: moderation.detectedInVideo,

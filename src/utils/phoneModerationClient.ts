@@ -151,7 +151,7 @@ export async function moderateMediaAgainstSenegalPhones(params: {
 
   // Only send embedded data:image/... photos (built-in /src/assets/... stock photos are safe)
   const inspectablePhotos = (params.photos || []).filter((url) =>
-    /^data:image\/(jpeg|png|webp);base64,/.test((url || '').trim())
+    /^data:image\/(?:jpeg|jpg|png|webp);base64,/i.test((url || '').trim())
   );
 
   const rawVideoUrl = (params.videoUrl || '').trim();
@@ -159,7 +159,7 @@ export async function moderateMediaAgainstSenegalPhones(params: {
   const videoUrlTextCheck = isHttpsVideoUrl
     ? analyzeTextForSenegalPhoneNumbers(rawVideoUrl)
     : { hasPhoneNumber: false };
-  const inspectableVideoDataUrl = /^data:video\/.+;base64,/.test(rawVideoUrl)
+  const inspectableVideoDataUrl = /^data:video\/.+;base64,/i.test(rawVideoUrl)
     ? rawVideoUrl
     : '';
   const videoFrames = rawVideoUrl ? await extractVideoSampleFrames(rawVideoUrl, 4) : [];
@@ -218,42 +218,87 @@ export async function moderateMediaAgainstSenegalPhones(params: {
     };
   }
 
-  const idToken = await params.user.getIdToken();
-  const resp = await fetch('/api/moderate/story-phone', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
-    },
-    body: JSON.stringify({
-      caption,
-      extraText,
-      photos: inspectablePhotos,
-      videoDataUrl: inspectableVideoDataUrl || undefined,
-      videoFrames,
-    }),
+  const requestBody = JSON.stringify({
+    caption,
+    extraText,
+    photos: inspectablePhotos,
+    videoDataUrl: inspectableVideoDataUrl || undefined,
+    videoFrames,
   });
 
-  const payload = (await resp.json().catch(() => ({}))) as {
-    error?: string;
-    hasPhoneNumber?: boolean;
-    detectedInPhoto?: boolean;
-    detectedInVideo?: boolean;
-    detectedInText?: boolean;
-    reasonFr?: string;
+  const callModerationApi = async (forceRefreshToken: boolean) => {
+    const idToken = await params.user.getIdToken(forceRefreshToken);
+    return fetch('/api/moderate/story-phone', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: requestBody,
+    });
   };
 
-  if (!resp.ok) {
+  let resp: Response;
+  try {
+    resp = await callModerationApi(false);
+    if (resp.status === 401) {
+      resp = await callModerationApi(true);
+    } else if (resp.status === 502 || resp.status === 504) {
+      await new Promise((r) => setTimeout(r, 600));
+      resp = await callModerationApi(false);
+    }
+  } catch {
+    await new Promise((r) => setTimeout(r, 600));
+    try {
+      resp = await callModerationApi(false);
+    } catch {
+      throw new Error(
+        'Connexion instable lors de la vérification des fichiers. Vérifiez votre réseau et réessayez.'
+      );
+    }
+  }
+
+  const contentType = (resp.headers.get('content-type') || '').toLowerCase();
+  const payload = contentType.includes('application/json')
+    ? ((await resp.json().catch(() => ({}))) as {
+        error?: string;
+        hasPhoneNumber?: boolean;
+        detectedInPhoto?: boolean;
+        detectedInVideo?: boolean;
+        detectedInText?: boolean;
+        reasonFr?: string;
+      })
+    : {};
+
+  if (!resp.ok || !contentType.includes('application/json')) {
+    if (payload.error) {
+      throw new Error(payload.error);
+    }
+    if (resp.status === 404 || resp.status === 405 || (resp.ok && !contentType.includes('application/json'))) {
+      throw new Error(
+        'Le service serveur de vérification des médias n’est pas encore activé sur cet hébergement (redéployez avec /api/moderate/story-phone et GEMINI_API_KEY).'
+      );
+    }
+    if (resp.status === 413) {
+      throw new Error(
+        'Les fichiers sélectionnés sont trop volumineux pour la vérification. Choisissez une image ou vidéo plus légère.'
+      );
+    }
+    if (resp.status === 504) {
+      throw new Error(
+        'Délai d’attente dépassé sur le réseau lors de l’analyse. Réessayez dans un instant.'
+      );
+    }
     throw new Error(
-      payload.error ||
-        'Impossible de vérifier les fichiers pour le moment. Veuillez réessayer.'
+      'Impossible de vérifier les fichiers pour le moment. Veuillez réessayer.'
     );
   }
 
   const detectedInPhoto = Boolean(payload.detectedInPhoto);
   const detectedInVideo = Boolean(payload.detectedInVideo);
   const detectedInText = textPreCheck.hasPhoneNumber || Boolean(payload.detectedInText);
-  const blocked = Boolean(payload.hasPhoneNumber) || detectedInPhoto || detectedInVideo || detectedInText;
+  const blocked =
+    Boolean(payload.hasPhoneNumber) || detectedInPhoto || detectedInVideo || detectedInText;
 
   return {
     allowed: !blocked,

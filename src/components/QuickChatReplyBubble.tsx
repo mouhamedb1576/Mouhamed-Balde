@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { MessageSquare, Send, X } from 'lucide-react';
+import { ChevronRight, MessageSquare, Send, X } from 'lucide-react';
 import { getPublisherInitials } from './PublisherAvatar';
 
 export interface QuickReplyTarget {
@@ -8,6 +8,7 @@ export interface QuickReplyTarget {
   senderName: string;
   senderIsAdmin: boolean;
   previewText: string;
+  senderNeighborhood?: string;
   roomId?: string;
   roomTitle?: string;
   isMissedCall?: boolean;
@@ -16,6 +17,7 @@ export interface QuickReplyTarget {
 interface QuickChatReplyBubbleProps {
   target: QuickReplyTarget | null;
   onSendQuickReply: (target: QuickReplyTarget, text: string) => Promise<void>;
+  onOpenChat: (target: QuickReplyTarget) => void;
   onClose: () => void;
 }
 
@@ -24,6 +26,7 @@ const AUTO_DISMISS_MS = 20_000;
 export function QuickChatReplyBubble({
   target,
   onSendQuickReply,
+  onOpenChat,
   onClose,
 }: QuickChatReplyBubbleProps) {
   const [replyText, setReplyText] = useState('');
@@ -88,34 +91,41 @@ export function QuickChatReplyBubble({
       className="fixed top-[max(0.75rem,env(safe-area-inset-top))] inset-x-3 sm:inset-x-auto sm:right-4 sm:w-full sm:max-w-sm z-[110]"
     >
       <div className="rounded-2xl bg-gradient-to-br from-[#06241B] via-[#0B3A2C] to-[#082B20] border border-[#FDE68A]/45 text-white p-3.5 shadow-[0_18px_45px_rgba(6,31,23,0.55)] space-y-2.5">
-        {/* Top Row: Sender + Close */}
-        <div className="flex items-start gap-2.5">
-          <div className="w-10 h-10 rounded-full overflow-hidden border border-[#FDE68A]/70 bg-[#0F4C3A] flex items-center justify-center shrink-0">
-            {target.senderIsAdmin ? (
-              <img
-                src="/logo-labyrinthe-kolda.png"
-                alt="Le Labyrinthe Kolda"
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <span className="font-display text-xs font-bold text-[#FDE68A]">
-                {getPublisherInitials(target.senderName)}
-              </span>
-            )}
-          </div>
-
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#FDE68A] truncate">
-              <MessageSquare className="w-3 h-3 shrink-0" aria-hidden="true" />
-              <span className="truncate">
-                {target.isMissedCall ? 'Appel manqué' : 'Nouveau message'}
-                {target.roomTitle ? ` · ${target.roomTitle}` : ''}
-              </span>
+        {/* Top Row: Clickable Sender + Close */}
+        <div className="flex items-start gap-2">
+          <button
+            type="button"
+            onClick={() => onOpenChat(target)}
+            aria-label={`Ouvrir le chat avec ${target.senderName}`}
+            className="flex-1 min-w-0 flex items-start gap-2.5 text-left rounded-xl p-1 -m-1 hover:bg-white/5 active:scale-[0.99] transition cursor-pointer group"
+          >
+            <div className="w-10 h-10 rounded-full overflow-hidden border border-[#FDE68A]/70 bg-[#0F4C3A] flex items-center justify-center shrink-0">
+              {target.senderIsAdmin ? (
+                <img
+                  src="/logo-labyrinthe-kolda.png"
+                  alt="Le Labyrinthe Kolda"
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <span className="font-display text-xs font-bold text-[#FDE68A]">
+                  {getPublisherInitials(target.senderName)}
+                </span>
+              )}
             </div>
-            <p className="text-sm font-semibold text-white truncate mt-0.5">
-              {target.senderName}
-            </p>
-          </div>
+
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#FDE68A] truncate">
+                <MessageSquare className="w-3 h-3 shrink-0" aria-hidden="true" />
+                <span className="truncate">
+                  {target.isMissedCall ? 'Appel manqué' : 'Nouveau message'}
+                  {target.roomTitle ? ` · ${target.roomTitle}` : ''}
+                </span>
+              </div>
+              <p className="text-sm font-semibold text-white truncate mt-0.5 group-hover:text-[#FDE68A] transition-colors">
+                {target.senderName}
+              </p>
+            </div>
+          </button>
 
           <button
             type="button"
@@ -128,12 +138,21 @@ export function QuickChatReplyBubble({
           </button>
         </div>
 
-        {/* Incoming Message Preview */}
-        <div className="rounded-xl bg-black/25 border border-white/10 px-3 py-2 text-xs text-white/95 leading-snug line-clamp-2 break-words">
-          {target.previewText}
-        </div>
+        {/* Clickable Incoming SMS Preview — tapping opens direct chat with sender */}
+        <button
+          type="button"
+          onClick={() => onOpenChat(target)}
+          aria-label={`Appuyer pour ouvrir le chat avec ${target.senderName}`}
+          className="w-full text-left rounded-xl bg-black/25 hover:bg-black/40 border border-white/10 hover:border-[#FDE68A]/45 px-3 py-2 text-xs text-white/95 leading-snug transition active:scale-[0.99] cursor-pointer group"
+        >
+          <p className="line-clamp-2 break-words">{target.previewText}</p>
+          <span className="mt-1 inline-flex items-center gap-0.5 text-[10.5px] font-semibold text-[#FDE68A]/90 group-hover:text-[#FDE68A]">
+            <span>Ouvrir le chat</span>
+            <ChevronRight className="w-3 h-3" aria-hidden="true" />
+          </span>
+        </button>
 
-        {/* Quick SMS-Only Reply Form (no redirect to full chat) */}
+        {/* Quick SMS-Only Reply Form */}
         <form onSubmit={(e) => void handleSubmit(e)} className="flex items-center gap-2">
           <input
             ref={inputRef}

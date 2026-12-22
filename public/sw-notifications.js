@@ -7,6 +7,13 @@ self.addEventListener('notificationclick', (event) => {
   const data = (notification && notification.data) || {};
   const rawAction = event.action || 'open';
   const callId = typeof data.callId === 'string' ? data.callId : '';
+  const chatConversationId =
+    typeof data.chatConversationId === 'string' ? data.chatConversationId : '';
+  const chatSenderName =
+    typeof data.senderName === 'string' ? data.senderName : '';
+  const chatSenderNeighborhood =
+    typeof data.senderNeighborhood === 'string' ? data.senderNeighborhood : '';
+  const chatSenderIsAdmin = Boolean(data.senderIsAdmin);
   const targetPath = typeof data.url === 'string' && data.url ? data.url : '/';
 
   if (notification && typeof notification.close === 'function') {
@@ -34,7 +41,9 @@ self.addEventListener('notificationclick', (event) => {
 
   const targetUrl = callId
     ? `/?callId=${encodeURIComponent(callId)}&callAction=${encodeURIComponent(rawAction)}`
-    : targetPath;
+    : chatConversationId
+      ? `/?openChat=${encodeURIComponent(chatConversationId)}`
+      : targetPath;
 
   event.waitUntil(
     self.clients
@@ -58,6 +67,14 @@ self.addEventListener('notificationclick', (event) => {
                 type: 'VOICE_CALL_ACTION',
                 action: rawAction,
                 callId,
+              });
+            } else if (chatConversationId) {
+              client.postMessage({
+                type: 'OPEN_CHAT_CONVERSATION',
+                conversationId: chatConversationId,
+                senderName: chatSenderName,
+                senderNeighborhood: chatSenderNeighborhood,
+                senderIsAdmin: chatSenderIsAdmin,
               });
             } else if (targetPath && 'navigate' in client && client.url !== targetPath) {
               try {
