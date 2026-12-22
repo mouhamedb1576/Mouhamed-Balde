@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  Heart,
   MapPin,
   MessageCircle,
   MessageSquare,
@@ -23,6 +24,7 @@ import {
   COORDINATOR_WHATSAPP_LOCAL,
   ROOM_CATEGORY_LABELS,
   type Room,
+  type RoomShareChannel,
 } from '../types';
 import {
   buildAdminToLandlordSmsUrl,
@@ -46,6 +48,9 @@ interface RoomCardProps {
   proximityLabel?: string | null;
   recommendationReason?: string | null;
   isRecent?: boolean;
+  isLiked?: boolean;
+  likeCount?: number;
+  shareCount?: number;
   isFollowingOwner?: boolean;
   canFollowOwner?: boolean;
   onInspect: (room: Room) => void;
@@ -54,6 +59,8 @@ interface RoomCardProps {
   onOpenPublisherProfile?: (ownerUid: string, ownerName: string) => void;
   onAdminChatOwner?: (ownerUid: string, ownerName: string, room: Room) => void;
   onContactTrack?: (room: Room) => void;
+  onToggleLike?: (room: Room) => void;
+  onShare?: (room: Room, channel?: RoomShareChannel) => void;
   onToggleFollowOwner?: (ownerUid: string, ownerName?: string) => void;
   onEdit?: (room: Room) => void;
   onToggleAvailability?: (room: Room) => void;
@@ -71,6 +78,9 @@ export function RoomCard({
   proximityLabel,
   recommendationReason,
   isRecent,
+  isLiked = false,
+  likeCount = 0,
+  shareCount = 0,
   isFollowingOwner = false,
   canFollowOwner = false,
   onInspect,
@@ -79,6 +89,8 @@ export function RoomCard({
   onOpenPublisherProfile,
   onAdminChatOwner,
   onContactTrack,
+  onToggleLike,
+  onShare,
   onToggleFollowOwner,
   onEdit,
   onToggleAvailability,
@@ -106,6 +118,7 @@ export function RoomCard({
   const handleCopyShareText = async () => {
     try {
       await navigator.clipboard.writeText(buildRoomShareText(room, appUrl));
+      onShare?.(room, 'copy');
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -291,6 +304,37 @@ export function RoomCard({
       {/* Instagram Icon Action Row */}
       <div className="px-3.5 pt-2.5 pb-1 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => onToggleLike?.(room)}
+            aria-pressed={isLiked}
+            title={isLiked ? "Retirer J'aime" : "Aimer cette publication"}
+            aria-label={`J'aime (${likeCount}) pour ${room.title}`}
+            className={`h-9 px-2 rounded-full inline-flex items-center gap-1 text-xs font-semibold transition-colors cursor-pointer tabular-nums ${
+              isLiked
+                ? 'text-[#B91C1C] bg-[#FEF2F2]'
+                : 'text-[#14171A] hover:bg-[#F1F3F2]'
+            }`}
+          >
+            <Heart
+              className={`w-[18px] h-[18px] ${isLiked ? 'fill-[#B91C1C] text-[#B91C1C]' : ''}`}
+              strokeWidth={1.9}
+              aria-hidden="true"
+            />
+            <span>{likeCount}</span>
+          </button>
+          <a
+            href={shareUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => onShare?.(room, 'whatsapp')}
+            title="Partager l'annonce"
+            aria-label={`Partager ${room.title} (${shareCount} partages)`}
+            className="h-9 px-2 rounded-full inline-flex items-center gap-1 text-xs font-semibold text-[#14171A] hover:bg-[#F1F3F2] transition-colors tabular-nums"
+          >
+            <Share2 className="w-[17px] h-[17px]" strokeWidth={1.9} aria-hidden="true" />
+            <span>{shareCount}</span>
+          </a>
           {onOpenChat ? (
             <button
               type="button"
@@ -299,7 +343,7 @@ export function RoomCard({
               aria-label={`Chat direct pour ${room.title}`}
               className="w-9 h-9 rounded-full flex items-center justify-center text-[#0F4C3A] hover:bg-[#0F4C3A]/10 transition-colors cursor-pointer"
             >
-              <MessageSquare className="w-5 h-5" strokeWidth={1.9} aria-hidden="true" />
+              <MessageSquare className="w-[18px] h-[18px]" strokeWidth={1.9} aria-hidden="true" />
             </button>
           ) : (
             <button
@@ -309,7 +353,7 @@ export function RoomCard({
               aria-label="Laisser mon numéro"
               className="w-9 h-9 rounded-full flex items-center justify-center text-[#0F4C3A] hover:bg-[#0F4C3A]/10 transition-colors cursor-pointer"
             >
-              <MessageSquare className="w-5 h-5" strokeWidth={1.9} aria-hidden="true" />
+              <MessageSquare className="w-[18px] h-[18px]" strokeWidth={1.9} aria-hidden="true" />
             </button>
           )}
           <a
@@ -321,17 +365,7 @@ export function RoomCard({
             aria-label={`Contacter sur WhatsApp pour ${room.title}`}
             className="w-9 h-9 rounded-full flex items-center justify-center text-[#15803D] hover:bg-[#15803D]/10 transition-colors"
           >
-            <MessageCircle className="w-5 h-5" strokeWidth={1.9} aria-hidden="true" />
-          </a>
-          <a
-            href={shareUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            title="Partager l'annonce"
-            aria-label={`Partager ${room.title}`}
-            className="w-9 h-9 rounded-full flex items-center justify-center text-[#14171A] hover:bg-[#F1F3F2] transition-colors"
-          >
-            <Share2 className="w-[18px] h-[18px]" strokeWidth={1.9} aria-hidden="true" />
+            <MessageCircle className="w-[18px] h-[18px]" strokeWidth={1.9} aria-hidden="true" />
           </a>
           {(room.locationDetails || room.locationCoords) && (
             <a
@@ -369,6 +403,14 @@ export function RoomCard({
 
       {/* Caption & Details Block */}
       <div className="px-4 pb-4 flex-1 flex flex-col">
+        <div className="mb-1.5 text-[11.5px] font-semibold text-[#14171A] tabular-nums flex items-center gap-2">
+          <span>{likeCount} J&apos;aime</span>
+          <span className="text-[#B8C0BC]" aria-hidden="true">·</span>
+          <span className="text-[#525C58]">
+            <strong className="font-semibold text-[#14171A]">{shareCount}</strong>{' '}
+            {shareCount > 1 ? 'partages' : 'partage'}
+          </span>
+        </div>
         <button
           type="button"
           onClick={() => onInspect(room)}

@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Copy,
   Download,
+  Heart,
   MapPin,
   MessageCircle,
   MessageSquare,
@@ -25,6 +26,7 @@ import {
   COORDINATOR_WHATSAPP_LOCAL,
   ROOM_CATEGORY_LABELS,
   type Room,
+  type RoomShareChannel,
 } from '../types';
 import { triggerPhotoDownload } from '../utils/media';
 import {
@@ -48,12 +50,17 @@ interface RoomDetailModalProps {
   publisherPhotoUrl?: string | null;
   canFollowOwner?: boolean;
   isFollowingOwner?: boolean;
+  isLiked?: boolean;
+  likeCount?: number;
+  shareCount?: number;
   onToggleFollowOwner?: (ownerUid: string, ownerName?: string) => void;
   onOpenPublisherProfile?: (ownerUid: string, ownerName: string) => void;
   onAdminChatOwner?: (ownerUid: string, ownerName: string, room: Room) => void;
   onEdit?: (room: Room) => void;
   onDelete?: (room: Room) => void;
   onContactTrack?: (room: Room) => void;
+  onToggleLike?: (room: Room) => void;
+  onShare?: (room: Room, channel?: RoomShareChannel) => void;
   onDwell?: (room: Room, durationMs: number) => void;
   onClose: () => void;
   onRentRequest: (room: Room) => void;
@@ -69,12 +76,17 @@ export function RoomDetailModal({
   publisherPhotoUrl,
   canFollowOwner = false,
   isFollowingOwner = false,
+  isLiked = false,
+  likeCount = 0,
+  shareCount = 0,
   onToggleFollowOwner,
   onOpenPublisherProfile,
   onAdminChatOwner,
   onEdit,
   onDelete,
   onContactTrack,
+  onToggleLike,
+  onShare,
   onDwell,
   onClose,
   onRentRequest,
@@ -145,6 +157,7 @@ export function RoomDetailModal({
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(shareText);
+      onShare?.(room, 'copy');
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -372,6 +385,34 @@ export function RoomDetailModal({
                 )}
               </div>
 
+              {/* Exact Public Likes & Shares Counter + Quick Like */}
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#F1F3F2] text-xs tabular-nums">
+                <button
+                  type="button"
+                  onClick={() => onToggleLike?.(room)}
+                  aria-pressed={isLiked}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
+                    isLiked
+                      ? 'bg-[#FEF2F2] text-[#B91C1C]'
+                      : 'bg-[#F7F8F7] text-[#14171A] hover:bg-[#EFEFEF]'
+                  }`}
+                >
+                  <Heart
+                    className={`w-4 h-4 ${isLiked ? 'fill-[#B91C1C] text-[#B91C1C]' : 'text-[#525C58]'}`}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {isLiked ? 'Aimé' : "J'aime"} · {likeCount}
+                  </span>
+                </button>
+                <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F7F8F7] text-[#14171A] font-semibold">
+                  <Share2 className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
+                  <span>
+                    {shareCount} {shareCount > 1 ? 'partages' : 'partage'}
+                  </span>
+                </div>
+              </div>
+
               <div className="mt-4 text-xs text-[#525C58] space-y-1">
                 <div className="font-medium text-[#14171A]">Localisation</div>
                 <div>
@@ -559,10 +600,11 @@ export function RoomDetailModal({
                   href={shareUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-2 py-2.5 px-4 bg-[#15803D] text-white text-xs font-medium rounded-lg hover:bg-[#116430] transition-colors whitespace-nowrap"
+                  onClick={() => onShare?.(room, 'whatsapp')}
+                  className="inline-flex items-center justify-center gap-2 py-2.5 px-4 bg-[#15803D] text-white text-xs font-medium rounded-lg hover:bg-[#116430] transition-colors whitespace-nowrap tabular-nums"
                 >
                   <Share2 className="w-4 h-4" aria-hidden="true" />
-                  <span>Partager WhatsApp</span>
+                  <span>Partager WhatsApp ({shareCount})</span>
                 </a>
                 <a
                   href={buildTelHref(COORDINATOR_WHATSAPP_LOCAL)}

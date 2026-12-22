@@ -38,6 +38,8 @@ import {
   buildLandlordToCoordinatorUrl,
   formatFcfa,
 } from '../utils/whatsapp';
+import { analyzeTextForSenegalPhoneNumbers } from '../utils/phoneDetector';
+import { moderateMediaAgainstSenegalPhones } from '../utils/phoneModerationClient';
 import {
   clampToMaxDigits,
   countDigits,
@@ -395,6 +397,17 @@ export function AdminRoomModal({
       );
       return;
     }
+
+    const combinedTextCheck = analyzeTextForSenegalPhoneNumbers(
+      `${title}\n${neighborhood}\n${locationDetails}\n${amenitiesText}\n${trimmedDesc}`
+    );
+    if (combinedTextCheck.hasPhoneNumber) {
+      setErrorMsg(
+        'Le texte de l’annonce comporte un numéro sénégalais (77, 78, 71, 75, 76 ou 70 à 9 chiffres). Retirez-le avant de confirmer.'
+      );
+      return;
+    }
+
     const fallbackDesc = `${ROOM_CATEGORY_LABELS[category]} disponible à ${neighborhood.trim()}${
       locationDetails.trim() ? ` (${locationDetails.trim()})` : ''
     }. Pour visiter ou louer, contactez uniquement Le Labyrinthe Kolda via le chat direct ou WhatsApp officiel.`;
@@ -405,6 +418,23 @@ export function AdminRoomModal({
 
     setSaving(true);
     try {
+      if (user) {
+        const customPhotos = photos.filter((p) =>
+          /^data:image\/(jpeg|png|webp);base64,/.test((p || '').trim())
+        );
+        if (customPhotos.length > 0) {
+          const moderation = await moderateMediaAgainstSenegalPhones({
+            user,
+            caption: finalDescription,
+            extraText: `${title}\n${neighborhood}\n${locationDetails}\n${amenitiesText}`,
+            photos: customPhotos,
+          });
+          if (!moderation.allowed) {
+            setErrorMsg(moderation.messageFr);
+            return;
+          }
+        }
+      }
       if (activeEditRoom && onUpdateRoom) {
         await onUpdateRoom(activeEditRoom.id, {
           title: title.trim().slice(0, 100),

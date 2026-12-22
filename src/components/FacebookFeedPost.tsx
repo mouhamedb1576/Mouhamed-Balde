@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { FollowOwnerButton } from './FollowOwnerButton';
 import { getPublicPublisherName, PublisherAvatar } from './PublisherAvatar';
-import { ROOM_CATEGORY_LABELS, type Room } from '../types';
+import { ROOM_CATEGORY_LABELS, type Room, type RoomShareChannel } from '../types';
 import {
   buildAdminToLandlordSmsUrl,
   buildAdminToLandlordWhatsappUrl,
@@ -46,6 +46,7 @@ interface FacebookFeedPostProps {
   isFirstPost?: boolean;
   isLiked?: boolean;
   likeCount?: number;
+  shareCount?: number;
   isFollowingOwner?: boolean;
   canFollowOwner?: boolean;
   onInspect: (room: Room) => void;
@@ -55,6 +56,7 @@ interface FacebookFeedPostProps {
   onAdminChatOwner?: (ownerUid: string, ownerName: string, room: Room) => void;
   onContactTrack?: (room: Room) => void;
   onToggleLike?: (room: Room) => void;
+  onShare?: (room: Room, channel?: RoomShareChannel) => void;
   onDwell?: (room: Room, durationMs: number) => void;
   onToggleFollowOwner?: (ownerUid: string, ownerName?: string) => void;
   onEdit?: (room: Room) => void;
@@ -93,6 +95,7 @@ export function FacebookFeedPost({
   isFirstPost = false,
   isLiked = false,
   likeCount = 0,
+  shareCount = 0,
   isFollowingOwner = false,
   canFollowOwner = false,
   onInspect,
@@ -102,6 +105,7 @@ export function FacebookFeedPost({
   onAdminChatOwner,
   onContactTrack,
   onToggleLike,
+  onShare,
   onDwell,
   onToggleFollowOwner,
   onEdit,
@@ -193,6 +197,7 @@ export function FacebookFeedPost({
   const handleCopyShareText = async () => {
     try {
       await navigator.clipboard.writeText(buildRoomShareText(room, appUrl));
+      onShare?.(room, 'copy');
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -486,6 +491,28 @@ export function FacebookFeedPost({
         </div>
       )}
 
+      {/* Public Exact Engagement Counter Strip */}
+      <div className="px-4 py-2 border-b border-[#F1F3F2] flex items-center justify-between gap-3 text-xs text-[#525C58] tabular-nums">
+        <span className="inline-flex items-center gap-1.5 font-medium">
+          <Heart
+            className={`w-3.5 h-3.5 ${
+              likeCount > 0 || isLiked ? 'fill-[#B91C1C] text-[#B91C1C]' : 'text-[#8C9691]'
+            }`}
+            aria-hidden="true"
+          />
+          <span>
+            <strong className="font-bold text-[#14171A]">{likeCount}</strong> J&apos;aime
+          </span>
+        </span>
+        <span className="inline-flex items-center gap-1.5 font-medium">
+          <Share2 className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
+          <span>
+            <strong className="font-bold text-[#14171A]">{shareCount}</strong>{' '}
+            {shareCount > 1 ? 'partages' : 'partage'}
+          </span>
+        </span>
+      </div>
+
       {/* Facebook-style Action Footer */}
       <div className="px-2 sm:px-3 py-1.5 grid grid-cols-4 gap-1 border-b border-[#F1F3F2]">
         <button
@@ -503,8 +530,7 @@ export function FacebookFeedPost({
             aria-hidden="true"
           />
           <span className="truncate tabular-nums">
-            {isLiked ? 'Aimé' : "J'aime"}
-            {likeCount > 0 ? ` · ${likeCount}` : ''}
+            {isLiked ? 'Aimé' : "J'aime"} · {likeCount}
           </span>
         </button>
 
@@ -543,10 +569,11 @@ export function FacebookFeedPost({
           href={shareUrl}
           target="_blank"
           rel="noopener noreferrer"
+          onClick={() => onShare?.(room, 'whatsapp')}
           className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl text-xs font-semibold text-[#525C58] hover:bg-[#F7F8F7] hover:text-[#14171A] transition-colors"
         >
           <Share2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span className="truncate">Partager</span>
+          <span className="truncate tabular-nums">Partager · {shareCount}</span>
         </a>
       </div>
 

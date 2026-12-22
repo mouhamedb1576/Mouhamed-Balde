@@ -1,0 +1,963 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type TouchEvent as ReactTouchEvent,
+} from 'react';
+import {
+  BadgeCheck,
+  Building2,
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  Heart,
+  MessageSquare,
+  Music2,
+  Pause,
+  Play,
+  Plus,
+  Share2,
+  Trash2,
+  UserCheck,
+  UserPlus,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
+import {
+  STORY_BG_STYLES,
+  type Room,
+  type Story,
+  type StoryView,
+} from '../types';
+import { formatFcfa } from '../utils/whatsapp';
+import { PublisherAvatar } from './PublisherAvatar';
+
+export interface StoryAuthorGroup {
+  authorUid: string;
+  authorName: string;
+  authorPhotoUrl: string;
+  isOfficialManager: boolean;
+  stories: Story[];
+  hasUnseen: boolean;
+  latestCreatedAtMs: number;
+}
+
+interface StoryViewerModalProps {
+  open: boolean;
+  groups: StoryAuthorGroup[];
+  initialAuthorUid: string | null;
+  currentUserUid?: string | null;
+  isAdmin: boolean;
+  rooms: Room[];
+  followedOwnerSet: Set<string>;
+  storyViewsByStoryId: Record<string, StoryView[]>;
+  storyLikeCountById: Record<string, number>;
+  storyShareCountById?: Record<string, number>;
+  storyLikedByMeSet: Set<string>;
+  storyViewedByMeSet: Set<string>;
+  appUrl?: string;
+  onClose: () => void;
+  onRecordView: (story: Story) => void;
+  onToggleLike: (story: Story) => void;
+  onShareStory?: (story: Story) => void;
+  onDeleteStory: (story: Story) => Promise<void>;
+  onToggleFollow: (ownerUid: string, ownerName?: string) => void;
+  onOpenAuthorProfile: (
+    authorUid: string,
+    authorName: string,
+    isOfficialManager?: boolean
+  ) => void;
+  onOpenRoom: (room: Room) => void;
+  onOpenCreateStory?: () => void;
+  onReplyAuthor?: (story: Story) => void;
+}
+
+const PHOTO_TEXT_DURATION_MS = 6500;
+const FALLBACK_VIDEO_DURATION_MS = 12000;
+
+function formatRelativeTime(createdAtMs: number): string {
+  const diffSec = Math.max(1, Math.floor((Date.now() - createdAtMs) / 1000));
+  if (diffSec < 60) return 'À l’instant';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `Il y a ${diffMin} min`;
+  const diffHours = Math.floor(diffMin / 60);
+  if (diffHours < 24) return `Il y a ${diffHours} h`;
+  return 'Il y a 1 j';
+}
+
+export function StoryViewerModal({
+  open,
+  groups,
+  initialAuthorUid,
+  currentUserUid,
+  isAdmin,
+  rooms,
+  followedOwnerSet,
+  storyViewsByStoryId,
+  storyLikeCountById,
+  storyShareCountById,
+  storyLikedByMeSet,
+  storyViewedByMeSet,
+  appUrl,
+  onClose,
+  onRecordView,
+  onToggleLike,
+  onShareStory,
+  onDeleteStory,
+  onToggleFollow,
+  onOpenAuthorProfile,
+  onOpenRoom,
+  onOpenCreateStory,
+  onReplyAuthor,
+}: StoryViewerModalProps) {
+  const [groupIndex, setGroupIndex] = useState(0);
+  const [storyIndex, setStoryIndex] = useState(0);
+  const [progress, setProgress] = useState(0);
+  const [manualPaused, setManualPaused] = useState(false);
+  const [holdPaused, setHoldPaused] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [showViewersSheet, setShowViewersSheet] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [heartBurst, setHeartBurst] = useState(false);
+
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const holdTimerRef = useRef<number | null>(null);
+  const didHoldRef = useRef(false);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const lastTapTimeRef = useRef<number>(0);
+
+  // Initialize starting creator + first unseen story whenever viewer opens
+  useEffect(() => {
+    if (!open || groups.length === 0) return;
+    const foundGroupIdx = initialAuthorUid
+      ? groups.findIndex((g) => g.authorUid === initialAuthorUid)
+      : 0;
+    const targetGIdx = foundGroupIdx >= 0 ? foundGroupIdx : 0;
+    const targetGroup = groups[targetGIdx];
+    const firstUnseenIdx = targetGroup
+      ? targetGroup.stories.findIndex((s) => !storyViewedByMeSet.has(s.id))
+      : -1;
+    setGroupIndex(targetGIdx);
+    setStoryIndex(firstUnseenIdx >= 0 ? firstUnseenIdx : 0);
+    setProgress(0);
+    setManualPaused(false);
+    setHoldPaused(false);
+    setShowViewersSheet(false);
+    setConfirmDeleteId(null);
+  }, [open, initialAuthorUid]);
+
+  // Clamp indices if groups/stories update dynamically (e.g. deletion)
+  const activeGroup = groups[groupIndex] ?? groups[0] ?? null;
+  const activeStory =
+    activeGroup?.stories[storyIndex] ?? activeGroup?.stories[0] ?? null;
+
+  useEffect(() => {
+    if (!open) return;
+    if (groups.length === 0) {
+      onClose();
+      return;
+    }
+    if (groupIndex >= groups.length) {
+      setGroupIndex(groups.length - 1);
+      setStoryIndex(0);
+      return;
+    }
+    if (activeGroup && storyIndex >= activeGroup.stories.length) {
+      setStoryIndex(Math.max(0, activeGroup.stories.length - 1));
+    }
+  }, [open, groups.length, groupIndex, activeGroup, storyIndex, onClose]);
+
+  const isPaused = manualPaused || holdPaused || showViewersSheet;
+
+  const goNextStory = useCallback(() => {
+    if (!activeGroup) {
+      onClose();
+      return;
+    }
+    setConfirmDeleteId(null);
+    if (storyIndex + 1 < activeGroup.stories.length) {
+      setStoryIndex((prev) => prev + 1);
+      setProgress(0);
+    } else if (groupIndex + 1 < groups.length) {
+      setGroupIndex((prev) => prev + 1);
+      setStoryIndex(0);
+      setProgress(0);
+    } else {
+      onClose();
+    }
+  }, [activeGroup, storyIndex, groupIndex, groups.length, onClose]);
+
+  const goPrevStory = useCallback(() => {
+    setConfirmDeleteId(null);
+    if (storyIndex > 0) {
+      setStoryIndex((prev) => prev - 1);
+      setProgress(0);
+    } else if (groupIndex > 0) {
+      const prevGroup = groups[groupIndex - 1];
+      setGroupIndex((prev) => prev - 1);
+      setStoryIndex(Math.max(0, prevGroup.stories.length - 1));
+      setProgress(0);
+    } else {
+      setProgress(0);
+    }
+  }, [storyIndex, groupIndex, groups]);
+
+  // Record view whenever activeStory changes
+  useEffect(() => {
+    if (!open || !activeStory) return;
+    onRecordView(activeStory);
+  }, [open, activeStory?.id, onRecordView]);
+
+  // Reset confirm delete on story change
+  useEffect(() => {
+    setConfirmDeleteId(null);
+  }, [activeStory?.id]);
+
+  // APK Back button & keyboard navigation
+  useEffect(() => {
+    if (!open) return;
+    const handleBack = (e: Event) => {
+      e.preventDefault();
+      if (showViewersSheet) {
+        setShowViewersSheet(false);
+        return;
+      }
+      onClose();
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (showViewersSheet) setShowViewersSheet(false);
+        else onClose();
+      } else if (e.key === 'ArrowRight') {
+        goNextStory();
+      } else if (e.key === 'ArrowLeft') {
+        goPrevStory();
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        setManualPaused((p) => !p);
+      }
+    };
+    window.addEventListener('lk-back-press', handleBack);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      window.removeEventListener('lk-back-press', handleBack);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [open, showViewersSheet, onClose, goNextStory, goPrevStory]);
+
+  // Sync <video> play/pause & mute state
+  useEffect(() => {
+    const vid = videoRef.current;
+    if (!open || !vid || !activeStory || activeStory.storyType !== 'video') return;
+    vid.muted = muted;
+    if (isPaused) {
+      vid.pause();
+    } else {
+      void vid.play().catch(() => {
+        // Autoplay with audio might be blocked on some webviews -> fallback mute & play
+        vid.muted = true;
+        setMuted(true);
+        void vid.play().catch(() => {});
+      });
+    }
+  }, [open, activeStory?.id, activeStory?.storyType, isPaused, muted]);
+
+  // Progress timer for photo / text stories (videos use onTimeUpdate / onEnded with fallback)
+  useEffect(() => {
+    if (!open || !activeStory || isPaused) return;
+    if (activeStory.storyType === 'video') {
+      // Video handles its own progress via onTimeUpdate; safety fallback if metadata unavailable
+      const fallbackMs = Math.max(
+        6000,
+        (activeStory.mediaDurationSec > 0 ? activeStory.mediaDurationSec : 12) * 1000
+      );
+      const timer = window.setInterval(() => {
+        const vid = videoRef.current;
+        if (vid && Number.isFinite(vid.duration) && vid.duration > 0) {
+          return;
+        }
+        setProgress((prev) => {
+          const next = prev + 50 / fallbackMs;
+          if (next >= 1) {
+            goNextStory();
+            return 0;
+          }
+          return next;
+        });
+      }, 50);
+      return () => window.clearInterval(timer);
+    }
+
+    const durationMs = PHOTO_TEXT_DURATION_MS;
+    const timer = window.setInterval(() => {
+      setProgress((prev) => {
+        const next = prev + 50 / durationMs;
+        if (next >= 1) {
+          goNextStory();
+          return 0;
+        }
+        return next;
+      });
+    }, 50);
+
+    return () => window.clearInterval(timer);
+  }, [open, activeStory?.id, activeStory?.storyType, activeStory?.mediaDurationSec, isPaused, goNextStory]);
+
+  const linkedRoom = useMemo(() => {
+    if (!activeStory?.roomId) return null;
+    return rooms.find((r) => r.id === activeStory.roomId) ?? null;
+  }, [activeStory?.roomId, rooms]);
+
+  if (!open || !activeGroup || !activeStory) return null;
+
+  const isOwnStory = Boolean(currentUserUid && activeStory.authorUid === currentUserUid);
+  const canDelete = Boolean(isOwnStory || isAdmin);
+  const isFollowing = followedOwnerSet.has(activeStory.authorUid);
+  const isLiked = storyLikedByMeSet.has(activeStory.id);
+  const likeCount = storyLikeCountById[activeStory.id] ?? 0;
+  const shareCount = storyShareCountById?.[activeStory.id] ?? 0;
+  const viewers = storyViewsByStoryId[activeStory.id] ?? [];
+  const bgPreset = STORY_BG_STYLES[activeStory.bgStyle] ?? STORY_BG_STYLES.emerald;
+
+  const triggerLikeBurst = () => {
+    if (!isLiked) {
+      onToggleLike(activeStory);
+    }
+    setHeartBurst(true);
+    window.setTimeout(() => setHeartBurst(false), 650);
+  };
+
+  const handleStagePointerDown = () => {
+    didHoldRef.current = false;
+    if (holdTimerRef.current !== null) {
+      window.clearTimeout(holdTimerRef.current);
+    }
+    holdTimerRef.current = window.setTimeout(() => {
+      didHoldRef.current = true;
+      setHoldPaused(true);
+    }, 180);
+  };
+
+  const handleStagePointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (holdTimerRef.current !== null) {
+      window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+    if (didHoldRef.current) {
+      setHoldPaused(false);
+      didHoldRef.current = false;
+      return;
+    }
+
+    const now = Date.now();
+    if (now - lastTapTimeRef.current < 260) {
+      // Double-tap anywhere -> TikTok Like heart burst!
+      lastTapTimeRef.current = 0;
+      triggerLikeBurst();
+      return;
+    }
+    lastTapTimeRef.current = now;
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
+    if (relX < 0.3) {
+      goPrevStory();
+    } else {
+      goNextStory();
+    }
+  };
+
+  const handleStagePointerCancel = () => {
+    if (holdTimerRef.current !== null) {
+      window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+    setHoldPaused(false);
+    didHoldRef.current = false;
+  };
+
+  const handleTouchStart = (e: ReactTouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) return;
+    touchStartRef.current = {
+      x: e.touches[0].clientX,
+      y: e.touches[0].clientY,
+    };
+  };
+
+  const handleTouchEnd = (e: ReactTouchEvent<HTMLDivElement>) => {
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    if (!start || e.changedTouches.length === 0) return;
+    const dx = e.changedTouches[0].clientX - start.x;
+    const dy = e.changedTouches[0].clientY - start.y;
+
+    // Swipe down to close
+    if (dy > 90 && Math.abs(dy) > Math.abs(dx) * 1.4) {
+      onClose();
+      return;
+    }
+    // Horizontal swipe to jump between creators
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      if (dx < 0) {
+        if (groupIndex + 1 < groups.length) {
+          setGroupIndex((prev) => prev + 1);
+          setStoryIndex(0);
+          setProgress(0);
+        } else {
+          onClose();
+        }
+      } else if (groupIndex > 0) {
+        setGroupIndex((prev) => prev - 1);
+        setStoryIndex(0);
+        setProgress(0);
+      }
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (confirmDeleteId !== activeStory.id) {
+      setConfirmDeleteId(activeStory.id);
+      return;
+    }
+    setDeleting(true);
+    try {
+      await onDeleteStory(activeStory);
+      setConfirmDeleteId(null);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-[65] bg-black flex items-center justify-center select-none"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Story de ${activeGroup.authorName}`}
+    >
+      {/* Desktop Creator Previous Button */}
+      {groupIndex > 0 && (
+        <button
+          type="button"
+          onClick={() => {
+            setGroupIndex((prev) => prev - 1);
+            setStoryIndex(0);
+            setProgress(0);
+          }}
+          className="hidden md:inline-flex items-center justify-center w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white mr-4 transition-colors cursor-pointer"
+          aria-label="Créateur précédent"
+        >
+          <ChevronLeft className="w-6 h-6" aria-hidden="true" />
+        </button>
+      )}
+
+      {/* 9:16 TikTok Story Stage */}
+      <div
+        className={`relative w-full h-full sm:h-[92vh] sm:max-w-[430px] sm:rounded-3xl overflow-hidden shadow-2xl ${bgPreset.gradientClass} flex flex-col justify-between`}
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+      >
+        {/* Media Content */}
+        {activeStory.storyType === 'photo' && activeStory.mediaUrl && (
+          <img
+            src={activeStory.mediaUrl}
+            alt={activeStory.caption || `Story de ${activeGroup.authorName}`}
+            referrerPolicy="no-referrer"
+            className="absolute inset-0 w-full h-full object-cover"
+          />
+        )}
+
+        {activeStory.storyType === 'video' && activeStory.mediaUrl && (
+          <video
+            key={activeStory.id}
+            ref={videoRef}
+            src={activeStory.mediaUrl}
+            playsInline
+            autoPlay
+            muted={muted}
+            onTimeUpdate={(e) => {
+              const vid = e.currentTarget;
+              if (Number.isFinite(vid.duration) && vid.duration > 0) {
+                setProgress(Math.min(1, vid.currentTime / vid.duration));
+              }
+            }}
+            onEnded={goNextStory}
+            className="absolute inset-0 w-full h-full object-cover"
+          />
+        )}
+
+        {/* Readability Scrims */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/75 via-black/30 to-transparent" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-black/85 via-black/35 to-transparent" />
+
+        {/* Interactive Tap & Hold Overlay (center area) */}
+        <div
+          className="absolute inset-0 z-10 cursor-pointer"
+          onPointerDown={handleStagePointerDown}
+          onPointerUp={handleStagePointerUp}
+          onPointerCancel={handleStagePointerCancel}
+          aria-hidden="true"
+        />
+
+        {/* Double-Tap Heart Animation */}
+        {heartBurst && (
+          <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+            <Heart className="w-24 h-24 text-rose-500 fill-rose-500 animate-ping drop-shadow-2xl" />
+          </div>
+        )}
+
+        {/* Top Chrome: Progress Bars + Author Header */}
+        <div
+          className={`relative z-20 px-3 pt-3 pb-2 space-y-2.5 transition-opacity duration-150 ${
+            holdPaused ? 'opacity-0 pointer-events-none' : 'opacity-100'
+          }`}
+        >
+          {/* Segmented Progress Bars */}
+          <div className="flex items-center gap-1">
+            {activeGroup.stories.map((st, idx) => {
+              const fillPct =
+                idx < storyIndex ? 100 : idx === storyIndex ? Math.min(100, progress * 100) : 0;
+              return (
+                <div
+                  key={st.id}
+                  className="flex-1 h-[3px] rounded-full bg-white/30 overflow-hidden"
+                >
+                  <div
+                    className="h-full bg-white rounded-full transition-[width] duration-75 ease-linear"
+                    style={{ width: `${fillPct}%` }}
+                  />
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Author & Controls Row */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onClose();
+                  onOpenAuthorProfile(
+                    activeGroup.authorUid,
+                    activeGroup.authorName,
+                    activeGroup.isOfficialManager
+                  );
+                }}
+                className="flex items-center gap-2 min-w-0 text-left cursor-pointer"
+              >
+                <PublisherAvatar
+                  name={activeGroup.authorName}
+                  size="sm"
+                  photoUrl={activeGroup.authorPhotoUrl}
+                />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1">
+                    <span className="text-xs sm:text-sm font-bold text-white truncate drop-shadow">
+                      {activeGroup.authorName}
+                    </span>
+                    {activeGroup.isOfficialManager && (
+                      <BadgeCheck
+                        className="w-3.5 h-3.5 text-[#38BDF8] shrink-0"
+                        aria-hidden="true"
+                      />
+                    )}
+                  </div>
+                  <p className="text-[10.5px] text-white/80 tabular-nums">
+                    {formatRelativeTime(activeStory.createdAtMs)}
+                  </p>
+                </div>
+              </button>
+
+              {!isOwnStory && currentUserUid && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggleFollow(activeStory.authorUid, activeGroup.authorName);
+                  }}
+                  className={`min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer shrink-0 ${
+                    isFollowing
+                      ? 'bg-white/20 text-white'
+                      : 'bg-[#0F4C3A] hover:bg-[#15803D] text-white'
+                  }`}
+                >
+                  {isFollowing ? (
+                    <>
+                      <UserCheck className="w-3 h-3" aria-hidden="true" />
+                      <span>Suivi</span>
+                    </>
+                  ) : (
+                    <>
+                      <UserPlus className="w-3 h-3" aria-hidden="true" />
+                      <span>Suivre</span>
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+
+            {/* Right Top Utility Buttons */}
+            <div className="flex items-center gap-1 shrink-0">
+              {activeStory.storyType === 'video' && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setMuted((m) => !m);
+                  }}
+                  className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full bg-black/35 hover:bg-black/55 text-white cursor-pointer"
+                  aria-label={muted ? 'Activer le son' : 'Couper le son'}
+                >
+                  {muted ? (
+                    <VolumeX className="w-4 h-4" aria-hidden="true" />
+                  ) : (
+                    <Volume2 className="w-4 h-4" aria-hidden="true" />
+                  )}
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setManualPaused((p) => !p);
+                }}
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full bg-black/35 hover:bg-black/55 text-white cursor-pointer"
+                aria-label={manualPaused ? 'Reprendre' : 'Mettre en pause'}
+              >
+                {manualPaused ? (
+                  <Play className="w-4 h-4" aria-hidden="true" />
+                ) : (
+                  <Pause className="w-4 h-4" aria-hidden="true" />
+                )}
+              </button>
+
+              {canDelete && (
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void handleConfirmDelete();
+                  }}
+                  className={`min-h-[40px] px-2.5 flex items-center justify-center gap-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                    confirmDeleteId === activeStory.id
+                      ? 'bg-rose-600 text-white'
+                      : 'bg-black/35 hover:bg-rose-600/80 text-white'
+                  }`}
+                  aria-label="Supprimer cette story"
+                >
+                  <Trash2 className="w-4 h-4" aria-hidden="true" />
+                  {confirmDeleteId === activeStory.id && <span>Suppr. ?</span>}
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onClose();
+                }}
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full bg-black/35 hover:bg-black/60 text-white cursor-pointer"
+                aria-label="Fermer la story"
+              >
+                <X className="w-5 h-5" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Center Text Story Body */}
+        {activeStory.storyType === 'text' && (
+          <div className="pointer-events-none relative z-10 px-6 flex-1 flex items-center justify-center text-center">
+            <p className="font-display text-2xl sm:text-3xl font-bold text-white leading-snug break-words drop-shadow-lg">
+              {activeStory.caption}
+            </p>
+          </div>
+        )}
+
+        {/* Bottom Overlay + TikTok Action Rail */}
+        <div
+          className={`relative z-20 px-3.5 pb-4 pt-2 flex items-end justify-between gap-3 transition-opacity duration-150 ${
+            holdPaused ? 'opacity-0 pointer-events-none' : 'opacity-100'
+          }`}
+        >
+          {/* Left Side: Caption, Music Tag, Linked Room Card */}
+          <div className="flex-1 min-w-0 space-y-2.5">
+            {activeStory.storyType !== 'text' && activeStory.caption && (
+              <p className="text-sm text-white font-medium leading-snug drop-shadow break-words">
+                {activeStory.caption}
+              </p>
+            )}
+
+            {activeStory.musicLabel && (
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/45 backdrop-blur-sm text-white text-xs max-w-full">
+                <Music2 className="w-3.5 h-3.5 text-[#FDE68A] shrink-0" aria-hidden="true" />
+                <span className="truncate">{activeStory.musicLabel}</span>
+              </div>
+            )}
+
+            {(linkedRoom || activeStory.roomTitle) && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (linkedRoom) {
+                    onClose();
+                    onOpenRoom(linkedRoom);
+                  }
+                }}
+                disabled={!linkedRoom}
+                className="w-full max-w-[280px] p-2.5 rounded-2xl bg-white/95 hover:bg-white text-[#14171A] shadow-xl flex items-center gap-2.5 text-left transition-transform active:scale-[0.98] cursor-pointer disabled:opacity-80 disabled:cursor-default"
+              >
+                {linkedRoom?.imageUrl ? (
+                  <img
+                    src={linkedRoom.imageUrl}
+                    alt={linkedRoom.title}
+                    referrerPolicy="no-referrer"
+                    className="w-11 h-11 rounded-xl object-cover shrink-0"
+                  />
+                ) : (
+                  <span className="w-11 h-11 rounded-xl bg-[#0F4C3A]/10 text-[#0F4C3A] flex items-center justify-center shrink-0">
+                    <Building2 className="w-5 h-5" aria-hidden="true" />
+                  </span>
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-bold text-[#14171A] truncate">
+                    {linkedRoom?.title || activeStory.roomTitle}
+                  </p>
+                  <p className="text-[11px] font-semibold text-[#0F4C3A] tabular-nums truncate">
+                    {linkedRoom
+                      ? `${formatFcfa(linkedRoom.priceMonthFcfa)}/mois · Voir l’annonce`
+                      : 'Annonce liée'}
+                  </p>
+                </div>
+              </button>
+            )}
+          </div>
+
+          {/* Right Vertical TikTok Rail */}
+          <div className="flex flex-col items-center gap-3 shrink-0 pb-1">
+            {/* Heart / Like */}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleLike(activeStory);
+              }}
+              className="flex flex-col items-center gap-1 min-w-[44px] min-h-[44px] cursor-pointer group"
+              aria-label={isLiked ? 'Retirer J’aime' : 'Aimer cette story'}
+            >
+              <span
+                className={`w-11 h-11 rounded-full flex items-center justify-center backdrop-blur-sm transition-transform group-active:scale-90 ${
+                  isLiked ? 'bg-rose-500/25' : 'bg-black/45 hover:bg-black/60'
+                }`}
+              >
+                <Heart
+                  className={`w-6 h-6 transition-colors ${
+                    isLiked ? 'fill-rose-500 text-rose-500' : 'text-white'
+                  }`}
+                  aria-hidden="true"
+                />
+              </span>
+              <span className="text-[11px] font-bold text-white tabular-nums drop-shadow">
+                {likeCount}
+              </span>
+            </button>
+
+            {/* Viewers / Count */}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setShowViewersSheet(true);
+              }}
+              className="flex flex-col items-center gap-1 min-w-[44px] min-h-[44px] cursor-pointer group"
+              aria-label={`Voir les spectateurs (${viewers.length})`}
+            >
+              <span className="w-11 h-11 rounded-full bg-black/45 hover:bg-black/60 backdrop-blur-sm flex items-center justify-center transition-transform group-active:scale-90">
+                <Eye className="w-5 h-5 text-white" aria-hidden="true" />
+              </span>
+              <span className="text-[11px] font-bold text-white tabular-nums drop-shadow">
+                {viewers.length}
+              </span>
+            </button>
+
+            {/* Message / Reply Author */}
+            {onReplyAuthor && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onClose();
+                  onReplyAuthor(activeStory);
+                }}
+                className="flex flex-col items-center gap-1 min-w-[44px] min-h-[44px] cursor-pointer group"
+                aria-label="Contacter l'auteur"
+              >
+                <span className="w-11 h-11 rounded-full bg-black/45 hover:bg-black/60 backdrop-blur-sm flex items-center justify-center transition-transform group-active:scale-90">
+                  <MessageSquare className="w-5 h-5 text-white" aria-hidden="true" />
+                </span>
+                <span className="text-[10.5px] font-semibold text-white drop-shadow">
+                  Message
+                </span>
+              </button>
+            )}
+
+            {/* Share Story + Exact Share Count */}
+            <a
+              href={`https://wa.me/?text=${encodeURIComponent(
+                `Story de ${activeStory.authorName} sur Le Labyrinthe Kolda${
+                  activeStory.caption ? ` : "${activeStory.caption}"` : ''
+                } — ${appUrl || (typeof window !== 'undefined' ? window.location.origin : '')}`
+              )}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={async (e) => {
+                e.stopPropagation();
+                onShareStory?.(activeStory);
+                const targetUrl =
+                  appUrl || (typeof window !== 'undefined' ? window.location.origin : '');
+                const text = `Story de ${activeStory.authorName} sur Le Labyrinthe Kolda${
+                  activeStory.caption ? ` : "${activeStory.caption}"` : ''
+                } — ${targetUrl}`;
+                if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+                  e.preventDefault();
+                  try {
+                    await navigator.share({
+                      title: `Story · ${activeStory.authorName}`,
+                      text,
+                      url: targetUrl,
+                    });
+                  } catch {
+                    // User cancelled native share sheet
+                  }
+                }
+              }}
+              className="flex flex-col items-center gap-1 min-w-[44px] min-h-[44px] cursor-pointer group"
+              aria-label={`Partager cette story (${shareCount})`}
+            >
+              <span className="w-11 h-11 rounded-full bg-black/45 hover:bg-black/60 backdrop-blur-sm flex items-center justify-center transition-transform group-active:scale-90">
+                <Share2 className="w-5 h-5 text-white" aria-hidden="true" />
+              </span>
+              <span className="text-[11px] font-bold text-white tabular-nums drop-shadow">
+                {shareCount}
+              </span>
+            </a>
+
+            {/* Add Story Shortcut on Own Story */}
+            {isOwnStory && onOpenCreateStory && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onClose();
+                  onOpenCreateStory();
+                }}
+                className="flex flex-col items-center gap-1 min-w-[44px] min-h-[44px] cursor-pointer group"
+                aria-label="Ajouter une nouvelle story"
+              >
+                <span className="w-11 h-11 rounded-full bg-[#0F4C3A] hover:bg-[#15803D] border border-white/30 flex items-center justify-center transition-transform group-active:scale-90">
+                  <Plus className="w-5 h-5 text-[#FDE68A]" aria-hidden="true" />
+                </span>
+                <span className="text-[10.5px] font-semibold text-white drop-shadow">
+                  Créer
+                </span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Viewers Bottom Sheet Drawer */}
+        {showViewersSheet && (
+          <div
+            className="absolute inset-0 z-30 bg-black/55 flex items-end"
+            onClick={(e) => {
+              e.stopPropagation();
+              setShowViewersSheet(false);
+            }}
+          >
+            <div
+              className="w-full max-h-[65%] bg-white rounded-t-3xl border-t border-[#E4E7E5] flex flex-col overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-4 py-3 border-b border-[#E4E7E5] flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Eye className="w-4 h-4 text-[#0F4C3A]" aria-hidden="true" />
+                  <h3 className="text-sm font-bold text-[#14171A] tabular-nums">
+                    Spectateurs ({viewers.length})
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowViewersSheet(false)}
+                  className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full hover:bg-[#F1F3F2] text-[#525C58] cursor-pointer"
+                  aria-label="Fermer la liste des spectateurs"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+              <div className="flex-1 overflow-y-auto p-3 space-y-2">
+                {viewers.length === 0 ? (
+                  <p className="text-xs text-[#525C58] text-center py-6">
+                    Aucune vue enregistrée pour l’instant.
+                  </p>
+                ) : (
+                  viewers.map((v) => (
+                    <button
+                      key={v.id}
+                      type="button"
+                      onClick={() => {
+                        setShowViewersSheet(false);
+                        onClose();
+                        onOpenAuthorProfile(v.viewerUid, v.viewerName);
+                      }}
+                      className="w-full flex items-center justify-between gap-2.5 p-2 rounded-xl hover:bg-[#F7F8F7] transition-colors text-left cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <PublisherAvatar
+                          name={v.viewerName}
+                          size="sm"
+                          photoUrl={v.viewerPhotoUrl}
+                        />
+                        <span className="text-xs font-semibold text-[#14171A] truncate">
+                          {v.viewerName}
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-[#525C58] shrink-0 tabular-nums">
+                        {formatRelativeTime(v.createdAtMs)}
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Desktop Creator Next Button */}
+      {groupIndex + 1 < groups.length && (
+        <button
+          type="button"
+          onClick={() => {
+            setGroupIndex((prev) => prev + 1);
+            setStoryIndex(0);
+            setProgress(0);
+          }}
+          className="hidden md:inline-flex items-center justify-center w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white ml-4 transition-colors cursor-pointer"
+          aria-label="Créateur suivant"
+        >
+          <ChevronRight className="w-6 h-6" aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
+}

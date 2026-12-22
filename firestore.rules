@@ -387,6 +387,112 @@ service cloud.firestore {
       data.createdAt is timestamp;
     }
 
+    // --- Validation Blueprint: TikTok-style Story (24h, Zero PII) ---
+    function isValidStoryMediaUrl(storyType, uri) {
+      return uri is string && (
+        (storyType == 'text' && uri == '') ||
+        (storyType == 'photo' && isValidImageUri(uri, 230000)) ||
+        (storyType == 'video' && (
+          (uri.size() >= 9 && uri.size() <= 500 && uri.matches('^https://[^\\s]+$')) ||
+          (uri.size() >= 25 && uri.size() <= 750000 && uri.matches('^data:video/(mp4|webm|quicktime|3gpp)(;codecs=[a-zA-Z0-9,._-]+)?;base64,[A-Za-z0-9+/=]+$'))
+        ))
+      );
+    }
+
+    function isValidStory(data) {
+      return data.keys().hasAll([
+        'authorUid', 'authorName', 'authorPhotoUrl', 'isOfficialManager',
+        'storyType', 'caption', 'bgStyle', 'mediaUrl', 'mediaDurationSec',
+        'musicLabel', 'roomId', 'roomTitle', 'expiresAtMs',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'authorUid', 'authorName', 'authorPhotoUrl', 'isOfficialManager',
+        'storyType', 'caption', 'bgStyle', 'mediaUrl', 'mediaDurationSec',
+        'musicLabel', 'roomId', 'roomTitle', 'expiresAtMs',
+        'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.authorUid) &&
+      data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+      hasAtMostFiveDigits(data.authorName) &&
+      isValidProfilePhoto(data.authorPhotoUrl) &&
+      data.isOfficialManager is bool &&
+      data.storyType in ['photo', 'video', 'text'] &&
+      data.caption is string && data.caption.size() <= 240 &&
+      hasAtMostFiveDigits(data.caption) &&
+      (data.storyType != 'text' || data.caption.size() >= 1) &&
+      data.bgStyle in ['emerald', 'gold', 'sunset', 'midnight', 'crimson'] &&
+      isValidStoryMediaUrl(data.storyType, data.mediaUrl) &&
+      data.mediaDurationSec is int && data.mediaDurationSec >= 0 && data.mediaDurationSec <= 30 &&
+      data.musicLabel is string && data.musicLabel.size() <= 60 &&
+      data.roomId is string && data.roomId.size() <= 128 && data.roomId.matches('^[a-zA-Z0-9_\\-]*$') &&
+      data.roomTitle is string && data.roomTitle.size() <= 120 &&
+      hasAtMostFiveDigits(data.roomTitle) &&
+      data.expiresAtMs is int && data.expiresAtMs >= 1700000000000 && data.expiresAtMs <= 9999999999999 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidStoryView(data) {
+      return data.keys().hasAll([
+        'storyId', 'storyAuthorUid', 'viewerUid', 'viewerName', 'viewerPhotoUrl', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'storyId', 'storyAuthorUid', 'viewerUid', 'viewerName', 'viewerPhotoUrl', 'createdAt'
+      ]) &&
+      isValidId(data.storyId) &&
+      isValidId(data.storyAuthorUid) &&
+      isValidId(data.viewerUid) &&
+      data.viewerName is string && data.viewerName.size() >= 1 && data.viewerName.size() <= 80 &&
+      hasAtMostFiveDigits(data.viewerName) &&
+      isValidProfilePhoto(data.viewerPhotoUrl) &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidStoryLike(data) {
+      return data.keys().hasAll([
+        'storyId', 'storyAuthorUid', 'userUid', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'storyId', 'storyAuthorUid', 'userUid', 'createdAt'
+      ]) &&
+      isValidId(data.storyId) &&
+      isValidId(data.storyAuthorUid) &&
+      isValidId(data.userUid) &&
+      data.createdAt is timestamp;
+    }
+
+    // --- Validation Blueprint: Public Room Share Counter (Zero PII) ---
+    function isValidRoomShare(data) {
+      return data.keys().hasAll([
+        'roomId', 'roomOwnerUid', 'sharerUid', 'channel', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'roomId', 'roomOwnerUid', 'sharerUid', 'channel', 'createdAt'
+      ]) &&
+      isValidId(data.roomId) &&
+      data.roomOwnerUid is string &&
+      data.roomOwnerUid.size() <= 128 &&
+      data.roomOwnerUid.matches('^[a-zA-Z0-9_\\-]*$') &&
+      isValidId(data.sharerUid) &&
+      data.channel in ['whatsapp', 'native', 'copy'] &&
+      data.createdAt is timestamp;
+    }
+
+    // --- Validation Blueprint: Public Story Share Counter (Zero PII) ---
+    function isValidStoryShare(data) {
+      return data.keys().hasAll([
+        'storyId', 'storyAuthorUid', 'sharerUid', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'storyId', 'storyAuthorUid', 'sharerUid', 'createdAt'
+      ]) &&
+      isValidId(data.storyId) &&
+      isValidId(data.storyAuthorUid) &&
+      isValidId(data.sharerUid) &&
+      data.createdAt is timestamp;
+    }
+
     // --- Collection: admins ---
     match /admins/{adminId} {
       allow get: if isValidId(adminId) && isVerifiedUser() && (request.auth.uid == adminId || isAdmin());
@@ -891,6 +997,116 @@ service cloud.firestore {
       allow delete: if isSignedIn() &&
         isValidId(likeId) &&
         (existing().userUid == request.auth.uid || isAdmin());
+    }
+
+    // --- Collection: stories (24h TikTok-style public stories, zero PII) ---
+    match /stories/{storyId} {
+      allow get: if isValidId(storyId);
+      allow list: if true;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(storyId) &&
+        isValidStory(incoming()) &&
+        incoming().authorUid == request.auth.uid &&
+        (incoming().isOfficialManager == false || isAdmin()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isSignedIn() &&
+        isValidId(storyId) &&
+        (existing().authorUid == request.auth.uid || isAdmin());
+    }
+
+    // --- Collection: storyViews (Unique per viewer, zero PII) ---
+    match /storyViews/{viewId} {
+      allow get: if isValidId(viewId);
+      allow list: if true;
+
+      allow create: if isSignedIn() &&
+        isValidId(viewId) &&
+        isValidStoryView(incoming()) &&
+        viewId == incoming().storyId + '_' + incoming().viewerUid &&
+        incoming().viewerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/stories/$(incoming().storyId)) &&
+        get(/databases/$(database)/documents/stories/$(incoming().storyId)).data.authorUid == incoming().storyAuthorUid;
+
+      allow update: if false;
+
+      allow delete: if isSignedIn() &&
+        isValidId(viewId) &&
+        (existing().viewerUid == request.auth.uid || existing().storyAuthorUid == request.auth.uid || isAdmin());
+    }
+
+    // --- Collection: storyLikes (Real-time hearts on stories, zero PII) ---
+    match /storyLikes/{likeId} {
+      allow get: if isValidId(likeId);
+      allow list: if true;
+
+      allow create: if isSignedIn() &&
+        isValidId(likeId) &&
+        isValidStoryLike(incoming()) &&
+        likeId == incoming().storyId + '_' + incoming().userUid &&
+        incoming().userUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/stories/$(incoming().storyId)) &&
+        get(/databases/$(database)/documents/stories/$(incoming().storyId)).data.authorUid == incoming().storyAuthorUid;
+
+      allow update: if false;
+
+      allow delete: if isSignedIn() &&
+        isValidId(likeId) &&
+        (existing().userUid == request.auth.uid || isAdmin());
+    }
+
+    // --- Collection: roomShares (Public real-time share counter, zero PII) ---
+    match /roomShares/{shareId} {
+      allow get: if isValidId(shareId);
+      allow list: if true;
+
+      allow create: if isSignedIn() &&
+        isValidId(shareId) &&
+        isValidRoomShare(incoming()) &&
+        incoming().sharerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        (
+          (
+            exists(/databases/$(database)/documents/rooms/$(incoming().roomId)) &&
+            get(/databases/$(database)/documents/rooms/$(incoming().roomId)).data.ownerUid == incoming().roomOwnerUid
+          ) ||
+          (
+            !exists(/databases/$(database)/documents/rooms/$(incoming().roomId)) &&
+            incoming().roomOwnerUid == ''
+          )
+        );
+
+      allow update: if false;
+
+      allow delete: if isSignedIn() &&
+        isValidId(shareId) &&
+        (existing().sharerUid == request.auth.uid || isAdmin());
+    }
+
+    // --- Collection: storyShares (Public real-time story share counter, zero PII) ---
+    match /storyShares/{shareId} {
+      allow get: if isValidId(shareId);
+      allow list: if true;
+
+      allow create: if isSignedIn() &&
+        isValidId(shareId) &&
+        isValidStoryShare(incoming()) &&
+        incoming().sharerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/stories/$(incoming().storyId)) &&
+        get(/databases/$(database)/documents/stories/$(incoming().storyId)).data.authorUid == incoming().storyAuthorUid;
+
+      allow update: if false;
+
+      allow delete: if isSignedIn() &&
+        isValidId(shareId) &&
+        (existing().sharerUid == request.auth.uid || isAdmin());
     }
   }
 }

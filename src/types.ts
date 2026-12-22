@@ -240,3 +240,93 @@ export interface VoiceCallRecord {
   updatedAtMs?: number;
   endedAtMs?: number;
 }
+
+export type StoryType = 'photo' | 'video' | 'text';
+export type StoryBgStyle = 'emerald' | 'gold' | 'sunset' | 'midnight' | 'crimson';
+
+export interface Story {
+  id: string;
+  authorUid: string;
+  authorName: string;
+  authorPhotoUrl: string;
+  isOfficialManager: boolean;
+  storyType: StoryType;
+  caption: string;
+  bgStyle: StoryBgStyle;
+  mediaUrl: string;
+  mediaDurationSec: number;
+  musicLabel: string;
+  roomId: string;
+  roomTitle: string;
+  expiresAtMs: number;
+  createdAtMs: number;
+}
+
+export interface StoryView {
+  id: string;
+  storyId: string;
+  storyAuthorUid: string;
+  viewerUid: string;
+  viewerName: string;
+  viewerPhotoUrl: string;
+  createdAtMs: number;
+}
+
+export interface StoryLike {
+  id: string;
+  storyId: string;
+  storyAuthorUid: string;
+  userUid: string;
+  createdAtMs: number;
+}
+
+export interface StoryShare {
+  id: string;
+  storyId: string;
+  storyAuthorUid: string;
+  sharerUid: string;
+  createdAtMs: number;
+}
+
+export type RoomShareChannel = 'whatsapp' | 'native' | 'copy';
+
+export const STORY_BG_STYLES: Record<
+  StoryBgStyle,
+  { label: string; gradientClass: string; swatchHex: string }
+> = {
+  emerald: {
+    label: 'Émeraude Kolda',
+    gradientClass: 'bg-gradient-to-br from-[#06241B] via-[#0F4C3A] to-[#1E6B53]',
+    swatchHex: '#0F4C3A',
+  },
+  gold: {
+    label: 'Or & Soleil',
+    gradientClass: 'bg-gradient-to-br from-[#78350F] via-[#B45309] to-[#D97706]',
+    swatchHex: '#B45309',
+  },
+  sunset: {
+    label: 'Crépuscule',
+    gradientClass: 'bg-gradient-to-br from-[#581C87] via-[#9D174D] to-[#EA580C]',
+    swatchHex: '#9D174D',
+  },
+  midnight: {
+    label: 'Nuit Profonde',
+    gradientClass: 'bg-gradient-to-br from-[#0F172A] via-[#1E293B] to-[#0369A1]',
+    swatchHex: '#1E293B',
+  },
+  crimson: {
+    label: 'Terracotta',
+    gradientClass: 'bg-gradient-to-br from-[#450A0A] via-[#8C3B2B] to-[#B91C1C]',
+    swatchHex: '#8C3B2B',
+  },
+};
+
+export const STORY_MUSIC_TAGS = [
+  'Aucune ambiance',
+  'Visite guidée · Kolda',
+  'Nouveau logement dispo',
+  'Promo loyer du jour',
+  'Quartier calme & vérifié',
+  'Ambiance Casamance',
+];
+

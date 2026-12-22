@@ -862,6 +862,284 @@
         "userUid",
         "createdAt"
       ]
+    },
+    "Story": {
+      "title": "Story",
+      "description": "Story éphémère 24 h (photo, courte vidéo ou texte stylisé) publiée par un membre ou le gestionnaire, sans aucune donnée personnelle directe.",
+      "type": "object",
+      "properties": {
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID de l'auteur de la story"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Nom public de l'auteur (max 5 chiffres, jamais de téléphone)"
+        },
+        "authorPhotoUrl": {
+          "type": "string",
+          "maxLength": 200000,
+          "description": "Photo de profil ou avatar de l'auteur"
+        },
+        "isOfficialManager": {
+          "type": "boolean",
+          "description": "Indique si la story provient du gestionnaire officiel (admin uniquement)"
+        },
+        "storyType": {
+          "type": "string",
+          "enum": ["photo", "video", "text"],
+          "description": "Format de la story"
+        },
+        "caption": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Légende ou texte principal de la story (max 5 chiffres)"
+        },
+        "bgStyle": {
+          "type": "string",
+          "enum": ["emerald", "gold", "sunset", "midnight", "crimson"],
+          "description": "Thème de dégradé pour les stories texte et arrière-plan"
+        },
+        "mediaUrl": {
+          "type": "string",
+          "maxLength": 750000,
+          "description": "Image JPEG compressée, vidéo base64/HTTPS, ou vide pour story texte"
+        },
+        "mediaDurationSec": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 30,
+          "description": "Durée en secondes pour les stories vidéo (ou 0)"
+        },
+        "musicLabel": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Ambiance ou étiquette sonore facultative"
+        },
+        "roomId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "Identifiant d'annonce associée (facultatif)"
+        },
+        "roomTitle": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Titre de l'annonce associée (max 5 chiffres)"
+        },
+        "expiresAtMs": {
+          "type": "integer",
+          "minimum": 1700000000000,
+          "maximum": 9999999999999,
+          "description": "Horodatage d'expiration à +24 h en millisecondes"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de création"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de mise à jour"
+        }
+      },
+      "required": [
+        "authorUid",
+        "authorName",
+        "authorPhotoUrl",
+        "isOfficialManager",
+        "storyType",
+        "caption",
+        "bgStyle",
+        "mediaUrl",
+        "mediaDurationSec",
+        "musicLabel",
+        "roomId",
+        "roomTitle",
+        "expiresAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StoryView": {
+      "title": "StoryView",
+      "description": "Vue enregistrée sur une story par un membre connecté (sans donnée sensible).",
+      "type": "object",
+      "properties": {
+        "storyId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Identifiant de la story consultée"
+        },
+        "storyAuthorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID de l'auteur de la story"
+        },
+        "viewerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID du membre ayant vu la story"
+        },
+        "viewerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Nom public du spectateur (max 5 chiffres)"
+        },
+        "viewerPhotoUrl": {
+          "type": "string",
+          "maxLength": 200000,
+          "description": "Photo de profil du spectateur"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de la vue"
+        }
+      },
+      "required": [
+        "storyId",
+        "storyAuthorUid",
+        "viewerUid",
+        "viewerName",
+        "viewerPhotoUrl",
+        "createdAt"
+      ]
+    },
+    "StoryLike": {
+      "title": "StoryLike",
+      "description": "Mention J'aime d'un membre sur une story active.",
+      "type": "object",
+      "properties": {
+        "storyId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Identifiant de la story aimée"
+        },
+        "storyAuthorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID de l'auteur de la story"
+        },
+        "userUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID du membre ayant aimé la story"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur du J'aime"
+        }
+      },
+      "required": [
+        "storyId",
+        "storyAuthorUid",
+        "userUid",
+        "createdAt"
+      ]
+    },
+    "RoomShare": {
+      "title": "RoomShare",
+      "description": "Partage enregistré d'une publication de logement par un membre connecté (sans donnée privée).",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Identifiant de la publication partagée"
+        },
+        "roomOwnerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "UID du publieur propriétaire (vide si annonce locale)"
+        },
+        "sharerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID du membre ayant partagé la publication"
+        },
+        "channel": {
+          "type": "string",
+          "enum": ["whatsapp", "native", "copy"],
+          "description": "Canal utilisé pour partager la publication"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur du partage"
+        }
+      },
+      "required": [
+        "roomId",
+        "roomOwnerUid",
+        "sharerUid",
+        "channel",
+        "createdAt"
+      ]
+    },
+    "StoryShare": {
+      "title": "StoryShare",
+      "description": "Partage enregistré d'une story active par un membre connecté.",
+      "type": "object",
+      "properties": {
+        "storyId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Identifiant de la story partagée"
+        },
+        "storyAuthorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID de l'auteur de la story"
+        },
+        "sharerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID du membre ayant partagé la story"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur du partage"
+        }
+      },
+      "required": [
+        "storyId",
+        "storyAuthorUid",
+        "sharerUid",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -930,6 +1208,36 @@
         "$ref": "#/entities/RoomLike"
       },
       "description": "Mentions J'aime enregistrées par les membres sur les annonces pour les compteurs temps réel."
+    },
+    "/stories/{storyId}": {
+      "schema": {
+        "$ref": "#/entities/Story"
+      },
+      "description": "Stories éphémères 24 h (photo, vidéo courte, texte stylisé) partagées par les membres et le gestionnaire."
+    },
+    "/storyViews/{viewId}": {
+      "schema": {
+        "$ref": "#/entities/StoryView"
+      },
+      "description": "Liste publique des vues sur les stories actives (sans donnée sensible)."
+    },
+    "/storyLikes/{likeId}": {
+      "schema": {
+        "$ref": "#/entities/StoryLike"
+      },
+      "description": "Mentions J'aime temps réel sur les stories actives."
+    },
+    "/roomShares/{shareId}": {
+      "schema": {
+        "$ref": "#/entities/RoomShare"
+      },
+      "description": "Partages temps réel enregistrés sur les publications de chambres et maisons."
+    },
+    "/storyShares/{shareId}": {
+      "schema": {
+        "$ref": "#/entities/StoryShare"
+      },
+      "description": "Partages temps réel enregistrés sur les stories actives."
     }
   }
 }

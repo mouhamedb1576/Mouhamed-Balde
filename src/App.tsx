@@ -36,6 +36,7 @@ import {
   ChevronUp,
   Clock,
   Compass,
+  Film,
   Home,
   MapPin,
   Menu,
@@ -60,6 +61,7 @@ import { FollowOwnerButton } from './components/FollowOwnerButton';
 import { NavigationDrawer, type AppView } from './components/NavigationDrawer';
 import { PublisherAvatar } from './components/PublisherAvatar';
 import { RoomCard } from './components/RoomCard';
+import type { StoryAuthorGroup } from './components/StoryViewerModal';
 import type { UserSpaceTab } from './components/UserSpaceModal';
 import {
   WelcomeGate,
@@ -92,6 +94,12 @@ const RoomDetailModal = lazy(() =>
 const ShareAppSection = lazy(() =>
   import('./components/ShareAppSection').then((m) => ({ default: m.ShareAppSection }))
 );
+const StoryCreatorModal = lazy(() =>
+  import('./components/StoryCreatorModal').then((m) => ({ default: m.StoryCreatorModal }))
+);
+const StoryViewerModal = lazy(() =>
+  import('./components/StoryViewerModal').then((m) => ({ default: m.StoryViewerModal }))
+);
 const UserSpaceModal = lazy(() =>
   import('./components/UserSpaceModal').then((m) => ({ default: m.UserSpaceModal }))
 );
@@ -123,6 +131,7 @@ import {
   HERO_IMAGE_PATH,
   KOLDA_QUARTIERS,
   ROOM_CATEGORY_LABELS,
+  STORY_BG_STYLES,
   type ChatConversation,
   type InquiryStatus,
   type RentalDuration,
@@ -130,6 +139,13 @@ import {
   type Room,
   type RoomCategory,
   type RoomPrivateContact,
+  type RoomShareChannel,
+  type Story,
+  type StoryBgStyle,
+  type StoryLike,
+  type StoryShare,
+  type StoryType,
+  type StoryView,
   type UserAuthMethod,
   type UserNotification,
   type UserProfile,
@@ -351,6 +367,11 @@ export default function App() {
     Array<{ id: string; roomId: string; roomOwnerUid: string; userUid: string }>
   >([]);
   const [likeDocsReady, setLikeDocsReady] = useState(false);
+  const [firestoreShareDocs, setFirestoreShareDocs] = useState<
+    Array<{ id: string; roomId: string; roomOwnerUid: string; sharerUid: string }>
+  >([]);
+  const lastRoomShareAtRef = useRef<Record<string, number>>({});
+  const lastStoryShareAtRef = useRef<Record<string, number>>({});
   const [publicDirectoryProfiles, setPublicDirectoryProfiles] = useState<
     Array<{
       uid: string;
@@ -384,6 +405,13 @@ export default function App() {
   const [inspectedRoom, setInspectedRoom] = useState<Room | null>(null);
   const [selectedRoomForForm, setSelectedRoomForForm] = useState<Room | null>(null);
   const [showAddRoomModal, setShowAddRoomModal] = useState(false);
+  const [firestoreStories, setFirestoreStories] = useState<Story[]>([]);
+  const [firestoreStoryViews, setFirestoreStoryViews] = useState<StoryView[]>([]);
+  const [firestoreStoryLikes, setFirestoreStoryLikes] = useState<StoryLike[]>([]);
+  const [firestoreStoryShares, setFirestoreStoryShares] = useState<StoryShare[]>([]);
+  const [showStoryCreator, setShowStoryCreator] = useState(false);
+  const [storyViewerAuthorUid, setStoryViewerAuthorUid] = useState<string | null>(null);
+  const recordedStoryViewIdsRef = useRef<Set<string>>(new Set());
   const [showPrivacyModal, setShowPrivacyModal] = useState(() =>
     typeof window !== 'undefined' && window.location.hash === '#confidentialite'
   );
@@ -427,6 +455,8 @@ export default function App() {
   const pushNavHistoryRef = useRef<((kind: 'guard' | 'nav' | 'modal') => void) | null>(null);
   const overlayRef = useRef({
     quickReplyPopup: false,
+    showStoryCreator: false,
+    storyViewerAuthorUid: null as string | null,
     showPrivacyModal: false,
     showAddRoomModal: false,
     publisherProfileTarget: null as { ownerUid: string; ownerName: string; isOfficialManager?: boolean } | null,
@@ -454,6 +484,8 @@ export default function App() {
   useEffect(() => {
     const nextOverlayCount =
       (quickReplyPopup ? 1 : 0) +
+      (showStoryCreator ? 1 : 0) +
+      (storyViewerAuthorUid ? 1 : 0) +
       (showPrivacyModal ? 1 : 0) +
       (showAddRoomModal ? 1 : 0) +
       (inspectedRoom ? 1 : 0) +
@@ -465,6 +497,8 @@ export default function App() {
 
     overlayRef.current = {
       quickReplyPopup: Boolean(quickReplyPopup),
+      showStoryCreator,
+      storyViewerAuthorUid,
       showPrivacyModal,
       showAddRoomModal,
       publisherProfileTarget,
@@ -481,6 +515,8 @@ export default function App() {
     prevOverlayCountRef.current = nextOverlayCount;
   }, [
     quickReplyPopup,
+    showStoryCreator,
+    storyViewerAuthorUid,
     showPrivacyModal,
     showAddRoomModal,
     publisherProfileTarget,
@@ -497,6 +533,8 @@ export default function App() {
 
   const hasOpenOverlay = Boolean(
     quickReplyPopup ||
+      showStoryCreator ||
+      storyViewerAuthorUid ||
       showPrivacyModal ||
       showAddRoomModal ||
       inspectedRoom ||
@@ -658,6 +696,12 @@ export default function App() {
       if (ov.quickReplyPopup) {
         closedOverlay = true;
         setQuickReplyPopup(null);
+      } else if (ov.showStoryCreator) {
+        closedOverlay = true;
+        setShowStoryCreator(false);
+      } else if (ov.storyViewerAuthorUid) {
+        closedOverlay = true;
+        setStoryViewerAuthorUid(null);
       } else if (ov.showPrivacyModal) {
         closedOverlay = true;
         setShowPrivacyModal(false);
@@ -1501,7 +1545,7 @@ export default function App() {
   useEffect(() => {
     if (!authReady) return;
     const path = 'roomLikes';
-    const q = query(collection(db, path), limit(1000));
+    const q = query(collection(db, path), limit(2000));
     const unsubscribe = onSnapshot(
       q,
       (snap) => {
@@ -1517,6 +1561,168 @@ export default function App() {
           })
         );
         setLikeDocsReady(true);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, path);
+      }
+    );
+    return unsubscribe;
+  }, [authReady]);
+
+  useEffect(() => {
+    if (!authReady) return;
+    const path = 'roomShares';
+    const q = query(collection(db, path), limit(2000));
+    const unsubscribe = onSnapshot(
+      q,
+      (snap) => {
+        setFirestoreShareDocs(
+          snap.docs.map((d) => {
+            const data = d.data() as Record<string, unknown>;
+            return {
+              id: d.id,
+              roomId: String(data.roomId ?? ''),
+              roomOwnerUid: String(data.roomOwnerUid ?? ''),
+              sharerUid: String(data.sharerUid ?? ''),
+            };
+          })
+        );
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, path);
+      }
+    );
+    return unsubscribe;
+  }, [authReady]);
+
+  // Real-time TikTok-style Stories, StoryViews, StoryLikes & StoryShares listeners
+  useEffect(() => {
+    if (!authReady) return;
+    const path = 'stories';
+    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(120));
+    const unsubscribe = onSnapshot(
+      q,
+      (snap) => {
+        const now = Date.now();
+        const list: Story[] = snap.docs
+          .map((d) => {
+            const data = d.data() as Record<string, unknown>;
+            const createdTs = data.createdAt as Timestamp | undefined;
+            const createdAtMs = createdTs ? createdTs.toMillis() : now;
+            const rawExpires = Number(data.expiresAtMs ?? 0);
+            const expiresAtMs =
+              Number.isFinite(rawExpires) && rawExpires > 0
+                ? rawExpires
+                : createdAtMs + 24 * 60 * 60 * 1000;
+            const bgRaw = String(data.bgStyle ?? 'emerald');
+            const bgStyle: StoryBgStyle =
+              bgRaw in STORY_BG_STYLES ? (bgRaw as StoryBgStyle) : 'emerald';
+            const typeRaw = String(data.storyType ?? 'photo');
+            const storyType: StoryType =
+              typeRaw === 'video' || typeRaw === 'text' ? typeRaw : 'photo';
+            return {
+              id: d.id,
+              authorUid: String(data.authorUid ?? ''),
+              authorName: String(data.authorName ?? 'Membre'),
+              authorPhotoUrl: String(data.authorPhotoUrl ?? ''),
+              isOfficialManager: data.isOfficialManager === true,
+              storyType,
+              caption: String(data.caption ?? ''),
+              bgStyle,
+              mediaUrl: String(data.mediaUrl ?? ''),
+              mediaDurationSec: Number(data.mediaDurationSec ?? 0),
+              musicLabel: String(data.musicLabel ?? ''),
+              roomId: String(data.roomId ?? ''),
+              roomTitle: String(data.roomTitle ?? ''),
+              expiresAtMs,
+              createdAtMs,
+            };
+          })
+          .filter((s) => Boolean(s.authorUid) && s.expiresAtMs > now);
+        setFirestoreStories(list);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, path);
+      }
+    );
+    return unsubscribe;
+  }, [authReady]);
+
+  useEffect(() => {
+    if (!authReady) return;
+    const path = 'storyViews';
+    const q = query(collection(db, path), limit(500));
+    const unsubscribe = onSnapshot(
+      q,
+      (snap) => {
+        const list: StoryView[] = snap.docs.map((d) => {
+          const data = d.data() as Record<string, unknown>;
+          const createdTs = data.createdAt as Timestamp | undefined;
+          return {
+            id: d.id,
+            storyId: String(data.storyId ?? ''),
+            storyAuthorUid: String(data.storyAuthorUid ?? ''),
+            viewerUid: String(data.viewerUid ?? ''),
+            viewerName: String(data.viewerName ?? 'Membre'),
+            viewerPhotoUrl: String(data.viewerPhotoUrl ?? ''),
+            createdAtMs: createdTs ? createdTs.toMillis() : Date.now(),
+          };
+        });
+        setFirestoreStoryViews(list);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, path);
+      }
+    );
+    return unsubscribe;
+  }, [authReady]);
+
+  useEffect(() => {
+    if (!authReady) return;
+    const path = 'storyLikes';
+    const q = query(collection(db, path), limit(1000));
+    const unsubscribe = onSnapshot(
+      q,
+      (snap) => {
+        const list: StoryLike[] = snap.docs.map((d) => {
+          const data = d.data() as Record<string, unknown>;
+          const createdTs = data.createdAt as Timestamp | undefined;
+          return {
+            id: d.id,
+            storyId: String(data.storyId ?? ''),
+            storyAuthorUid: String(data.storyAuthorUid ?? ''),
+            userUid: String(data.userUid ?? ''),
+            createdAtMs: createdTs ? createdTs.toMillis() : Date.now(),
+          };
+        });
+        setFirestoreStoryLikes(list);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, path);
+      }
+    );
+    return unsubscribe;
+  }, [authReady]);
+
+  useEffect(() => {
+    if (!authReady) return;
+    const path = 'storyShares';
+    const q = query(collection(db, path), limit(1000));
+    const unsubscribe = onSnapshot(
+      q,
+      (snap) => {
+        const list: StoryShare[] = snap.docs.map((d) => {
+          const data = d.data() as Record<string, unknown>;
+          const createdTs = data.createdAt as Timestamp | undefined;
+          return {
+            id: d.id,
+            storyId: String(data.storyId ?? ''),
+            storyAuthorUid: String(data.storyAuthorUid ?? ''),
+            sharerUid: String(data.sharerUid ?? ''),
+            createdAtMs: createdTs ? createdTs.toMillis() : Date.now(),
+          };
+        });
+        setFirestoreStoryShares(list);
       },
       (error) => {
         handleFirestoreError(error, OperationType.LIST, path);
@@ -2606,7 +2812,17 @@ export default function App() {
 
   const handleToggleLikeRoom = (room: Room) => {
     const uid = user?.uid || '';
-    const wasLiked = likeDocsReady && uid
+    if (!uid) {
+      showBriefToast(
+        'Connexion requise',
+        "Connectez-vous pour enregistrer votre J'aime sur cette publication.",
+        1800
+      );
+      handleOpenEntryPage();
+      return;
+    }
+
+    const wasLiked = likeDocsReady
       ? firestoreLikeDocs.some((d) => d.roomId === room.id && d.userUid === uid)
       : userHabits.likedRoomIds.includes(room.id);
     const nowLiked = !wasLiked;
@@ -2617,43 +2833,73 @@ export default function App() {
       return toggleLikeRoom(prev, room).habits;
     });
 
-    if (uid) {
-      const likeId = `${room.id}_${uid}`;
-      const roomOwnerUid = room.inFirestore ? room.ownerUid || '' : '';
-      if (
-        /^[a-zA-Z0-9_-]{1,128}$/.test(likeId) &&
-        /^[a-zA-Z0-9_-]{1,128}$/.test(room.id) &&
-        roomOwnerUid.length <= 128
-      ) {
-        setFirestoreLikeDocs((prev) => {
-          const filtered = prev.filter((d) => d.id !== likeId);
-          return nowLiked
-            ? [...filtered, { id: likeId, roomId: room.id, roomOwnerUid, userUid: uid }]
-            : filtered;
-        });
+    const likeId = `${room.id}_${uid}`;
+    const roomOwnerUid = room.inFirestore ? room.ownerUid || '' : '';
+    if (
+      /^[a-zA-Z0-9_-]{1,128}$/.test(likeId) &&
+      /^[a-zA-Z0-9_-]{1,128}$/.test(room.id) &&
+      roomOwnerUid.length <= 128
+    ) {
+      setFirestoreLikeDocs((prev) => {
+        const filtered = prev.filter((d) => d.id !== likeId);
+        return nowLiked
+          ? [...filtered, { id: likeId, roomId: room.id, roomOwnerUid, userUid: uid }]
+          : filtered;
+      });
 
-        const ref = doc(db, 'roomLikes', likeId);
-        if (nowLiked) {
-          void setDoc(ref, {
-            roomId: room.id,
-            roomOwnerUid,
-            userUid: uid,
-            createdAt: serverTimestamp(),
-          }).catch(() => undefined);
-        } else {
-          void deleteDoc(ref).catch(() => undefined);
-        }
+      const ref = doc(db, 'roomLikes', likeId);
+      if (nowLiked) {
+        void setDoc(ref, {
+          roomId: room.id,
+          roomOwnerUid,
+          userUid: uid,
+          createdAt: serverTimestamp(),
+        }).catch(() => undefined);
+      } else {
+        void deleteDoc(ref).catch(() => undefined);
       }
     }
 
     showBriefToast(
       nowLiked ? "Mention J'aime ajoutée" : 'Mention retirée',
       nowLiked
-        ? 'Comptabilisé sur la page du publieur et dans vos suggestions.'
-        : 'Préférence mise à jour.',
+        ? 'Comptabilisé en direct sur la publication et sur la page du publieur.'
+        : 'Compteur mis à jour.',
       1200
     );
   };
+
+  const handleShareRoom = useCallback(
+    (room: Room, channel: RoomShareChannel = 'whatsapp') => {
+      const uid = user?.uid || '';
+      if (!uid || !room.id || !/^[a-zA-Z0-9_-]{1,128}$/.test(room.id)) return;
+
+      const now = Date.now();
+      const prevAt = lastRoomShareAtRef.current[room.id] ?? 0;
+      if (now - prevAt < 2000) return;
+      lastRoomShareAtRef.current[room.id] = now;
+
+      const roomOwnerUid = room.inFirestore ? room.ownerUid || '' : '';
+      if (roomOwnerUid.length > 128) return;
+
+      const tempId = `local_share_${room.id}_${now}`;
+      setFirestoreShareDocs((prev) => [
+        ...prev,
+        { id: tempId, roomId: room.id, roomOwnerUid, sharerUid: uid },
+      ]);
+
+      void addDoc(collection(db, 'roomShares'), {
+        roomId: room.id,
+        roomOwnerUid,
+        sharerUid: uid,
+        channel,
+        createdAt: serverTimestamp(),
+      }).catch(() => {
+        setFirestoreShareDocs((prev) => prev.filter((item) => item.id !== tempId));
+      });
+    },
+    [user?.uid]
+  );
 
   const handleToggleSmartSuggestions = () => {
     let nextEnabled = true;
@@ -2972,6 +3218,8 @@ export default function App() {
     const followingCountByUid: Record<string, number> = {};
     const likesCountByRoomId: Record<string, number> = {};
     const likesCountByOwnerUid: Record<string, number> = {};
+    const sharesCountByRoomId: Record<string, number> = {};
+    const sharesCountByOwnerUid: Record<string, number> = {};
     const myFirestoreFollowedUids: string[] = [];
     const myFirestoreLikedRoomIds: string[] = [];
     const currentUid = user?.uid ?? '';
@@ -3005,15 +3253,27 @@ export default function App() {
       }
     }
 
+    for (const s of firestoreShareDocs) {
+      if (!s.roomId) continue;
+      sharesCountByRoomId[s.roomId] = (sharesCountByRoomId[s.roomId] ?? 0) + 1;
+      const resolvedOwnerUid = s.roomOwnerUid || roomOwnerById.get(s.roomId) || '';
+      if (resolvedOwnerUid) {
+        sharesCountByOwnerUid[resolvedOwnerUid] =
+          (sharesCountByOwnerUid[resolvedOwnerUid] ?? 0) + 1;
+      }
+    }
+
     return {
       followersCountByUid,
       followingCountByUid,
       likesCountByRoomId,
       likesCountByOwnerUid,
+      sharesCountByRoomId,
+      sharesCountByOwnerUid,
       myFirestoreFollowedUids,
       myFirestoreLikedRoomIds,
     };
-  }, [firestoreFollowDocs, firestoreLikeDocs, rooms, user?.uid]);
+  }, [firestoreFollowDocs, firestoreLikeDocs, firestoreShareDocs, rooms, user?.uid]);
 
   const followedOwnerSet = useMemo(
     () =>
@@ -3030,6 +3290,96 @@ export default function App() {
         : new Set(userHabits.likedRoomIds),
     [likeDocsReady, user?.uid, socialStats.myFirestoreLikedRoomIds, userHabits.likedRoomIds]
   );
+
+  const storyLikesSummary = useMemo(() => {
+    const counts: Record<string, number> = {};
+    const likedSet = new Set<string>();
+    const currentUid = user?.uid ?? '';
+    for (const l of firestoreStoryLikes) {
+      if (!l.storyId) continue;
+      counts[l.storyId] = (counts[l.storyId] ?? 0) + 1;
+      if (currentUid && l.userUid === currentUid) {
+        likedSet.add(l.storyId);
+      }
+    }
+    return { counts, likedSet };
+  }, [firestoreStoryLikes, user?.uid]);
+
+  const storySharesSummary = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const s of firestoreStoryShares) {
+      if (!s.storyId) continue;
+      counts[s.storyId] = (counts[s.storyId] ?? 0) + 1;
+    }
+    return { counts };
+  }, [firestoreStoryShares]);
+
+  const storyViewsSummary = useMemo(() => {
+    const byStoryId: Record<string, StoryView[]> = {};
+    const viewedByMeSet = new Set<string>();
+    const currentUid = user?.uid ?? '';
+    for (const v of firestoreStoryViews) {
+      if (!v.storyId) continue;
+      if (!byStoryId[v.storyId]) byStoryId[v.storyId] = [];
+      byStoryId[v.storyId].push(v);
+      if (currentUid && v.viewerUid === currentUid) {
+        viewedByMeSet.add(v.storyId);
+      }
+    }
+    for (const arr of Object.values(byStoryId)) {
+      arr.sort((a, b) => b.createdAtMs - a.createdAtMs);
+    }
+    return { byStoryId, viewedByMeSet };
+  }, [firestoreStoryViews, user?.uid]);
+
+  const { storyGroups, storiesByAuthorUid, myActiveStories } = useMemo(() => {
+    const now = Date.now();
+    const active = firestoreStories.filter((s) => s.expiresAtMs > now);
+    const byAuthor: Record<string, Story[]> = {};
+    for (const st of active) {
+      if (!st.authorUid) continue;
+      if (!byAuthor[st.authorUid]) byAuthor[st.authorUid] = [];
+      byAuthor[st.authorUid].push(st);
+    }
+    const groups: StoryAuthorGroup[] = Object.entries(byAuthor).map(([authorUid, list]) => {
+      // Oldest -> newest within a creator's story sequence (like TikTok/IG)
+      const chronological = [...list].sort((a, b) => a.createdAtMs - b.createdAtMs);
+      const latest = chronological[chronological.length - 1];
+      const hasUnseen = chronological.some(
+        (s) => !storyViewsSummary.viewedByMeSet.has(s.id)
+      );
+      return {
+        authorUid,
+        authorName: latest.authorName,
+        authorPhotoUrl: latest.authorPhotoUrl,
+        isOfficialManager: Boolean(latest.isOfficialManager),
+        stories: chronological,
+        hasUnseen,
+        latestCreatedAtMs: latest.createdAtMs,
+      };
+    });
+
+    const currentUid = user?.uid ?? '';
+    groups.sort((a, b) => {
+      // Official manager pinned first, then current user, then unseen, then followed, then newest
+      if (a.isOfficialManager !== b.isOfficialManager) return a.isOfficialManager ? -1 : 1;
+      if (currentUid) {
+        if (a.authorUid === currentUid && b.authorUid !== currentUid) return -1;
+        if (b.authorUid === currentUid && a.authorUid !== currentUid) return 1;
+      }
+      if (a.hasUnseen !== b.hasUnseen) return a.hasUnseen ? -1 : 1;
+      const aFollowed = followedOwnerSet.has(a.authorUid);
+      const bFollowed = followedOwnerSet.has(b.authorUid);
+      if (aFollowed !== bFollowed) return aFollowed ? -1 : 1;
+      return b.latestCreatedAtMs - a.latestCreatedAtMs;
+    });
+
+    return {
+      storyGroups: groups,
+      storiesByAuthorUid: byAuthor,
+      myActiveStories: currentUid ? (byAuthor[currentUid] ?? []) : [],
+    };
+  }, [firestoreStories, storyViewsSummary.viewedByMeSet, user?.uid, followedOwnerSet]);
 
   const followingFeedEntries = useMemo<RankedRoomEntry[]>(
     () =>
@@ -3268,6 +3618,185 @@ export default function App() {
     setShowAddRoomModal(true);
   };
 
+  const handleOpenCreateStory = () => {
+    if (!user) {
+      handleOpenEntryPage();
+      return;
+    }
+    setShowStoryCreator(true);
+  };
+
+  const handleOpenStoriesForAuthor = (authorUid: string) => {
+    if (!authorUid) return;
+    setStoryViewerAuthorUid(authorUid);
+  };
+
+  const handlePublishStory = async (payload: {
+    storyType: StoryType;
+    caption: string;
+    bgStyle: StoryBgStyle;
+    mediaUrl: string;
+    mediaDurationSec: number;
+    musicLabel: string;
+    roomId: string;
+    roomTitle: string;
+  }) => {
+    if (!user) {
+      throw new Error('Connexion requise pour publier une story.');
+    }
+    const rawName = userProfile
+      ? `${userProfile.firstName || ''} ${userProfile.lastName || ''}`.trim()
+      : user.displayName || (isAdmin ? 'Le Labyrinthe Kolda' : 'Membre Kolda');
+    const authorName = clampToMaxDigits(rawName || 'Membre Kolda', MAX_ALLOWED_DIGITS)
+      .trim()
+      .slice(0, 80);
+    const authorPhotoUrl = sanitizePublicPhotoUrl(
+      userProfile?.photoUrl || user.photoURL || ''
+    );
+    const safeCaption = clampToMaxDigits(payload.caption, MAX_ALLOWED_DIGITS)
+      .trim()
+      .slice(0, 220);
+    const safeRoomTitle = clampToMaxDigits(payload.roomTitle, MAX_ALLOWED_DIGITS)
+      .trim()
+      .slice(0, 120);
+    const expiresAtMs = Date.now() + 24 * 60 * 60 * 1000;
+
+    await addDoc(collection(db, 'stories'), {
+      authorUid: user.uid,
+      authorName: authorName || 'Membre Kolda',
+      authorPhotoUrl,
+      isOfficialManager: Boolean(isAdmin),
+      storyType: payload.storyType,
+      caption: safeCaption,
+      bgStyle: payload.bgStyle,
+      mediaUrl: payload.mediaUrl,
+      mediaDurationSec: Math.max(0, Math.min(30, Math.round(payload.mediaDurationSec || 0))),
+      musicLabel: payload.musicLabel.trim().slice(0, 60),
+      roomId: payload.roomId.trim().slice(0, 128),
+      roomTitle: safeRoomTitle,
+      expiresAtMs,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    showBriefToast('Story publiée', 'Visible pendant 24 heures dans le fil TikTok.', 2200);
+  };
+
+  const handleDeleteStory = async (story: Story) => {
+    if (!user || !story.id) return;
+    if (!(isAdmin || story.authorUid === user.uid)) return;
+    try {
+      await deleteDoc(doc(db, 'stories', story.id));
+      showBriefToast('Story supprimée', 'Elle a été retirée pour tous les membres.', 1800);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `stories/${story.id}`);
+    }
+  };
+
+  const handleRecordStoryView = useCallback(
+    (story: Story) => {
+      if (!user || !story.id || !story.authorUid) return;
+      const viewId = `${story.id}_${user.uid}`;
+      if (
+        recordedStoryViewIdsRef.current.has(viewId) ||
+        storyViewsSummary.viewedByMeSet.has(story.id)
+      ) {
+        return;
+      }
+      recordedStoryViewIdsRef.current.add(viewId);
+      const rawName = userProfile
+        ? `${userProfile.firstName || ''} ${userProfile.lastName || ''}`.trim()
+        : user.displayName || 'Membre';
+      const viewerName =
+        clampToMaxDigits(rawName || 'Membre', MAX_ALLOWED_DIGITS).trim().slice(0, 80) ||
+        'Membre';
+      const viewerPhotoUrl = sanitizePublicPhotoUrl(
+        userProfile?.photoUrl || user.photoURL || ''
+      );
+      void setDoc(doc(db, 'storyViews', viewId), {
+        storyId: story.id,
+        storyAuthorUid: story.authorUid,
+        viewerUid: user.uid,
+        viewerName,
+        viewerPhotoUrl,
+        createdAt: serverTimestamp(),
+      }).catch(() => {
+        recordedStoryViewIdsRef.current.delete(viewId);
+      });
+    },
+    [user, userProfile, storyViewsSummary.viewedByMeSet]
+  );
+
+  const handleToggleStoryLike = (story: Story) => {
+    if (!user) {
+      handleOpenEntryPage();
+      return;
+    }
+    if (!story.id || !story.authorUid) return;
+    const likeId = `${story.id}_${user.uid}`;
+    const alreadyLiked = storyLikesSummary.likedSet.has(story.id);
+    if (alreadyLiked) {
+      void deleteDoc(doc(db, 'storyLikes', likeId)).catch((err) => {
+        console.error('Erreur retrait J’aime story:', err);
+      });
+    } else {
+      void setDoc(doc(db, 'storyLikes', likeId), {
+        storyId: story.id,
+        storyAuthorUid: story.authorUid,
+        userUid: user.uid,
+        createdAt: serverTimestamp(),
+      }).catch((err) => {
+        console.error('Erreur J’aime story:', err);
+      });
+    }
+  };
+
+  const handleShareStory = useCallback(
+    (story: Story) => {
+      if (!user?.uid || !story.id || !story.authorUid) return;
+      const now = Date.now();
+      const prevAt = lastStoryShareAtRef.current[story.id] ?? 0;
+      if (now - prevAt < 2000) return;
+      lastStoryShareAtRef.current[story.id] = now;
+
+      const tempId = `local_story_share_${story.id}_${now}`;
+      setFirestoreStoryShares((prev) => [
+        ...prev,
+        {
+          id: tempId,
+          storyId: story.id,
+          storyAuthorUid: story.authorUid,
+          sharerUid: user.uid,
+          createdAtMs: now,
+        },
+      ]);
+
+      void addDoc(collection(db, 'storyShares'), {
+        storyId: story.id,
+        storyAuthorUid: story.authorUid,
+        sharerUid: user.uid,
+        createdAt: serverTimestamp(),
+      }).catch(() => {
+        setFirestoreStoryShares((prev) => prev.filter((item) => item.id !== tempId));
+      });
+    },
+    [user?.uid]
+  );
+
+  const handleReplyStoryAuthor = (story: Story) => {
+    const linked = story.roomId
+      ? rooms.find((r) => r.id === story.roomId)
+      : undefined;
+    if (story.isOfficialManager) {
+      openDirectChat(linked);
+      return;
+    }
+    if (isAdmin && story.authorUid && story.authorUid !== user?.uid) {
+      handleAdminChatOwner(story.authorUid, story.authorName, linked);
+      return;
+    }
+    handleOpenPublisherProfile(story.authorUid, story.authorName, story.isOfficialManager);
+  };
+
   const handleOpenMenuDrawer = () => {
     setShowNavDrawer(true);
   };
@@ -3290,6 +3819,8 @@ export default function App() {
     setInspectedRoom(null);
     setEditingRoom(null);
     setSelectedRoomForForm(null);
+    setShowStoryCreator(false);
+    setStoryViewerAuthorUid(null);
     setShowNavDrawer(false);
     setShowUserSpace(false);
     setQuickReplyPopup(null);
@@ -4883,6 +5414,125 @@ export default function App() {
                   </div>
                 </div>
 
+                  {/* TikTok-style Stories Tray */}
+                  <section
+                    aria-label="Stories des membres"
+                    className="bg-white border border-[#E4E7E5] rounded-2xl p-3 shadow-[0_2px_10px_rgba(20,23,26,0.04)]"
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-2.5 px-0.5">
+                      <div className="flex items-center gap-1.5">
+                        <Film className="w-4 h-4 text-[#0F4C3A]" aria-hidden="true" />
+                        <h3 className="text-xs font-bold text-[#14171A] uppercase tracking-[0.06em]">
+                          Stories 24 h
+                        </h3>
+                        {storyGroups.length > 0 && (
+                          <span className="text-[11px] font-semibold text-[#0F4C3A] tabular-nums">
+                            · {storyGroups.length}
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleOpenCreateStory}
+                        className="text-[11px] font-semibold text-[#0F4C3A] hover:underline cursor-pointer"
+                      >
+                        + Ajouter une story
+                      </button>
+                    </div>
+
+                    <div className="flex items-start gap-3 overflow-x-auto pb-1">
+                      {/* Own Story / Create Story Tile */}
+                      <div className="flex flex-col items-center gap-1.5 shrink-0 w-[68px]">
+                        <div className="relative">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (myActiveStories.length > 0 && user) {
+                                handleOpenStoriesForAuthor(user.uid);
+                              } else {
+                                handleOpenCreateStory();
+                              }
+                            }}
+                            className={`w-14 h-14 rounded-full p-[2.5px] transition-transform active:scale-95 cursor-pointer flex items-center justify-center ${
+                              myActiveStories.length > 0
+                                ? 'bg-gradient-to-tr from-[#0F4C3A] via-[#15803D] to-[#F6D365]'
+                                : 'bg-[#E4E7E5]'
+                            }`}
+                            aria-label={
+                              myActiveStories.length > 0
+                                ? 'Voir ma story'
+                                : 'Créer une story'
+                            }
+                          >
+                            <div className="w-full h-full rounded-full overflow-hidden bg-white p-[1.5px]">
+                              {userProfile?.photoUrl || user?.photoURL ? (
+                                <img
+                                  src={userProfile?.photoUrl || user?.photoURL || ''}
+                                  alt={profileDisplayName}
+                                  referrerPolicy="no-referrer"
+                                  className="w-full h-full rounded-full object-cover"
+                                />
+                              ) : (
+                                <div className="w-full h-full rounded-full bg-[#0F4C3A]/10 text-[#0F4C3A] flex items-center justify-center">
+                                  <Plus className="w-5 h-5" aria-hidden="true" />
+                                </div>
+                              )}
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleOpenCreateStory}
+                            aria-label="Publier une nouvelle story"
+                            className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white border-2 border-white flex items-center justify-center shadow cursor-pointer"
+                          >
+                            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                        <span className="text-[11px] font-medium text-[#14171A] truncate w-full text-center">
+                          {myActiveStories.length > 0 ? 'Ma story' : 'Créer'}
+                        </span>
+                      </div>
+
+                      {/* Active Creator Story Rings */}
+                      {storyGroups
+                        .filter((g) => !user || g.authorUid !== user.uid)
+                        .map((group) => (
+                          <button
+                            key={`story-ring-${group.authorUid}`}
+                            type="button"
+                            onClick={() => handleOpenStoriesForAuthor(group.authorUid)}
+                            className="flex flex-col items-center gap-1.5 shrink-0 w-[68px] group cursor-pointer"
+                            aria-label={`Voir la story de ${group.authorName}`}
+                          >
+                            <div
+                              className={`w-14 h-14 rounded-full p-[2.5px] transition-transform group-hover:scale-[1.03] group-active:scale-95 flex items-center justify-center ${
+                                group.hasUnseen
+                                  ? 'bg-gradient-to-tr from-[#0F4C3A] via-[#15803D] to-[#F59E0B]'
+                                  : 'bg-[#CBD5E1]'
+                              }`}
+                            >
+                              <div className="w-full h-full rounded-full overflow-hidden bg-white p-[1.5px]">
+                                <PublisherAvatar
+                                  name={group.authorName}
+                                  size="md"
+                                  photoUrl={group.authorPhotoUrl}
+                                />
+                              </div>
+                            </div>
+                            <span
+                              className={`text-[11px] truncate w-full text-center ${
+                                group.hasUnseen
+                                  ? 'font-semibold text-[#14171A]'
+                                  : 'font-normal text-[#525C58]'
+                              }`}
+                            >
+                              {group.authorName.split(/\s+/)[0] || group.authorName}
+                            </span>
+                          </button>
+                        ))}
+                    </div>
+                  </section>
+
                   {/* Facebook-style Composer Card */}
                   <div className="bg-white border border-[#E4E7E5] rounded-2xl p-3.5 shadow-[0_2px_10px_rgba(20,23,26,0.04)] space-y-3">
                     <div className="flex items-center gap-2.5">
@@ -4909,14 +5559,22 @@ export default function App() {
                         Que recherchez-vous à Kolda, {userProfile?.firstName || 'membre'} ?
                       </button>
                     </div>
-                    <div className="grid grid-cols-3 gap-1.5 pt-2 border-t border-[#F1F3F2]">
+                    <div className="grid grid-cols-4 gap-1 pt-2 border-t border-[#F1F3F2]">
                       <button
                         type="button"
                         onClick={openPublishModal}
-                        className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-xl hover:bg-[#F7F8F7] text-xs font-semibold text-[#0F4C3A] transition-colors cursor-pointer"
+                        className="min-h-[40px] inline-flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-xl hover:bg-[#F7F8F7] text-[11.5px] sm:text-xs font-semibold text-[#0F4C3A] transition-colors cursor-pointer"
                       >
                         <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
                         <span className="truncate">Publier</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleOpenCreateStory}
+                        className="min-h-[40px] inline-flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-xl hover:bg-[#F7F8F7] text-[11.5px] sm:text-xs font-semibold text-[#B45309] transition-colors cursor-pointer"
+                      >
+                        <Film className="w-4 h-4 shrink-0" aria-hidden="true" />
+                        <span className="truncate">Story</span>
                       </button>
                       <button
                         type="button"
@@ -4924,7 +5582,7 @@ export default function App() {
                           setSearchMode('users');
                           navigateToView('search');
                         }}
-                        className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-xl hover:bg-[#F7F8F7] text-xs font-semibold text-[#14171A] transition-colors cursor-pointer"
+                        className="min-h-[40px] inline-flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-xl hover:bg-[#F7F8F7] text-[11.5px] sm:text-xs font-semibold text-[#14171A] transition-colors cursor-pointer"
                       >
                         <Users className="w-4 h-4 shrink-0 text-[#0284C7]" aria-hidden="true" />
                         <span className="truncate">Membres</span>
@@ -4932,10 +5590,10 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => openDirectChat()}
-                        className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-xl hover:bg-[#F7F8F7] text-xs font-semibold text-[#14171A] transition-colors cursor-pointer"
+                        className="min-h-[40px] inline-flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-xl hover:bg-[#F7F8F7] text-[11.5px] sm:text-xs font-semibold text-[#14171A] transition-colors cursor-pointer"
                       >
                         <MessageSquare className="w-4 h-4 shrink-0 text-[#15803D]" aria-hidden="true" />
-                        <span className="truncate">Chat direct</span>
+                        <span className="truncate">Chat</span>
                       </button>
                     </div>
                   </div>
@@ -5113,6 +5771,7 @@ export default function App() {
                               isFirstPost={idx === 0}
                               isLiked={likedRoomSet.has(room.id)}
                               likeCount={socialStats.likesCountByRoomId[room.id] ?? 0}
+                              shareCount={socialStats.sharesCountByRoomId[room.id] ?? 0}
                               isFollowingOwner={Boolean(
                                 room.ownerUid && followedOwnerSet.has(room.ownerUid)
                               )}
@@ -5123,6 +5782,7 @@ export default function App() {
                               onEdit={handleEditRoom}
                               onContactTrack={handleTrackContact}
                               onToggleLike={handleToggleLikeRoom}
+                              onShare={handleShareRoom}
                               onDwell={(r, ms) => handleRoomDwell(r, ms, 'feed')}
                               onInspect={handleInspectRoom}
                               onRentRequest={scrollToInquiryForm}
@@ -6464,6 +7124,9 @@ export default function App() {
                                   publisherPhotoUrl={ownerPhotoMap[room.ownerUid || '']}
                                   proximityLabel={roomProximityMap[room.id]?.proximityLabel}
                                   isRecent={recentIdsSet.has(room.id)}
+                                  isLiked={likedRoomSet.has(room.id)}
+                                  likeCount={socialStats.likesCountByRoomId[room.id] ?? 0}
+                                  shareCount={socialStats.sharesCountByRoomId[room.id] ?? 0}
                                   isFollowingOwner={Boolean(
                                     room.ownerUid && followedOwnerSet.has(room.ownerUid)
                                   )}
@@ -6473,6 +7136,8 @@ export default function App() {
                                   onAdminChatOwner={handleAdminChatOwner}
                                   onEdit={handleEditRoom}
                                   onContactTrack={handleTrackContact}
+                                  onToggleLike={handleToggleLikeRoom}
+                                  onShare={handleShareRoom}
                                   onInspect={handleInspectRoom}
                                   onRentRequest={scrollToInquiryForm}
                                   onOpenChat={openDirectChat}
@@ -6514,6 +7179,9 @@ export default function App() {
                               publisherPhotoUrl={ownerPhotoMap[room.ownerUid || '']}
                               proximityLabel={roomProximityMap[room.id]?.proximityLabel}
                               isRecent={recentIdsSet.has(room.id)}
+                              isLiked={likedRoomSet.has(room.id)}
+                              likeCount={socialStats.likesCountByRoomId[room.id] ?? 0}
+                              shareCount={socialStats.sharesCountByRoomId[room.id] ?? 0}
                               isFollowingOwner={Boolean(
                                 room.ownerUid && followedOwnerSet.has(room.ownerUid)
                               )}
@@ -6523,6 +7191,8 @@ export default function App() {
                               onAdminChatOwner={handleAdminChatOwner}
                               onEdit={handleEditRoom}
                               onContactTrack={handleTrackContact}
+                              onToggleLike={handleToggleLikeRoom}
+                              onShare={handleShareRoom}
                               onInspect={handleInspectRoom}
                               onRentRequest={scrollToInquiryForm}
                               onOpenChat={openDirectChat}
@@ -6973,51 +7643,109 @@ export default function App() {
 
       {/* Lazy-Loaded Modals */}
       <Suspense fallback={null}>
-        {publisherProfileTarget && (
-          <PublisherProfileModal
-            target={publisherProfileTarget}
-            rooms={rooms}
-            appUrl={appUrl}
+        {publisherProfileTarget && (() => {
+          const targetStories =
+            publisherProfileTarget.ownerUid === '__official_manager__'
+              ? (storiesByAuthorUid[pinnedManagerUser.uid] ?? [])
+              : (storiesByAuthorUid[publisherProfileTarget.ownerUid] ?? []);
+          const targetHasUnseen = targetStories.some(
+            (s) => !storyViewsSummary.viewedByMeSet.has(s.id)
+          );
+          return (
+            <PublisherProfileModal
+              target={publisherProfileTarget}
+              rooms={rooms}
+              appUrl={appUrl}
+              currentUserUid={user?.uid}
+              ownUserProfile={userProfile}
+              ownFallbackDisplayName={profileDisplayName}
+              isAdmin={isAdmin}
+              isFollowing={Boolean(
+                publisherProfileTarget.ownerUid &&
+                  followedOwnerSet.has(publisherProfileTarget.ownerUid)
+              )}
+              followingCount={
+                publisherProfileTarget.ownerUid
+                  ? (socialStats.followingCountByUid[publisherProfileTarget.ownerUid] ?? 0)
+                  : 0
+              }
+              followersCount={
+                publisherProfileTarget.ownerUid
+                  ? (socialStats.followersCountByUid[publisherProfileTarget.ownerUid] ?? 0)
+                  : 0
+              }
+              totalLikesCount={
+                publisherProfileTarget.ownerUid
+                  ? (socialStats.likesCountByOwnerUid[publisherProfileTarget.ownerUid] ?? 0)
+                  : 0
+              }
+              likedRoomIds={likedRoomSet}
+              likesCountByRoomId={socialStats.likesCountByRoomId}
+              sharesCountByRoomId={socialStats.sharesCountByRoomId}
+              proximityMap={Object.fromEntries(
+                Object.entries(roomProximityMap).map(([id, meta]) => [id, meta.proximityLabel])
+              )}
+              onClose={() => setPublisherProfileTarget(null)}
+              onToggleFollow={handleToggleFollowOwner}
+              onInspectRoom={handleInspectRoom}
+              onRentRequest={scrollToInquiryForm}
+              onOpenChat={openDirectChat}
+              onOpenManagerChat={() => openDirectChat()}
+              onAdminChatOwner={handleAdminChatOwner}
+              onContactTrack={handleTrackContact}
+              onToggleLikeRoom={handleToggleLikeRoom}
+              onShareRoom={handleShareRoom}
+              onEditRoom={handleEditRoom}
+              onToggleAvailability={handleToggleRoomAvailability}
+              onToggleVerified={isAdmin ? handleToggleRoomVerified : undefined}
+              onDeleteRoom={handleDeleteRoom}
+              onOpenPublish={openPublishModal}
+              onOpenAccountSettings={() => openProfileTab('menu')}
+              authorStories={targetStories}
+              hasUnseenStories={targetHasUnseen}
+              onOpenStories={handleOpenStoriesForAuthor}
+              onOpenCreateStory={handleOpenCreateStory}
+            />
+          );
+        })()}
+
+        {showStoryCreator && (
+          <StoryCreatorModal
+            open={showStoryCreator}
+            user={user}
+            myRooms={myRooms}
+            allRooms={availableRooms}
+            onClose={() => setShowStoryCreator(false)}
+            onPublishStory={handlePublishStory}
+            onRequireAuth={handleOpenEntryPage}
+          />
+        )}
+
+        {storyViewerAuthorUid && storyGroups.length > 0 && (
+          <StoryViewerModal
+            open={Boolean(storyViewerAuthorUid)}
+            groups={storyGroups}
+            initialAuthorUid={storyViewerAuthorUid}
             currentUserUid={user?.uid}
-            ownUserProfile={userProfile}
-            ownFallbackDisplayName={profileDisplayName}
             isAdmin={isAdmin}
-            isFollowing={Boolean(
-              publisherProfileTarget.ownerUid &&
-                followedOwnerSet.has(publisherProfileTarget.ownerUid)
-            )}
-            followingCount={
-              publisherProfileTarget.ownerUid
-                ? (socialStats.followingCountByUid[publisherProfileTarget.ownerUid] ?? 0)
-                : 0
-            }
-            followersCount={
-              publisherProfileTarget.ownerUid
-                ? (socialStats.followersCountByUid[publisherProfileTarget.ownerUid] ?? 0)
-                : 0
-            }
-            totalLikesCount={
-              publisherProfileTarget.ownerUid
-                ? (socialStats.likesCountByOwnerUid[publisherProfileTarget.ownerUid] ?? 0)
-                : 0
-            }
-            proximityMap={Object.fromEntries(
-              Object.entries(roomProximityMap).map(([id, meta]) => [id, meta.proximityLabel])
-            )}
-            onClose={() => setPublisherProfileTarget(null)}
+            rooms={rooms}
+            followedOwnerSet={followedOwnerSet}
+            storyViewsByStoryId={storyViewsSummary.byStoryId}
+            storyLikeCountById={storyLikesSummary.counts}
+            storyShareCountById={storySharesSummary.counts}
+            storyLikedByMeSet={storyLikesSummary.likedSet}
+            storyViewedByMeSet={storyViewsSummary.viewedByMeSet}
+            appUrl={appUrl}
+            onClose={() => setStoryViewerAuthorUid(null)}
+            onRecordView={handleRecordStoryView}
+            onToggleLike={handleToggleStoryLike}
+            onShareStory={handleShareStory}
+            onDeleteStory={handleDeleteStory}
             onToggleFollow={handleToggleFollowOwner}
-            onInspectRoom={handleInspectRoom}
-            onRentRequest={scrollToInquiryForm}
-            onOpenChat={openDirectChat}
-            onOpenManagerChat={() => openDirectChat()}
-            onAdminChatOwner={handleAdminChatOwner}
-            onContactTrack={handleTrackContact}
-            onEditRoom={handleEditRoom}
-            onToggleAvailability={handleToggleRoomAvailability}
-            onToggleVerified={isAdmin ? handleToggleRoomVerified : undefined}
-            onDeleteRoom={handleDeleteRoom}
-            onOpenPublish={openPublishModal}
-            onOpenAccountSettings={() => openProfileTab('menu')}
+            onOpenAuthorProfile={handleOpenPublisherProfile}
+            onOpenRoom={handleInspectRoom}
+            onOpenCreateStory={handleOpenCreateStory}
+            onReplyAuthor={handleReplyStoryAuthor}
           />
         )}
 
@@ -7039,12 +7767,17 @@ export default function App() {
             isFollowingOwner={Boolean(
               activeInspectedRoom.ownerUid && followedOwnerSet.has(activeInspectedRoom.ownerUid)
             )}
+            isLiked={likedRoomSet.has(activeInspectedRoom.id)}
+            likeCount={socialStats.likesCountByRoomId[activeInspectedRoom.id] ?? 0}
+            shareCount={socialStats.sharesCountByRoomId[activeInspectedRoom.id] ?? 0}
             onToggleFollowOwner={handleToggleFollowOwner}
             onOpenPublisherProfile={handleOpenPublisherProfile}
             onAdminChatOwner={handleAdminChatOwner}
             onEdit={handleEditRoom}
             onDelete={handleDeleteRoom}
             onContactTrack={handleTrackContact}
+            onToggleLike={handleToggleLikeRoom}
+            onShare={handleShareRoom}
             onDwell={(r, ms) => handleRoomDwell(r, ms, 'modal')}
             onClose={() => setInspectedRoom(null)}
             onRentRequest={scrollToInquiryForm}
