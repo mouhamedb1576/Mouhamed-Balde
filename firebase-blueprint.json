@@ -793,6 +793,75 @@
         "photoUrl",
         "updatedAt"
       ]
+    },
+    "UserFollow": {
+      "title": "UserFollow",
+      "description": "Relation publique de suivi entre deux membres (sans donnée personnelle), utilisée pour calculer Abonnements et Suivis en temps réel.",
+      "type": "object",
+      "properties": {
+        "followerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID du membre qui suit"
+        },
+        "targetUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID du membre suivi"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de création"
+        }
+      },
+      "required": [
+        "followerUid",
+        "targetUid",
+        "createdAt"
+      ]
+    },
+    "RoomLike": {
+      "title": "RoomLike",
+      "description": "Mention J'aime d'un membre sur une annonce immobilière, permettant de calculer les compteurs J'aime par annonce et par publieur.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Identifiant de l'annonce aimée"
+        },
+        "roomOwnerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "UID du publieur propriétaire de l'annonce (vide si annonce locale)"
+        },
+        "userUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID du membre ayant aimé l'annonce"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de création"
+        }
+      },
+      "required": [
+        "roomId",
+        "roomOwnerUid",
+        "userUid",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -849,6 +918,18 @@
         "$ref": "#/entities/VoiceCall"
       },
       "description": "Session active d'appel vocal WebRTC privée entre un membre et le gestionnaire (signalisation uniquement)."
+    },
+    "/userFollows/{followId}": {
+      "schema": {
+        "$ref": "#/entities/UserFollow"
+      },
+      "description": "Relations de suivi entre membres (suivis et abonnements), sans exposition de données privées."
+    },
+    "/roomLikes/{likeId}": {
+      "schema": {
+        "$ref": "#/entities/RoomLike"
+      },
+      "description": "Mentions J'aime enregistrées par les membres sur les annonces pour les compteurs temps réel."
     }
   }
 }

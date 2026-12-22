@@ -136,8 +136,8 @@ import {
   type UserRole,
 } from './types';
 import {
-  matchesRoomQuery,
   normalizeSearchText,
+  rankRoomsByQuery,
   rankUsersByQuery,
   type SearchableUserEntry,
 } from './utils/search';
@@ -343,6 +343,14 @@ export default function App() {
   const [heroSearchFocused, setHeroSearchFocused] = useState(false);
   const heroSearchContainerRef = useRef<HTMLDivElement | null>(null);
   const heroSearchInputRef = useRef<HTMLInputElement | null>(null);
+  const [firestoreFollowDocs, setFirestoreFollowDocs] = useState<
+    Array<{ id: string; followerUid: string; targetUid: string }>
+  >([]);
+  const [followDocsReady, setFollowDocsReady] = useState(false);
+  const [firestoreLikeDocs, setFirestoreLikeDocs] = useState<
+    Array<{ id: string; roomId: string; roomOwnerUid: string; userUid: string }>
+  >([]);
+  const [likeDocsReady, setLikeDocsReady] = useState(false);
   const [publicDirectoryProfiles, setPublicDirectoryProfiles] = useState<
     Array<{
       uid: string;
@@ -1463,6 +1471,60 @@ export default function App() {
     return unsubscribe;
   }, [authReady, user, isAdmin]);
 
+  // Shared real-time social counters: follows & room likes
+  useEffect(() => {
+    if (!authReady) return;
+    const path = 'userFollows';
+    const q = query(collection(db, path), limit(500));
+    const unsubscribe = onSnapshot(
+      q,
+      (snap) => {
+        setFirestoreFollowDocs(
+          snap.docs.map((d) => {
+            const data = d.data() as Record<string, unknown>;
+            return {
+              id: d.id,
+              followerUid: String(data.followerUid ?? ''),
+              targetUid: String(data.targetUid ?? ''),
+            };
+          })
+        );
+        setFollowDocsReady(true);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, path);
+      }
+    );
+    return unsubscribe;
+  }, [authReady]);
+
+  useEffect(() => {
+    if (!authReady) return;
+    const path = 'roomLikes';
+    const q = query(collection(db, path), limit(1000));
+    const unsubscribe = onSnapshot(
+      q,
+      (snap) => {
+        setFirestoreLikeDocs(
+          snap.docs.map((d) => {
+            const data = d.data() as Record<string, unknown>;
+            return {
+              id: d.id,
+              roomId: String(data.roomId ?? ''),
+              roomOwnerUid: String(data.roomOwnerUid ?? ''),
+              userUid: String(data.userUid ?? ''),
+            };
+          })
+        );
+        setLikeDocsReady(true);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, path);
+      }
+    );
+    return unsubscribe;
+  }, [authReady]);
+
   // Live listener for renter inquiries ONLY when authenticated as verified Admin
   useEffect(() => {
     if (!authReady || !isAdmin) {
@@ -2306,6 +2368,49 @@ export default function App() {
     setPriceSort('recent');
   };
 
+  const roomSearchRanking = useMemo(() => {
+    const trimmed = searchRoomQuery.trim();
+    if (!trimmed) {
+      return {
+        exactIds: new Set<string>(),
+        fuzzyMatches: [] as Array<{ item: Room & { categoryLabel: string }; score: number }>,
+        spellingSuggestions: [] as string[],
+      };
+    }
+    const items = rooms.map((r) => ({
+      ...r,
+      categoryLabel: ROOM_CATEGORY_LABELS[r.category] || '',
+    }));
+    return rankRoomsByQuery(
+      trimmed,
+      items,
+      ROOM_CATEGORY_LABELS,
+      availableRoomNeighborhoods
+    );
+  }, [rooms, searchRoomQuery, availableRoomNeighborhoods]);
+
+  const sortRoomsList = useCallback(
+    (list: Room[]) => {
+      if (priceSort === 'nearby') {
+        return [...list].sort((a, b) => {
+          if (a.available !== b.available) return a.available ? -1 : 1;
+          const scoreA = roomProximityMap[a.id]?.score ?? 0;
+          const scoreB = roomProximityMap[b.id]?.score ?? 0;
+          if (scoreB !== scoreA) return scoreB - scoreA;
+          return (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0);
+        });
+      }
+      if (priceSort === 'price_asc') {
+        return [...list].sort((a, b) => a.priceMonthFcfa - b.priceMonthFcfa);
+      }
+      if (priceSort === 'price_desc') {
+        return [...list].sort((a, b) => b.priceMonthFcfa - a.priceMonthFcfa);
+      }
+      return [...list].sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+    },
+    [priceSort, roomProximityMap]
+  );
+
   const filteredRooms = useMemo(() => {
     const q = searchRoomQuery.trim();
     const minP = roomMinPrice.trim() ? Number(roomMinPrice.trim()) : 0;
@@ -2338,41 +2443,14 @@ export default function App() {
         if (!hasAll) return false;
       }
 
-      if (
-        q &&
-        !matchesRoomQuery(q, [
-          r.title,
-          r.neighborhood,
-          r.locationDetails,
-          r.description,
-          r.ownerName || '',
-          ROOM_CATEGORY_LABELS[r.category] || '',
-          (r.amenities || []).join(' '),
-          String(r.priceMonthFcfa),
-        ])
-      ) {
+      if (q && !roomSearchRanking.exactIds.has(r.id)) {
         return false;
       }
 
       return true;
     });
 
-    if (priceSort === 'nearby') {
-      return [...list].sort((a, b) => {
-        if (a.available !== b.available) return a.available ? -1 : 1;
-        const scoreA = roomProximityMap[a.id]?.score ?? 0;
-        const scoreB = roomProximityMap[b.id]?.score ?? 0;
-        if (scoreB !== scoreA) return scoreB - scoreA;
-        return (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0);
-      });
-    }
-    if (priceSort === 'price_asc') {
-      return [...list].sort((a, b) => a.priceMonthFcfa - b.priceMonthFcfa);
-    }
-    if (priceSort === 'price_desc') {
-      return [...list].sort((a, b) => b.priceMonthFcfa - a.priceMonthFcfa);
-    }
-    return [...list].sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+    return sortRoomsList(list);
   }, [
     rooms,
     categoryFilter,
@@ -2387,9 +2465,18 @@ export default function App() {
     roomNeighborhoodFilter,
     roomSelectedAmenities,
     searchRoomQuery,
-    priceSort,
-    roomProximityMap,
+    roomSearchRanking.exactIds,
+    sortRoomsList,
   ]);
+
+  const fuzzySuggestionRooms = useMemo(() => {
+    if (!searchRoomQuery.trim() || filteredRooms.length > 0) return [];
+    const byId = new Map(rooms.map((r) => [r.id, r]));
+    return roomSearchRanking.fuzzyMatches
+      .map((m) => byId.get(m.item.id))
+      .filter((r): r is Room => Boolean(r))
+      .slice(0, 6);
+  }, [searchRoomQuery, filteredRooms.length, rooms, roomSearchRanking.fuzzyMatches]);
 
   const availableCount = useMemo(
     () => rooms.filter((r) => r.available).length,
@@ -2518,16 +2605,51 @@ export default function App() {
   );
 
   const handleToggleLikeRoom = (room: Room) => {
-    let nowLiked = false;
+    const uid = user?.uid || '';
+    const wasLiked = likeDocsReady && uid
+      ? firestoreLikeDocs.some((d) => d.roomId === room.id && d.userUid === uid)
+      : userHabits.likedRoomIds.includes(room.id);
+    const nowLiked = !wasLiked;
+
     updateUserHabits((prev) => {
-      const res = toggleLikeRoom(prev, room);
-      nowLiked = res.liked;
-      return res.habits;
+      const has = prev.likedRoomIds.includes(room.id);
+      if (has === nowLiked) return prev;
+      return toggleLikeRoom(prev, room).habits;
     });
+
+    if (uid) {
+      const likeId = `${room.id}_${uid}`;
+      const roomOwnerUid = room.inFirestore ? room.ownerUid || '' : '';
+      if (
+        /^[a-zA-Z0-9_-]{1,128}$/.test(likeId) &&
+        /^[a-zA-Z0-9_-]{1,128}$/.test(room.id) &&
+        roomOwnerUid.length <= 128
+      ) {
+        setFirestoreLikeDocs((prev) => {
+          const filtered = prev.filter((d) => d.id !== likeId);
+          return nowLiked
+            ? [...filtered, { id: likeId, roomId: room.id, roomOwnerUid, userUid: uid }]
+            : filtered;
+        });
+
+        const ref = doc(db, 'roomLikes', likeId);
+        if (nowLiked) {
+          void setDoc(ref, {
+            roomId: room.id,
+            roomOwnerUid,
+            userUid: uid,
+            createdAt: serverTimestamp(),
+          }).catch(() => undefined);
+        } else {
+          void deleteDoc(ref).catch(() => undefined);
+        }
+      }
+    }
+
     showBriefToast(
-      nowLiked ? 'Annonce enregistrée dans vos goûts' : 'Retiré de vos mentions',
+      nowLiked ? "Mention J'aime ajoutée" : 'Mention retirée',
       nowLiked
-        ? 'Votre fil et vos suggestions intelligentes s’adaptent à ce choix.'
+        ? 'Comptabilisé sur la page du publieur et dans vos suggestions.'
         : 'Préférence mise à jour.',
       1200
     );
@@ -2565,25 +2687,55 @@ export default function App() {
   };
 
   const handleToggleFollowOwner = (ownerUid: string, ownerName?: string) => {
-    if (!ownerUid || !user?.uid) return;
-    let nowFollowing = false;
+    if (!ownerUid || !user?.uid || ownerUid === user.uid) return;
+    const uid = user.uid;
+    const wasFollowing = followDocsReady
+      ? firestoreFollowDocs.some((d) => d.followerUid === uid && d.targetUid === ownerUid)
+      : userHabits.followedOwnerUids.includes(ownerUid);
+    const nowFollowing = !wasFollowing;
+
     setUserHabits((prev) => {
+      const has = prev.followedOwnerUids.includes(ownerUid);
+      if (has === nowFollowing) return prev;
       const result = toggleFollowOwner(prev, ownerUid);
-      nowFollowing = result.following;
-      saveUserHabits(user.uid, result.habits);
+      saveUserHabits(uid, result.habits);
       return result.habits;
     });
+
+    const followId = `${uid}_${ownerUid}`;
+    if (
+      /^[a-zA-Z0-9_-]{1,128}$/.test(followId) &&
+      /^[a-zA-Z0-9_-]{1,128}$/.test(ownerUid)
+    ) {
+      setFirestoreFollowDocs((prev) => {
+        const filtered = prev.filter((d) => d.id !== followId);
+        return nowFollowing
+          ? [...filtered, { id: followId, followerUid: uid, targetUid: ownerUid }]
+          : filtered;
+      });
+      const ref = doc(db, 'userFollows', followId);
+      if (nowFollowing) {
+        void setDoc(ref, {
+          followerUid: uid,
+          targetUid: ownerUid,
+          createdAt: serverTimestamp(),
+        }).catch(() => undefined);
+      } else {
+        void deleteDoc(ref).catch(() => undefined);
+      }
+    }
+
     const label = (ownerName || '').trim();
     showBriefToast(
       nowFollowing
         ? label
-          ? `Abonné à ${label}`
-          : 'Abonné'
+          ? `Suivi activé : ${label}`
+          : 'Suivi activé'
         : label
           ? `Vous ne suivez plus ${label}`
-          : 'Abonnement retiré',
+          : 'Suivi retiré',
       nowFollowing
-        ? 'Ses annonces seront priorisées dans votre fil.'
+        ? 'Ses annonces et son compteur de suivis sont mis à jour.'
         : 'Ne plus suivre confirmé.',
       1400
     );
@@ -2609,6 +2761,17 @@ export default function App() {
       ownerName: ownerName || 'Le Labyrinthe Kolda',
       isOfficialManager: isOfficialManager || ownerUid === pinnedManagerUser.uid,
     });
+  };
+
+  const handleOpenOwnProfilePage = () => {
+    if (!user) return;
+    const ownName =
+      [userProfile?.firstName, userProfile?.lastName].filter(Boolean).join(' ').trim() ||
+      user.displayName ||
+      (isAdmin ? 'Le Labyrinthe Kolda' : 'Mon profil');
+    setShowUserSpace(false);
+    setShowNavDrawer(false);
+    handleOpenPublisherProfile(user.uid, ownName, isAdmin);
   };
 
   const handleAdminChatOwner = (ownerUid: string, ownerName: string, room?: Room) => {
@@ -2804,14 +2967,68 @@ export default function App() {
     [rooms, userHabits, userProfile, proximityScoresMap, feedRefreshNonce]
   );
 
+  const socialStats = useMemo(() => {
+    const followersCountByUid: Record<string, number> = {};
+    const followingCountByUid: Record<string, number> = {};
+    const likesCountByRoomId: Record<string, number> = {};
+    const likesCountByOwnerUid: Record<string, number> = {};
+    const myFirestoreFollowedUids: string[] = [];
+    const myFirestoreLikedRoomIds: string[] = [];
+    const currentUid = user?.uid ?? '';
+
+    for (const f of firestoreFollowDocs) {
+      if (f.followerUid) {
+        followingCountByUid[f.followerUid] = (followingCountByUid[f.followerUid] ?? 0) + 1;
+      }
+      if (f.targetUid) {
+        followersCountByUid[f.targetUid] = (followersCountByUid[f.targetUid] ?? 0) + 1;
+      }
+      if (currentUid && f.followerUid === currentUid && f.targetUid) {
+        myFirestoreFollowedUids.push(f.targetUid);
+      }
+    }
+
+    const roomOwnerById = new Map<string, string>();
+    for (const r of rooms) {
+      if (r.id) roomOwnerById.set(r.id, r.ownerUid || '');
+    }
+
+    for (const l of firestoreLikeDocs) {
+      if (!l.roomId) continue;
+      likesCountByRoomId[l.roomId] = (likesCountByRoomId[l.roomId] ?? 0) + 1;
+      const resolvedOwnerUid = l.roomOwnerUid || roomOwnerById.get(l.roomId) || '';
+      if (resolvedOwnerUid) {
+        likesCountByOwnerUid[resolvedOwnerUid] = (likesCountByOwnerUid[resolvedOwnerUid] ?? 0) + 1;
+      }
+      if (currentUid && l.userUid === currentUid) {
+        myFirestoreLikedRoomIds.push(l.roomId);
+      }
+    }
+
+    return {
+      followersCountByUid,
+      followingCountByUid,
+      likesCountByRoomId,
+      likesCountByOwnerUid,
+      myFirestoreFollowedUids,
+      myFirestoreLikedRoomIds,
+    };
+  }, [firestoreFollowDocs, firestoreLikeDocs, rooms, user?.uid]);
+
   const followedOwnerSet = useMemo(
-    () => new Set(userHabits.followedOwnerUids),
-    [userHabits.followedOwnerUids]
+    () =>
+      followDocsReady && user?.uid
+        ? new Set(socialStats.myFirestoreFollowedUids)
+        : new Set(userHabits.followedOwnerUids),
+    [followDocsReady, user?.uid, socialStats.myFirestoreFollowedUids, userHabits.followedOwnerUids]
   );
 
   const likedRoomSet = useMemo(
-    () => new Set(userHabits.likedRoomIds),
-    [userHabits.likedRoomIds]
+    () =>
+      likeDocsReady && user?.uid
+        ? new Set(socialStats.myFirestoreLikedRoomIds)
+        : new Set(userHabits.likedRoomIds),
+    [likeDocsReady, user?.uid, socialStats.myFirestoreLikedRoomIds, userHabits.likedRoomIds]
   );
 
   const followingFeedEntries = useMemo<RankedRoomEntry[]>(
@@ -3789,11 +4006,11 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
-                showActionPreview('Profil');
-                openProfileTab('menu');
+                showActionPreview('Ma page');
+                handleOpenOwnProfilePage();
               }}
-              aria-label="Ouvrir mon profil"
-              title="Profil"
+              aria-label="Ouvrir ma page personnelle"
+              title="Ma page"
               className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full overflow-hidden border-2 border-[#FDE68A]/80 shadow-md bg-[#0F4C3A] text-white flex items-center justify-center shrink-0 hover:scale-105 transition-transform cursor-pointer"
             >
               {userProfile?.photoUrl ? (
@@ -4251,86 +4468,171 @@ export default function App() {
                 </div>
               )}
 
-              {heroSearchFocused &&
-                searchMode === 'rooms' &&
-                searchRoomQuery.trim().length > 0 && (
-                  <div
-                    className="absolute left-0 right-0 top-full mt-2 z-50 bg-white border border-[#E4E7E5] rounded-2xl shadow-2xl overflow-hidden text-left max-h-[62dvh] overflow-y-auto feed-glide-scroll"
-                    role="listbox"
-                    aria-label="Résultats d'annonces"
-                  >
-                    {filteredRooms.length === 0 ? (
-                      <div className="px-4 py-4 text-center space-y-2">
-                        <p className="text-xs text-[#525C58]">
-                          Aucune annonce trouvée pour « {searchRoomQuery.trim()} ».
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setUserSearchQuery(searchRoomQuery);
-                            setSearchMode('users');
-                            setHeroSearchFocused(true);
-                          }}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F4C3A]/10 hover:bg-[#0F4C3A] text-[#0F4C3A] hover:text-white text-xs font-semibold transition-colors cursor-pointer"
-                        >
-                          <Users className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Rechercher « {searchRoomQuery.trim()} » dans les utilisateurs</span>
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="p-2 space-y-0.5">
-                        <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-[#525C58]">
-                          Annonces ({filteredRooms.length})
-                        </p>
-                        {filteredRooms.slice(0, 5).map((room) => (
+              {heroSearchFocused && searchMode === 'rooms' && (
+                <div
+                  className="absolute left-0 right-0 top-full mt-2 z-50 bg-white border border-[#E4E7E5] rounded-2xl shadow-2xl overflow-hidden text-left max-h-[62dvh] overflow-y-auto feed-glide-scroll"
+                  role="listbox"
+                  aria-label="Suggestions et résultats d'annonces"
+                >
+                  {searchRoomQuery.trim().length === 0 ? (
+                    <div className="p-3 space-y-2.5">
+                      <p className="text-[11px] font-semibold text-[#525C58]">
+                        Recherches rapides à Kolda :
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {[
+                          'Sikilo',
+                          'Doumassou',
+                          'Chambre climatisée',
+                          'Chambre ventilée',
+                          'Studio meublé',
+                          'Wifi',
+                        ].map((chip) => (
                           <button
-                            key={`quick-room-${room.id}`}
+                            key={`quick-chip-${chip}`}
                             type="button"
-                            onClick={() => {
-                              const trimmed = searchRoomQuery.trim();
-                              if (trimmed) {
-                                updateUserHabits((prev) => recordSearchQuery(prev, trimmed));
-                              }
-                              setHeroSearchFocused(false);
-                              handleInspectRoom(room);
-                            }}
-                            className="w-full px-2 py-2 rounded-xl hover:bg-[#F7F8F7] flex items-center gap-2.5 text-left transition-colors cursor-pointer"
+                            onClick={() => setSearchRoomQuery(chip)}
+                            className="px-2.5 py-1.5 rounded-lg bg-[#F7F8F7] hover:bg-[#0F4C3A] border border-[#E4E7E5] hover:border-[#0F4C3A] text-xs font-medium text-[#14171A] hover:text-white transition-colors cursor-pointer"
                           >
-                            <img
-                              src={room.imageUrl}
-                              alt={room.title}
-                              referrerPolicy="no-referrer"
-                              className="w-10 h-10 rounded-lg object-cover bg-[#F1F3F2] shrink-0"
-                            />
-                            <div className="flex-1 min-w-0">
-                              <p className="text-sm font-semibold text-[#14171A] truncate">
-                                {room.title}
-                              </p>
-                              <p className="text-[11px] text-[#525C58] truncate tabular-nums">
-                                {room.neighborhood.split(',')[0]} ·{' '}
-                                <strong className="text-[#0F4C3A] font-semibold">
-                                  {formatFcfa(room.priceMonthFcfa)}/mois
-                                </strong>
-                              </p>
-                            </div>
+                            {chip}
                           </button>
                         ))}
                       </div>
-                    )}
+                    </div>
+                  ) : (
+                    <>
+                      {roomSearchRanking.spellingSuggestions.length > 0 && (
+                        <div className="px-3 py-2 bg-[#F7F8F7] border-b border-[#E4E7E5] flex flex-wrap items-center gap-1.5">
+                          <span className="text-[10px] font-semibold uppercase tracking-[0.05em] text-[#525C58]">
+                            Suggestions selon l’orthographe :
+                          </span>
+                          {roomSearchRanking.spellingSuggestions.slice(0, 5).map((sug) => (
+                            <button
+                              key={`hero-room-sug-${sug}`}
+                              type="button"
+                              onClick={() => setSearchRoomQuery(sug)}
+                              className="px-2.5 py-1 rounded-lg bg-white border border-[#0F4C3A]/30 text-[11px] font-semibold text-[#0F4C3A] hover:bg-[#0F4C3A] hover:text-white transition-colors cursor-pointer"
+                            >
+                              {sug}
+                            </button>
+                          ))}
+                        </div>
+                      )}
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setHeroSearchFocused(false);
-                        setSearchMode('rooms');
-                        navigateToView('search');
-                      }}
-                      className="w-full px-4 py-2.5 bg-[#F7F8F7] hover:bg-[#EEF3F0] border-t border-[#E4E7E5] text-xs font-semibold text-[#0F4C3A] text-center cursor-pointer transition-colors"
-                    >
-                      Filtrer par catégorie, prix, quartier & critères ({filteredRooms.length})
-                    </button>
-                  </div>
-                )}
+                      {filteredRooms.length > 0 ? (
+                        <div className="p-2 space-y-0.5">
+                          <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-[#525C58]">
+                            Annonces ({filteredRooms.length})
+                          </p>
+                          {filteredRooms.slice(0, 5).map((room) => (
+                            <button
+                              key={`quick-room-${room.id}`}
+                              type="button"
+                              onClick={() => {
+                                const trimmed = searchRoomQuery.trim();
+                                if (trimmed) {
+                                  updateUserHabits((prev) => recordSearchQuery(prev, trimmed));
+                                }
+                                setHeroSearchFocused(false);
+                                handleInspectRoom(room);
+                              }}
+                              className="w-full px-2 py-2 rounded-xl hover:bg-[#F7F8F7] flex items-center gap-2.5 text-left transition-colors cursor-pointer"
+                            >
+                              <img
+                                src={room.imageUrl}
+                                alt={room.title}
+                                referrerPolicy="no-referrer"
+                                className="w-10 h-10 rounded-lg object-cover bg-[#F1F3F2] shrink-0"
+                              />
+                              <div className="flex-1 min-w-0">
+                                <p className="text-sm font-semibold text-[#14171A] truncate">
+                                  {room.title}
+                                </p>
+                                <p className="text-[11px] text-[#525C58] truncate tabular-nums">
+                                  {room.neighborhood.split(',')[0]} ·{' '}
+                                  <strong className="text-[#0F4C3A] font-semibold">
+                                    {formatFcfa(room.priceMonthFcfa)}/mois
+                                  </strong>
+                                </p>
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      ) : fuzzySuggestionRooms.length > 0 ? (
+                        <div className="p-2 space-y-0.5">
+                          <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-[#92400E]">
+                            Annonces proches selon l’orthographe ({fuzzySuggestionRooms.length})
+                          </p>
+                          {fuzzySuggestionRooms.slice(0, 4).map((room) => (
+                            <button
+                              key={`quick-fuzzy-room-${room.id}`}
+                              type="button"
+                              onClick={() => {
+                                setHeroSearchFocused(false);
+                                handleInspectRoom(room);
+                              }}
+                              className="w-full px-2 py-2 rounded-xl hover:bg-[#FFFBEB] flex items-center gap-2.5 text-left transition-colors cursor-pointer"
+                            >
+                              <img
+                                src={room.imageUrl}
+                                alt={room.title}
+                                referrerPolicy="no-referrer"
+                                className="w-10 h-10 rounded-lg object-cover bg-[#F1F3F2] shrink-0"
+                              />
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <p className="text-sm font-semibold text-[#14171A] truncate">
+                                    {room.title}
+                                  </p>
+                                  <span className="px-1.5 py-0.5 rounded bg-[#FEF3C7] text-[#92400E] text-[9px] font-semibold shrink-0">
+                                    Proche
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-[#525C58] truncate tabular-nums">
+                                  {room.neighborhood.split(',')[0]} ·{' '}
+                                  <strong className="text-[#0F4C3A] font-semibold">
+                                    {formatFcfa(room.priceMonthFcfa)}/mois
+                                  </strong>
+                                </p>
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="px-4 py-4 text-center space-y-2">
+                          <p className="text-xs text-[#525C58]">
+                            Aucune annonce trouvée pour « {searchRoomQuery.trim()} ».
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setUserSearchQuery(searchRoomQuery);
+                              setSearchMode('users');
+                              setHeroSearchFocused(true);
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F4C3A]/10 hover:bg-[#0F4C3A] text-[#0F4C3A] hover:text-white text-xs font-semibold transition-colors cursor-pointer"
+                          >
+                            <Users className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Rechercher « {searchRoomQuery.trim()} » dans les utilisateurs</span>
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHeroSearchFocused(false);
+                      setSearchMode('rooms');
+                      navigateToView('search');
+                    }}
+                    className="w-full px-4 py-2.5 bg-[#F7F8F7] hover:bg-[#EEF3F0] border-t border-[#E4E7E5] text-xs font-semibold text-[#0F4C3A] text-center cursor-pointer transition-colors"
+                  >
+                    Ouvrir la recherche complète ({filteredRooms.length})
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 
@@ -4586,9 +4888,9 @@ export default function App() {
                     <div className="flex items-center gap-2.5">
                       <button
                         type="button"
-                        onClick={() => openProfileTab('menu')}
+                        onClick={handleOpenOwnProfilePage}
                         className="shrink-0 cursor-pointer"
-                        aria-label="Ouvrir mon profil"
+                        aria-label="Ouvrir ma page personnelle"
                       >
                         <PublisherAvatar
                           name={profileDisplayName}
@@ -4810,6 +5112,7 @@ export default function App() {
                               isRecent={recentIdsSet.has(room.id)}
                               isFirstPost={idx === 0}
                               isLiked={likedRoomSet.has(room.id)}
+                              likeCount={socialStats.likesCountByRoomId[room.id] ?? 0}
                               isFollowingOwner={Boolean(
                                 room.ownerUid && followedOwnerSet.has(room.ownerUid)
                               )}
@@ -5711,8 +6014,8 @@ export default function App() {
                           type="search"
                           value={searchRoomQuery}
                           onChange={(e) => setSearchRoomQuery(e.target.value)}
-                          placeholder="Mot-clé, titre, quartier (Sikilo...), équipement..."
-                          className="w-full pl-9 pr-9 py-2.5 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+                          placeholder="Ex: Sikilo, climatisée, studio, 25000..."
+                          className="w-full min-h-[44px] pl-9 pr-9 py-2.5 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
                         />
                         {searchRoomQuery.length > 0 && (
                           <button
@@ -5726,36 +6029,58 @@ export default function App() {
                         )}
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={handleLocateUser}
-                        disabled={locatingUser}
-                        className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 border text-xs font-semibold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 ${
-                          priceSort === 'nearby' || userCoords
-                            ? 'bg-[#0F4C3A] border-[#0F4C3A] text-white'
-                            : 'bg-white border-[#E4E7E5] text-[#0F4C3A] hover:border-[#0F4C3A]'
-                        }`}
-                      >
-                        <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>{locatingUser ? 'Position...' : 'Près de moi'}</span>
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleLocateUser}
+                          disabled={locatingUser}
+                          className={`flex-1 sm:flex-none min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 border text-xs font-semibold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 ${
+                            priceSort === 'nearby' || userCoords
+                              ? 'bg-[#0F4C3A] border-[#0F4C3A] text-white'
+                              : 'bg-white border-[#E4E7E5] text-[#0F4C3A] hover:border-[#0F4C3A]'
+                          }`}
+                        >
+                          <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>{locatingUser ? 'Position...' : 'Près de moi'}</span>
+                        </button>
 
-                      <select
-                        aria-label="Trier les annonces"
-                        value={priceSort}
-                        onChange={(e) =>
-                          setPriceSort(
-                            e.target.value as 'recent' | 'nearby' | 'price_asc' | 'price_desc'
-                          )
-                        }
-                        className="px-3.5 py-2.5 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] focus:outline-none focus:border-[#0F4C3A]"
-                      >
-                        <option value="recent">Plus récentes</option>
-                        <option value="nearby">Près de moi</option>
-                        <option value="price_asc">Prix croissant</option>
-                        <option value="price_desc">Prix décroissant</option>
-                      </select>
+                        <select
+                          aria-label="Trier les annonces"
+                          value={priceSort}
+                          onChange={(e) =>
+                            setPriceSort(
+                              e.target.value as 'recent' | 'nearby' | 'price_asc' | 'price_desc'
+                            )
+                          }
+                          className="flex-1 sm:flex-none min-h-[44px] px-3.5 py-2.5 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] focus:outline-none focus:border-[#0F4C3A]"
+                        >
+                          <option value="recent">Plus récentes</option>
+                          <option value="nearby">Près de moi</option>
+                          <option value="price_asc">Prix croissant</option>
+                          <option value="price_desc">Prix décroissant</option>
+                        </select>
+                      </div>
                     </div>
+
+                    {/* Real-time Orthographic / Phonetic Spelling Suggestions */}
+                    {searchRoomQuery.trim().length > 0 &&
+                      roomSearchRanking.spellingSuggestions.length > 0 && (
+                        <div className="px-3 py-2 rounded-xl bg-[#F7F8F7] border border-[#E4E7E5] flex flex-wrap items-center gap-1.5">
+                          <span className="text-xs font-medium text-[#525C58]">
+                            Suggestions selon l’orthographe :
+                          </span>
+                          {roomSearchRanking.spellingSuggestions.map((sug) => (
+                            <button
+                              key={`room-page-sug-${sug}`}
+                              type="button"
+                              onClick={() => setSearchRoomQuery(sug)}
+                              className="min-h-[34px] px-2.5 py-1 rounded-lg bg-white border border-[#0F4C3A]/30 text-xs font-semibold text-[#0F4C3A] hover:bg-[#0F4C3A] hover:text-white transition-colors cursor-pointer"
+                            >
+                              {sug}
+                            </button>
+                          ))}
+                        </div>
+                      )}
 
                     {/* Category Filter */}
                     <div className="flex items-center gap-1 p-1 bg-[#F1F3F2] rounded-xl overflow-x-auto">
@@ -5768,7 +6093,7 @@ export default function App() {
                             : 'text-[#525C58] hover:text-[#14171A]'
                         }`}
                       >
-                        Toutes catégories ({rooms.length})
+                        Toutes ({rooms.length})
                       </button>
                       {(Object.keys(ROOM_CATEGORY_LABELS) as RoomCategory[]).map((cat) => (
                         <button
@@ -5786,21 +6111,18 @@ export default function App() {
                       ))}
                     </div>
 
-                    {/* Neighborhood + Price Criteria Card */}
-                    <div className="rounded-2xl border border-[#E4E7E5] bg-[#F7F8F7] p-3.5 sm:p-4 space-y-3">
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                        <div>
-                          <label
-                            htmlFor="filter-room-neighborhood"
-                            className="block text-[11px] font-semibold text-[#525C58] mb-1"
-                          >
+                    {/* Essential Criteria Bar: Neighborhood + Quick Budget + Expandable Advanced Options */}
+                    <div className="rounded-2xl border border-[#E4E7E5] bg-[#F7F8F7] p-3.5 space-y-2.5">
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+                        <div className="sm:w-52 shrink-0">
+                          <label htmlFor="filter-room-neighborhood" className="sr-only">
                             Quartier
                           </label>
                           <select
                             id="filter-room-neighborhood"
                             value={roomNeighborhoodFilter}
                             onChange={(e) => setRoomNeighborhoodFilter(e.target.value)}
-                            className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] focus:outline-none focus:border-[#0F4C3A]"
+                            className="w-full min-h-[40px] px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-xs sm:text-sm text-[#14171A] focus:outline-none focus:border-[#0F4C3A]"
                           >
                             <option value="all">Tous les quartiers</option>
                             {availableRoomNeighborhoods.map((area) => (
@@ -5811,51 +6133,8 @@ export default function App() {
                           </select>
                         </div>
 
-                        <div>
-                          <label
-                            htmlFor="filter-room-min-price"
-                            className="block text-[11px] font-semibold text-[#525C58] mb-1"
-                          >
-                            Prix minimum (FCFA / mois)
-                          </label>
-                          <input
-                            id="filter-room-min-price"
-                            type="number"
-                            min={0}
-                            step={5000}
-                            inputMode="numeric"
-                            value={roomMinPrice}
-                            onChange={(e) => setRoomMinPrice(e.target.value)}
-                            placeholder="Ex: 15000"
-                            className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A] tabular-nums"
-                          />
-                        </div>
-
-                        <div>
-                          <label
-                            htmlFor="filter-room-max-price"
-                            className="block text-[11px] font-semibold text-[#525C58] mb-1"
-                          >
-                            Prix maximum (FCFA / mois)
-                          </label>
-                          <input
-                            id="filter-room-max-price"
-                            type="number"
-                            min={0}
-                            step={5000}
-                            inputMode="numeric"
-                            value={roomMaxPrice}
-                            onChange={(e) => setRoomMaxPrice(e.target.value)}
-                            placeholder="Ex: 75000"
-                            className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A] tabular-nums"
-                          />
-                        </div>
-                      </div>
-
-                      {/* Quick Budget Presets & More Criteria Toggle */}
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-[11px] font-medium text-[#525C58] mr-1">
+                        <div className="flex-1 flex flex-wrap items-center gap-1.5">
+                          <span className="text-[11px] font-medium text-[#525C58] mr-0.5">
                             Budget :
                           </span>
                           {[
@@ -5875,7 +6154,7 @@ export default function App() {
                                   setRoomMinPrice(preset.min);
                                   setRoomMaxPrice(preset.max);
                                 }}
-                                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer tabular-nums ${
+                                className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer tabular-nums ${
                                   active
                                     ? 'bg-[#0F4C3A] border-[#0F4C3A] text-white'
                                     : 'bg-white border-[#E4E7E5] text-[#14171A] hover:border-[#0F4C3A]'
@@ -5887,12 +6166,15 @@ export default function App() {
                           })}
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 shrink-0">
                           <button
                             type="button"
                             onClick={() => setShowMoreRoomFilters((v) => !v)}
-                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
-                              showMoreRoomFilters || activeExtraRoomFilterCount > 0
+                            className={`min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
+                              showMoreRoomFilters ||
+                              activeExtraRoomFilterCount > 0 ||
+                              roomMinPrice.trim().length > 0 ||
+                              roomMaxPrice.trim().length > 0
                                 ? 'bg-[#0F4C3A]/10 border-[#0F4C3A]/40 text-[#0F4C3A]'
                                 : 'bg-white border-[#E4E7E5] text-[#14171A] hover:border-[#0F4C3A]'
                             }`}
@@ -5910,7 +6192,7 @@ export default function App() {
                             <button
                               type="button"
                               onClick={handleResetAllRoomFilters}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-[#E4E7E5] hover:border-[#8C3B2B] text-xs font-medium text-[#8C3B2B] cursor-pointer"
+                              className="min-h-[40px] inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-[#E4E7E5] hover:border-[#8C3B2B] text-xs font-medium text-[#8C3B2B] cursor-pointer"
                             >
                               <RotateCcw className="w-3 h-3" aria-hidden="true" />
                               <span>Réinitialiser</span>
@@ -5919,9 +6201,51 @@ export default function App() {
                         </div>
                       </div>
 
-                      {/* Expandable Extra Criteria */}
+                      {/* Expandable Extra Criteria (including manual min/max price) */}
                       {showMoreRoomFilters && (
                         <div className="pt-3 border-t border-[#E4E7E5] space-y-3">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div>
+                              <label
+                                htmlFor="filter-room-min-price"
+                                className="block text-[11px] font-semibold text-[#525C58] mb-1"
+                              >
+                                Prix minimum (FCFA / mois)
+                              </label>
+                              <input
+                                id="filter-room-min-price"
+                                type="number"
+                                min={0}
+                                step={5000}
+                                inputMode="numeric"
+                                value={roomMinPrice}
+                                onChange={(e) => setRoomMinPrice(e.target.value)}
+                                placeholder="Ex: 15000"
+                                className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A] tabular-nums"
+                              />
+                            </div>
+
+                            <div>
+                              <label
+                                htmlFor="filter-room-max-price"
+                                className="block text-[11px] font-semibold text-[#525C58] mb-1"
+                              >
+                                Prix maximum (FCFA / mois)
+                              </label>
+                              <input
+                                id="filter-room-max-price"
+                                type="number"
+                                min={0}
+                                step={5000}
+                                inputMode="numeric"
+                                value={roomMaxPrice}
+                                onChange={(e) => setRoomMaxPrice(e.target.value)}
+                                placeholder="Ex: 75000"
+                                className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A] tabular-nums"
+                              />
+                            </div>
+                          </div>
+
                           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
                             <label className="inline-flex items-center gap-2 text-xs font-medium text-[#14171A] cursor-pointer select-none">
                               <input
@@ -6082,17 +6406,85 @@ export default function App() {
                   </div>
 
                   {filteredRooms.length === 0 ? (
-                    <div className="mt-7 p-8 sm:p-10 text-center border border-[#E4E7E5] rounded-2xl bg-[#F7F8F7]">
-                      <p className="text-sm font-medium text-[#14171A]">
-                        Aucune annonce ne correspond à vos critères actuels.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={handleResetAllRoomFilters}
-                        className="mt-3 px-4 py-2 bg-white border border-[#E4E7E5] text-xs font-medium rounded-lg hover:bg-[#F1F3F2] cursor-pointer"
-                      >
-                        Réinitialiser tous les critères
-                      </button>
+                    <div className="mt-7 space-y-6">
+                      <div className="p-6 sm:p-8 text-center border border-[#E4E7E5] rounded-2xl bg-[#F7F8F7] space-y-3">
+                        <p className="text-sm font-medium text-[#14171A]">
+                          Aucune annonce exacte ne correspond à « {searchRoomQuery.trim() || 'vos critères'} ».
+                        </p>
+                        {roomSearchRanking.spellingSuggestions.length > 0 && (
+                          <div className="flex flex-wrap items-center justify-center gap-1.5">
+                            <span className="text-xs text-[#525C58]">Essayez plutôt :</span>
+                            {roomSearchRanking.spellingSuggestions.map((sug) => (
+                              <button
+                                key={`empty-sug-${sug}`}
+                                type="button"
+                                onClick={() => setSearchRoomQuery(sug)}
+                                className="px-2.5 py-1 rounded-lg bg-white border border-[#0F4C3A]/30 text-xs font-semibold text-[#0F4C3A] hover:bg-[#0F4C3A] hover:text-white transition-colors cursor-pointer"
+                              >
+                                {sug}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        <div>
+                          <button
+                            type="button"
+                            onClick={handleResetAllRoomFilters}
+                            className="px-4 py-2 bg-white border border-[#E4E7E5] text-xs font-semibold rounded-lg hover:bg-[#F1F3F2] cursor-pointer"
+                          >
+                            Réinitialiser tous les critères
+                          </button>
+                        </div>
+                      </div>
+
+                      {fuzzySuggestionRooms.length > 0 && (
+                        <div>
+                          <h2 className="text-xs font-semibold uppercase tracking-[0.06em] text-[#92400E] mb-3 flex items-center gap-1.5">
+                            <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>
+                              Annonces proches selon l’orthographe ({fuzzySuggestionRooms.length})
+                            </span>
+                          </h2>
+                          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                            {fuzzySuggestionRooms.map((room) => {
+                              const canManage = Boolean(
+                                user && room.inFirestore && (isAdmin || room.ownerUid === user.uid)
+                              );
+                              const canFollowOwner = Boolean(
+                                user && room.ownerUid && room.ownerUid !== user.uid
+                              );
+                              return (
+                                <RoomCard
+                                  key={`fuzzy-${room.id}`}
+                                  room={room}
+                                  appUrl={appUrl}
+                                  isAdmin={isAdmin}
+                                  canManage={canManage}
+                                  currentUserUid={user?.uid}
+                                  publisherPhotoUrl={ownerPhotoMap[room.ownerUid || '']}
+                                  proximityLabel={roomProximityMap[room.id]?.proximityLabel}
+                                  isRecent={recentIdsSet.has(room.id)}
+                                  isFollowingOwner={Boolean(
+                                    room.ownerUid && followedOwnerSet.has(room.ownerUid)
+                                  )}
+                                  canFollowOwner={canFollowOwner}
+                                  onToggleFollowOwner={handleToggleFollowOwner}
+                                  onOpenPublisherProfile={handleOpenPublisherProfile}
+                                  onAdminChatOwner={handleAdminChatOwner}
+                                  onEdit={handleEditRoom}
+                                  onContactTrack={handleTrackContact}
+                                  onInspect={handleInspectRoom}
+                                  onRentRequest={scrollToInquiryForm}
+                                  onOpenChat={openDirectChat}
+                                  onToggleAvailability={handleToggleRoomAvailability}
+                                  onToggleVerified={isAdmin ? handleToggleRoomVerified : undefined}
+                                  onDelete={handleDeleteRoom}
+                                />
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   ) : (
                     <div className="mt-7">
@@ -6297,10 +6689,10 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => openProfileTab('menu')}
+              onClick={handleOpenOwnProfilePage}
               className="text-white hover:text-[#FDE68A] underline underline-offset-4 cursor-pointer"
             >
-              Mon Profil
+              Ma page
             </button>
           </div>
         </div>
@@ -6433,6 +6825,7 @@ export default function App() {
         onNavigate={navigateToView}
         onOpenPublish={openPublishModal}
         onOpenProfile={openProfileTab}
+        onOpenOwnPage={handleOpenOwnProfilePage}
         onOpenPrivacy={() => setShowPrivacyModal(true)}
         onSignOut={handleSignOut}
       />
@@ -6586,11 +6979,28 @@ export default function App() {
             rooms={rooms}
             appUrl={appUrl}
             currentUserUid={user?.uid}
+            ownUserProfile={userProfile}
+            ownFallbackDisplayName={profileDisplayName}
             isAdmin={isAdmin}
             isFollowing={Boolean(
               publisherProfileTarget.ownerUid &&
                 followedOwnerSet.has(publisherProfileTarget.ownerUid)
             )}
+            followingCount={
+              publisherProfileTarget.ownerUid
+                ? (socialStats.followingCountByUid[publisherProfileTarget.ownerUid] ?? 0)
+                : 0
+            }
+            followersCount={
+              publisherProfileTarget.ownerUid
+                ? (socialStats.followersCountByUid[publisherProfileTarget.ownerUid] ?? 0)
+                : 0
+            }
+            totalLikesCount={
+              publisherProfileTarget.ownerUid
+                ? (socialStats.likesCountByOwnerUid[publisherProfileTarget.ownerUid] ?? 0)
+                : 0
+            }
             proximityMap={Object.fromEntries(
               Object.entries(roomProximityMap).map(([id, meta]) => [id, meta.proximityLabel])
             )}
@@ -6607,6 +7017,7 @@ export default function App() {
             onToggleVerified={isAdmin ? handleToggleRoomVerified : undefined}
             onDeleteRoom={handleDeleteRoom}
             onOpenPublish={openPublishModal}
+            onOpenAccountSettings={() => openProfileTab('menu')}
           />
         )}
 
@@ -6689,6 +7100,7 @@ export default function App() {
             chatUnreadCount={chatUnreadCount}
             onOpenChat={() => openDirectChat()}
             onInspectRoom={handleInspectRoom}
+            onOpenOwnPage={handleOpenOwnProfilePage}
             onSignOut={handleSignOut}
           />
         )}

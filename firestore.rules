@@ -358,6 +358,35 @@ service cloud.firestore {
       data.createdAt is timestamp;
     }
 
+    // --- Validation Blueprint: Public Follow Relationship (Zero PII) ---
+    function isValidUserFollow(data) {
+      return data.keys().hasAll([
+        'followerUid', 'targetUid', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'followerUid', 'targetUid', 'createdAt'
+      ]) &&
+      isValidId(data.followerUid) &&
+      isValidId(data.targetUid) &&
+      data.createdAt is timestamp;
+    }
+
+    // --- Validation Blueprint: Public Room Like (Zero PII) ---
+    function isValidRoomLike(data) {
+      return data.keys().hasAll([
+        'roomId', 'roomOwnerUid', 'userUid', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'roomId', 'roomOwnerUid', 'userUid', 'createdAt'
+      ]) &&
+      isValidId(data.roomId) &&
+      data.roomOwnerUid is string &&
+      data.roomOwnerUid.size() <= 128 &&
+      data.roomOwnerUid.matches('^[a-zA-Z0-9_\\-]*$') &&
+      isValidId(data.userUid) &&
+      data.createdAt is timestamp;
+    }
+
     // --- Collection: admins ---
     match /admins/{adminId} {
       allow get: if isValidId(adminId) && isVerifiedUser() && (request.auth.uid == adminId || isAdmin());
@@ -813,6 +842,55 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isValidId(userId) && isSignedIn() && (request.auth.uid == userId || isAdmin());
       }
+    }
+
+    // --- Collection: userFollows (Public follow graph, zero PII) ---
+    match /userFollows/{followId} {
+      allow get: if isValidId(followId);
+      allow list: if true;
+
+      allow create: if isSignedIn() &&
+        isValidId(followId) &&
+        isValidUserFollow(incoming()) &&
+        followId == incoming().followerUid + '_' + incoming().targetUid &&
+        incoming().followerUid == request.auth.uid &&
+        incoming().targetUid != request.auth.uid &&
+        incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isSignedIn() &&
+        isValidId(followId) &&
+        (existing().followerUid == request.auth.uid || isAdmin());
+    }
+
+    // --- Collection: roomLikes (Public room like counter, zero PII) ---
+    match /roomLikes/{likeId} {
+      allow get: if isValidId(likeId);
+      allow list: if true;
+
+      allow create: if isSignedIn() &&
+        isValidId(likeId) &&
+        isValidRoomLike(incoming()) &&
+        likeId == incoming().roomId + '_' + incoming().userUid &&
+        incoming().userUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        (
+          (
+            exists(/databases/$(database)/documents/rooms/$(incoming().roomId)) &&
+            get(/databases/$(database)/documents/rooms/$(incoming().roomId)).data.ownerUid == incoming().roomOwnerUid
+          ) ||
+          (
+            !exists(/databases/$(database)/documents/rooms/$(incoming().roomId)) &&
+            incoming().roomOwnerUid == ''
+          )
+        );
+
+      allow update: if false;
+
+      allow delete: if isSignedIn() &&
+        isValidId(likeId) &&
+        (existing().userUid == request.auth.uid || isAdmin());
     }
   }
 }

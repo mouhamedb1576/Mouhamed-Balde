@@ -3,12 +3,14 @@ import { doc, getDoc } from 'firebase/firestore';
 import {
   BadgeCheck,
   Grid3X3,
+  Heart,
   LayoutList,
   Mail,
   MapPin,
   MessageSquare,
   Phone,
   Plus,
+  Settings,
   ShieldCheck,
   UserRound,
   X,
@@ -31,8 +33,13 @@ interface PublisherProfileModalProps {
   rooms: Room[];
   appUrl: string;
   currentUserUid?: string | null;
+  ownUserProfile?: UserProfile | null;
+  ownFallbackDisplayName?: string;
   isAdmin: boolean;
   isFollowing: boolean;
+  followingCount?: number;
+  followersCount?: number;
+  totalLikesCount?: number;
   proximityMap: Record<string, string | null | undefined>;
   onClose: () => void;
   onToggleFollow: (ownerUid: string, ownerName?: string) => void;
@@ -47,6 +54,7 @@ interface PublisherProfileModalProps {
   onToggleVerified?: (room: Room) => void;
   onDeleteRoom?: (room: Room) => void;
   onOpenPublish?: () => void;
+  onOpenAccountSettings?: () => void;
 }
 
 export function PublisherProfileModal({
@@ -54,8 +62,13 @@ export function PublisherProfileModal({
   rooms,
   appUrl,
   currentUserUid,
+  ownUserProfile,
+  ownFallbackDisplayName,
   isAdmin,
   isFollowing,
+  followingCount = 0,
+  followersCount = 0,
+  totalLikesCount = 0,
   proximityMap,
   onClose,
   onToggleFollow,
@@ -70,6 +83,7 @@ export function PublisherProfileModal({
   onToggleVerified,
   onDeleteRoom,
   onOpenPublish,
+  onOpenAccountSettings,
 }: PublisherProfileModalProps) {
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [memberProfile, setMemberProfile] = useState<Partial<UserProfile> | null>(null);
@@ -191,30 +205,33 @@ export function PublisherProfileModal({
     currentUserUid && target.ownerUid && !isSyntheticManagerId && currentUserUid === target.ownerUid
   );
   const canFollow = Boolean(currentUserUid && target.ownerUid && !isSyntheticManagerId && !isOwnProfile);
+  const resolvedMemberProfile = isOwnProfile && ownUserProfile ? ownUserProfile : memberProfile;
   const profileFullName =
-    memberProfile && (memberProfile.firstName || memberProfile.lastName)
-      ? `${memberProfile.firstName || ''} ${memberProfile.lastName || ''}`.trim()
+    resolvedMemberProfile && (resolvedMemberProfile.firstName || resolvedMemberProfile.lastName)
+      ? `${resolvedMemberProfile.firstName || ''} ${resolvedMemberProfile.lastName || ''}`.trim()
       : '';
   const displayName =
+    (isOwnProfile ? profileFullName || ownFallbackDisplayName?.trim() : '') ||
     publisherRooms.find((r) => r.ownerName?.trim())?.ownerName?.trim() ||
     profileFullName ||
     target.ownerName.trim() ||
     'Le Labyrinthe Kolda';
   const roleLabel = isManagerProfile
     ? 'Gestionnaire officiel · Le Labyrinthe Kolda'
-    : memberProfile?.role === 'bailleur'
+    : resolvedMemberProfile?.role === 'bailleur'
       ? 'Bailleur inscrit'
-      : memberProfile?.role === 'locataire'
+      : resolvedMemberProfile?.role === 'locataire'
         ? 'Locataire inscrit'
         : null;
   const adminMemberPhone = isAdmin && !isOwnProfile ? (memberProfile?.phone || '').trim() : '';
   const adminMemberEmail = isAdmin && !isOwnProfile ? (memberProfile?.email || '').trim() : '';
-  const publicMemberLocation = !isOwnProfile
-    ? [memberProfile?.neighborhood, memberProfile?.region]
-        .map((s) => (s || '').trim())
-        .filter(Boolean)
-        .join(', ')
-    : '';
+  const publicMemberLocation = [
+    resolvedMemberProfile?.neighborhood,
+    resolvedMemberProfile?.region,
+  ]
+    .map((s) => (s || '').trim())
+    .filter(Boolean)
+    .join(', ');
 
   return (
     <div
@@ -241,42 +258,67 @@ export function PublisherProfileModal({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 text-[#525C58] hover:text-[#14171A] rounded-lg hover:bg-[#F1F3F2] transition-colors cursor-pointer shrink-0"
+            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#525C58] hover:text-[#14171A] rounded-lg hover:bg-[#F1F3F2] transition-colors cursor-pointer shrink-0"
             aria-label="Fermer le profil"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Instagram Profile Header */}
+        {/* Personal & Public Profile Header */}
         <div className="px-4 sm:px-6 pt-5 pb-4">
-          <div className="flex items-center gap-5 sm:gap-8">
-            <PublisherAvatar name={displayName} size="lg" photoUrl={memberProfile?.photoUrl} />
+          <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-7">
+            <div className="flex items-center gap-4 sm:gap-0">
+              <PublisherAvatar
+                name={displayName}
+                size="lg"
+                photoUrl={resolvedMemberProfile?.photoUrl}
+              />
+              <div className="sm:hidden min-w-0">
+                <div className="text-sm font-bold text-[#14171A] truncate">{displayName}</div>
+                <div className="text-xs text-[#0F4C3A] font-medium">
+                  {isOwnProfile
+                    ? 'Votre page personnelle'
+                    : isManagerProfile
+                      ? 'Compte officiel épinglé'
+                      : 'Membre Le Labyrinthe Kolda'}
+                </div>
+              </div>
+            </div>
 
-            {/* 3-Column Real Stats (No fake followers!) */}
-            <div className="flex-1 grid grid-cols-3 gap-2 text-center">
-              <div>
-                <div className="text-lg sm:text-xl font-bold text-[#14171A] tabular-nums leading-tight">
+            {/* 4-Column Social Stats: Publications · Abonnements · Suivis · J'aime */}
+            <div className="flex-1 grid grid-cols-4 gap-1.5 sm:gap-3 text-center">
+              <div className="py-1.5 px-1">
+                <div className="text-base sm:text-xl font-bold text-[#14171A] tabular-nums leading-tight">
                   {stats.total}
                 </div>
-                <div className="text-[11px] sm:text-xs text-[#525C58]">
+                <div className="text-[10.5px] sm:text-xs text-[#525C58] truncate">
                   {stats.total > 1 ? 'Publications' : 'Publication'}
                 </div>
               </div>
-              <div>
-                <div className="text-lg sm:text-xl font-bold text-[#0F4C3A] tabular-nums leading-tight">
-                  {stats.availableCount}
+              <div className="py-1.5 px-1">
+                <div className="text-base sm:text-xl font-bold text-[#14171A] tabular-nums leading-tight">
+                  {followingCount}
                 </div>
-                <div className="text-[11px] sm:text-xs text-[#525C58]">
-                  {stats.availableCount > 1 ? 'Disponibles' : 'Disponible'}
+                <div className="text-[10.5px] sm:text-xs text-[#525C58] truncate">
+                  {followingCount > 1 ? 'Abonnements' : 'Abonnement'}
                 </div>
               </div>
-              <div>
-                <div className="text-lg sm:text-xl font-bold text-[#14171A] tabular-nums leading-tight">
-                  {stats.neighborhoods.length}
+              <div className="py-1.5 px-1">
+                <div className="text-base sm:text-xl font-bold text-[#0F4C3A] tabular-nums leading-tight">
+                  {followersCount}
                 </div>
-                <div className="text-[11px] sm:text-xs text-[#525C58]">
-                  {stats.neighborhoods.length > 1 ? 'Quartiers' : 'Quartier'}
+                <div className="text-[10.5px] sm:text-xs text-[#525C58] truncate">
+                  {followersCount > 1 ? 'Suivis' : 'Suivi'}
+                </div>
+              </div>
+              <div className="py-1.5 px-1">
+                <div className="text-base sm:text-xl font-bold text-[#B91C1C] tabular-nums leading-tight inline-flex items-center justify-center gap-1">
+                  <Heart className="w-3.5 h-3.5 fill-[#B91C1C] text-[#B91C1C] shrink-0" aria-hidden="true" />
+                  <span>{totalLikesCount}</span>
+                </div>
+                <div className="text-[10.5px] sm:text-xs text-[#525C58] truncate">
+                  J’aime
                 </div>
               </div>
             </div>
@@ -293,13 +335,18 @@ export function PublisherProfileModal({
               )}
               <span className="text-xs text-[#525C58]">
                 {isOwnProfile
-                  ? 'Votre page publique'
+                  ? 'Votre page personnelle'
                   : isManagerProfile
                     ? 'Compte officiel épinglé'
                     : stats.total > 0
                       ? 'Publieur sur Le Labyrinthe Kolda'
                       : 'Membre sur Le Labyrinthe Kolda'}
               </span>
+              {stats.availableCount > 0 && (
+                <span className="text-xs font-medium text-[#0F4C3A] tabular-nums">
+                  · {stats.availableCount} {stats.availableCount > 1 ? 'dispos' : 'dispo'}
+                </span>
+              )}
               {stats.verifiedCount > 0 && (
                 <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0F4C3A]">
                   <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
@@ -430,10 +477,24 @@ export function PublisherProfileModal({
                   onClose();
                   onOpenPublish();
                 }}
-                className="flex-1 min-w-[160px] min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                className="flex-1 min-w-[140px] min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Plus className="w-4 h-4" aria-hidden="true" />
                 <span>Nouvelle publication</span>
+              </button>
+            )}
+
+            {isOwnProfile && onOpenAccountSettings && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenAccountSettings();
+                }}
+                className="flex-1 min-w-[140px] min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#F7F8F7] hover:bg-[#EEF2F0] border border-[#E4E7E5] text-[#14171A] text-xs font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Settings className="w-4 h-4 text-[#0F4C3A]" aria-hidden="true" />
+                <span>Paramètres & Mon compte</span>
               </button>
             )}
           </div>

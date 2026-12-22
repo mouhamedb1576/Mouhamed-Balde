@@ -45,6 +45,7 @@ interface FacebookFeedPostProps {
   isRecent?: boolean;
   isFirstPost?: boolean;
   isLiked?: boolean;
+  likeCount?: number;
   isFollowingOwner?: boolean;
   canFollowOwner?: boolean;
   onInspect: (room: Room) => void;
@@ -91,6 +92,7 @@ export function FacebookFeedPost({
   isRecent,
   isFirstPost = false,
   isLiked = false,
+  likeCount = 0,
   isFollowingOwner = false,
   canFollowOwner = false,
   onInspect,
@@ -500,7 +502,10 @@ export function FacebookFeedPost({
             className={`w-4 h-4 shrink-0 ${isLiked ? 'fill-[#B91C1C] text-[#B91C1C]' : ''}`}
             aria-hidden="true"
           />
-          <span className="truncate">{isLiked ? 'Aimé' : "J'aime"}</span>
+          <span className="truncate tabular-nums">
+            {isLiked ? 'Aimé' : "J'aime"}
+            {likeCount > 0 ? ` · ${likeCount}` : ''}
+          </span>
         </button>
 
         {onOpenChat ? (

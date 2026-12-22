@@ -30,6 +30,7 @@ interface NavigationDrawerProps {
   onNavigate: (view: AppView) => void;
   onOpenPublish: () => void;
   onOpenProfile: (tab?: 'menu' | 'profile' | 'messages' | 'listings') => void;
+  onOpenOwnPage?: () => void;
   onOpenPrivacy: () => void;
   onSignOut: () => Promise<void>;
 }
@@ -47,6 +48,7 @@ export function NavigationDrawer({
   onNavigate,
   onOpenPublish,
   onOpenProfile,
+  onOpenOwnPage,
   onOpenPrivacy,
   onSignOut,
 }: NavigationDrawerProps) {
@@ -158,9 +160,13 @@ export function NavigationDrawer({
             type="button"
             onClick={() => {
               onClose();
-              onOpenProfile('menu');
+              if (onOpenOwnPage) {
+                onOpenOwnPage();
+              } else {
+                onOpenProfile('menu');
+              }
             }}
-            className="flex items-center gap-3 min-w-0 text-left cursor-pointer"
+            className="flex items-center gap-3 min-w-0 text-left cursor-pointer group"
           >
             <div className="w-11 h-11 rounded-full overflow-hidden border border-[#0F4C3A]/30 bg-[#0F4C3A] text-white flex items-center justify-center shrink-0">
               {photoUrl ? (

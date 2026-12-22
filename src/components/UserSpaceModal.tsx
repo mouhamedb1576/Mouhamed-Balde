@@ -93,6 +93,7 @@ interface UserSpaceModalProps {
   chatUnreadCount?: number;
   onOpenChat?: () => void;
   onInspectRoom: (room: Room) => void;
+  onOpenOwnPage?: () => void;
   onSignOut: () => Promise<void>;
 }
 
@@ -121,6 +122,7 @@ export function UserSpaceModal({
   chatUnreadCount = 0,
   onOpenChat,
   onInspectRoom,
+  onOpenOwnPage,
   onSignOut,
 }: UserSpaceModalProps) {
   const [activeTab, setActiveTab] = useState<UserSpaceTab>(initialTab);
@@ -370,7 +372,18 @@ export function UserSpaceModal({
         {/* Header with Unique Identity Summary */}
         <div className="px-5 py-4 sm:px-6 border-b border-[#E4E7E5] bg-[#F7F8F7] flex items-center justify-between gap-4">
           <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-12 h-12 rounded-full overflow-hidden border border-[#0F4C3A]/30 bg-[#0F4C3A] text-white flex items-center justify-center shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                if (onOpenOwnPage) {
+                  onClose();
+                  onOpenOwnPage();
+                }
+              }}
+              aria-label="Voir ma page personnelle"
+              title="Voir ma page personnelle"
+              className="w-12 h-12 rounded-full overflow-hidden border border-[#0F4C3A]/30 bg-[#0F4C3A] text-white flex items-center justify-center shrink-0 hover:scale-105 hover:ring-2 hover:ring-[#0F4C3A]/35 transition-all cursor-pointer"
+            >
               {photoUrl ? (
                 <img
                   src={photoUrl}
@@ -381,7 +394,7 @@ export function UserSpaceModal({
               ) : (
                 <span className="font-display text-base font-semibold">{initials}</span>
               )}
-            </div>
+            </button>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <h2 className="font-display text-lg font-semibold text-[#14171A] truncate">

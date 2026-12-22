@@ -330,3 +330,213 @@ export function matchesRoomQuery(query: string, searchableFields: string[]): boo
     });
   });
 }
+
+export interface RoomSearchableItem {
+  id: string;
+  title: string;
+  neighborhood: string;
+  locationDetails?: string;
+  description: string;
+  ownerName?: string;
+  categoryLabel: string;
+  amenities: string[];
+  priceMonthFcfa: number;
+}
+
+const ROOM_COMMON_TERMS = [
+  'Climatisation',
+  'Ventilateur',
+  'Wifi',
+  'Meublé',
+  'Douche interne',
+  'Carrelage',
+  'Compteur individuel',
+  'Cuisine équipée',
+  'Sécurisé',
+  'Chambre',
+  'Studio',
+  'Suite',
+  'Maison',
+];
+
+export function rankRoomsByQuery<T extends RoomSearchableItem>(
+  query: string,
+  items: T[],
+  categoryLabels: Record<string, string>,
+  neighborhoodNames: string[]
+): {
+  exactIds: Set<string>;
+  fuzzyMatches: Array<{ item: T; score: number }>;
+  spellingSuggestions: string[];
+} {
+  const qNorm = normalizeSearchText(query);
+  if (!qNorm) {
+    return { exactIds: new Set<string>(), fuzzyMatches: [], spellingSuggestions: [] };
+  }
+
+  const qTokens = qNorm.split(' ').filter(Boolean);
+  const qPhonetic = phoneticNormalizeFr(qNorm);
+
+  // Build deduplicated spelling dictionary from categories, Kolda neighborhoods, room titles, amenities & common terms
+  const dictionary = new Map<string, { raw: string; norm: string; words: string[]; priority: number }>();
+  const addCandidate = (raw: string, priority: number) => {
+    const clean = raw.trim();
+    if (!clean || clean.length < 3) return;
+    const norm = normalizeSearchText(clean);
+    if (!norm) return;
+    const existing = dictionary.get(norm);
+    if (!existing || priority > existing.priority) {
+      dictionary.set(norm, {
+        raw: clean,
+        norm,
+        words: norm.split(' ').filter(Boolean),
+        priority,
+      });
+    }
+  };
+
+  Object.values(categoryLabels).forEach((lbl) => addCandidate(lbl, 1.15));
+  neighborhoodNames.forEach((n) => addCandidate(n.split(',')[0].trim(), 1.2));
+  ROOM_COMMON_TERMS.forEach((t) => addCandidate(t, 1.05));
+  items.forEach((item) => {
+    addCandidate(item.neighborhood.split(',')[0].trim(), 1.15);
+    addCandidate(item.title, 0.95);
+    item.amenities.forEach((am) => addCandidate(am, 1.0));
+  });
+
+  // Score dictionary candidates against user typing for orthographic/phonetic spelling suggestions
+  const suggestionScores = new Map<string, number>();
+  for (const cand of dictionary.values()) {
+    if (cand.norm === qNorm) continue;
+
+    let bestScore = 0;
+    if (cand.norm.startsWith(qNorm)) {
+      bestScore = Math.max(bestScore, 780 * cand.priority);
+    } else if (cand.words.some((w) => w.startsWith(qNorm))) {
+      bestScore = Math.max(bestScore, 700 * cand.priority);
+    } else if (qNorm.length >= 3 && cand.norm.includes(qNorm)) {
+      bestScore = Math.max(bestScore, 610 * cand.priority);
+    }
+
+    // Phonetic or typo-tolerant match per typed token (and whole query)
+    for (const tok of qTokens) {
+      if (tok.length < 2) continue;
+      const tokPh = phoneticNormalizeFr(tok);
+      const allowed = maxTypoTolerance(tok.length);
+
+      for (const word of cand.words) {
+        if (word.startsWith(tok)) {
+          bestScore = Math.max(bestScore, 640 * cand.priority);
+          continue;
+        }
+        const wordPh = phoneticNormalizeFr(word);
+        if (tokPh.length >= 3 && (wordPh === tokPh || wordPh.startsWith(tokPh))) {
+          bestScore = Math.max(bestScore, 590 * cand.priority);
+          continue;
+        }
+        const prefixSlice = word.slice(0, Math.min(word.length, tok.length + 1));
+        const dFull = damerauLevenshtein(tok, word);
+        const dPref = damerauLevenshtein(tok, prefixSlice);
+        const dMin = Math.min(dFull, dPref);
+        if (allowed > 0 && dMin <= allowed) {
+          bestScore = Math.max(bestScore, (550 - dMin * 90) * cand.priority);
+        } else if (
+          tokPh.length >= 3 &&
+          damerauLevenshtein(tokPh, wordPh) <= maxTypoTolerance(tokPh.length)
+        ) {
+          bestScore = Math.max(bestScore, 460 * cand.priority);
+        }
+      }
+    }
+
+    if (bestScore === 0 && qPhonetic.length >= 3) {
+      const candPh = phoneticNormalizeFr(cand.norm);
+      if (candPh.startsWith(qPhonetic)) {
+        bestScore = 540 * cand.priority;
+      } else {
+        const d = damerauLevenshtein(qPhonetic, candPh);
+        if (d <= maxTypoTolerance(qPhonetic.length)) {
+          bestScore = (480 - d * 75) * cand.priority;
+        }
+      }
+    }
+
+    if (bestScore > 0) {
+      suggestionScores.set(cand.raw, bestScore);
+    }
+  }
+
+  const spellingSuggestions = Array.from(suggestionScores.entries())
+    .sort((a, b) => b[1] - a[1] || a[0].length - b[0].length)
+    .map(([raw]) => raw)
+    .filter((label, idx, arr) => {
+      const norm = normalizeSearchText(label);
+      return arr.findIndex((other) => normalizeSearchText(other) === norm) === idx;
+    })
+    .slice(0, 6);
+
+  // Compute exact matches vs fuzzy fallback room matches (when exact filters/words miss phonetically)
+  const exactIds = new Set<string>();
+  const fuzzyMatches: Array<{ item: T; score: number }> = [];
+
+  for (const item of items) {
+    const fields = [
+      item.title,
+      item.neighborhood,
+      item.locationDetails || '',
+      item.description,
+      item.ownerName || '',
+      item.categoryLabel,
+      item.amenities.join(' '),
+      String(item.priceMonthFcfa),
+    ];
+    if (matchesRoomQuery(query, fields)) {
+      exactIds.add(item.id);
+      continue;
+    }
+
+    const haystackNorm = normalizeSearchText(fields.join(' '));
+    const words = haystackNorm.split(' ').filter(Boolean);
+    let itemScore = 0;
+    let matchedTokens = 0;
+
+    for (const tok of qTokens) {
+      if (tok.length < 3) continue;
+      const tokPh = phoneticNormalizeFr(tok);
+      let tokBest = 0;
+      for (const w of words) {
+        if (w.includes(tok)) {
+          tokBest = Math.max(tokBest, 500);
+          continue;
+        }
+        const wPh = phoneticNormalizeFr(w);
+        if (tokPh && (wPh === tokPh || wPh.startsWith(tokPh))) {
+          tokBest = Math.max(tokBest, 430);
+          continue;
+        }
+        const d = damerauLevenshtein(tok, w);
+        const tol = Math.max(1, maxTypoTolerance(tok.length) + 1);
+        if (d <= tol) {
+          tokBest = Math.max(tokBest, 380 - d * 65);
+        } else if (tokPh.length >= 3 && damerauLevenshtein(tokPh, wPh) <= maxTypoTolerance(tokPh.length)) {
+          tokBest = Math.max(tokBest, 340);
+        } else if (tok.length >= 4 && isOrderedSubsequence(tok, w) && tok.length / w.length >= 0.55) {
+          tokBest = Math.max(tokBest, 260);
+        }
+      }
+      if (tokBest > 0) {
+        matchedTokens += 1;
+        itemScore += tokBest;
+      }
+    }
+
+    if (matchedTokens > 0 && itemScore > 0) {
+      fuzzyMatches.push({ item, score: itemScore / qTokens.length });
+    }
+  }
+
+  fuzzyMatches.sort((a, b) => b.score - a.score);
+
+  return { exactIds, fuzzyMatches: fuzzyMatches.slice(0, 12), spellingSuggestions };
+}
+
