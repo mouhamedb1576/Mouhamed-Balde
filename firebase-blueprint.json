@@ -921,6 +921,17 @@
           "maxLength": 60,
           "description": "Ambiance ou étiquette sonore facultative"
         },
+        "youtubeVideoId": {
+          "type": "string",
+          "maxLength": 11,
+          "pattern": "^([a-zA-Z0-9_\\-]{11})?$",
+          "description": "Identifiant vidéo YouTube (11 caractères) pour la musique de la story (facultatif)"
+        },
+        "youtubeTitle": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Titre du morceau YouTube affiché sur la story (max 5 chiffres, jamais de téléphone)"
+        },
         "roomId": {
           "type": "string",
           "maxLength": 128,

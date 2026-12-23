@@ -6,12 +6,17 @@ import {
   Check,
   Film,
   ImagePlus,
+  Link2,
   Loader2,
   Music2,
   Pencil,
+  Play,
+  PlusCircle,
+  Search,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
+  Square,
   Type,
   Video,
   X,
@@ -28,6 +33,12 @@ import { analyzeTextForSenegalPhoneNumbers } from '../utils/phoneDetector';
 import { moderateMediaAgainstSenegalPhones } from '../utils/phoneModerationClient';
 import { clampToMaxDigits, MAX_ALLOWED_DIGITS } from '../utils/textGuard';
 import { formatFcfa } from '../utils/whatsapp';
+import {
+  buildYouTubeEmbedUrl,
+  extractYouTubeVideoId,
+  getYouTubeThumbnailUrl,
+  type YouTubeTrackSuggestion,
+} from '../utils/youtube';
 import { PhotoEditorModal } from './PhotoEditorModal';
 
 interface StoryCreatorModalProps {
@@ -43,6 +54,8 @@ interface StoryCreatorModalProps {
     mediaUrl: string;
     mediaDurationSec: number;
     musicLabel: string;
+    youtubeVideoId: string;
+    youtubeTitle: string;
     roomId: string;
     roomTitle: string;
   }) => Promise<void>;
@@ -113,11 +126,22 @@ export function StoryCreatorModal({
   const [videoDurationSec, setVideoDurationSec] = useState(0);
 
   const [musicLabel, setMusicLabel] = useState('Visite guidée · Kolda');
+  const [youtubeQuery, setYoutubeQuery] = useState('');
+  const [youtubeLinkInput, setYoutubeLinkInput] = useState('');
+  const [youtubeVideoId, setYoutubeVideoId] = useState('');
+  const [youtubeTitle, setYoutubeTitle] = useState('');
+  const [youtubeSearchResults, setYoutubeSearchResults] = useState<YouTubeTrackSuggestion[]>([]);
+  const [searchingYoutube, setSearchingYoutube] = useState(false);
+  const [youtubeNotice, setYoutubeNotice] = useState<string | null>(null);
+  const [previewYoutubeAudio, setPreviewYoutubeAudio] = useState(false);
+
   const [selectedRoomId, setSelectedRoomId] = useState('');
 
   const [processingMedia, setProcessingMedia] = useState(false);
   const [analyzingMedia, setAnalyzingMedia] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [publishedBatchCount, setPublishedBatchCount] = useState(0);
+  const [publishedBannerMsg, setPublishedBannerMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [detectedSources, setDetectedSources] = useState<{
     photo: boolean;
@@ -131,6 +155,7 @@ export function StoryCreatorModal({
   const cameraVideoInputRef = useRef<HTMLInputElement | null>(null);
   const preScanSeqRef = useRef(0);
   const verifiedMediaSignatureRef = useRef<string>('');
+  const keepOpenAfterSubmitRef = useRef(false);
 
   const selectableRooms = useMemo(() => {
     const seen = new Set<string>();
@@ -146,8 +171,13 @@ export function StoryCreatorModal({
   useEffect(() => {
     if (!open) return;
     setErrorMsg(null);
+    setPublishedBatchCount(0);
+    setPublishedBannerMsg(null);
+    setPreviewYoutubeAudio(false);
+    setYoutubeNotice(null);
     setDetectedSources({ photo: false, video: false, text: false });
     verifiedMediaSignatureRef.current = '';
+    keepOpenAfterSubmitRef.current = false;
   }, [open]);
 
   useEffect(() => {
@@ -285,6 +315,141 @@ export function StoryCreatorModal({
     }
   };
 
+  const sanitizeSongTitle = (rawTitle: string): string => {
+    return clampToMaxDigits(rawTitle, MAX_ALLOWED_DIGITS)
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 96);
+  };
+
+  const handleSelectYouTubeTrack = (track: YouTubeTrackSuggestion) => {
+    const cleanTitle = sanitizeSongTitle(
+      track.author && !track.title.toLowerCase().includes(track.author.toLowerCase())
+        ? `${track.title} · ${track.author}`
+        : track.title
+    );
+    setYoutubeVideoId(track.videoId);
+    setYoutubeTitle(cleanTitle || 'Son YouTube');
+    setYoutubeLinkInput(`https://youtu.be/${track.videoId}`);
+    setYoutubeNotice(null);
+    setPreviewYoutubeAudio(false);
+  };
+
+  const handleYouTubeLinkChange = async (rawValue: string) => {
+    setYoutubeLinkInput(rawValue);
+    setYoutubeNotice(null);
+    const trimmed = rawValue.trim();
+    if (!trimmed) {
+      return;
+    }
+    const extracted = extractYouTubeVideoId(trimmed);
+    if (!extracted) {
+      if (trimmed.length >= 12) {
+        setYoutubeNotice(
+          'Lien YouTube non reconnu. Collez un lien youtu.be, youtube.com/watch?v=... ou music.youtube.com.'
+        );
+      }
+      return;
+    }
+
+    setYoutubeVideoId(extracted);
+    setPreviewYoutubeAudio(false);
+    if (!youtubeTitle) {
+      setYoutubeTitle('Musique YouTube');
+    }
+    try {
+      const resp = await fetch(
+        `/api/youtube/search?videoId=${encodeURIComponent(extracted)}`
+      );
+      if (resp.ok) {
+        const data = (await resp.json()) as { track?: YouTubeTrackSuggestion | null };
+        if (data.track?.title) {
+          const formatted = sanitizeSongTitle(
+            data.track.author
+              ? `${data.track.title} · ${data.track.author}`
+              : data.track.title
+          );
+          if (formatted) {
+            setYoutubeTitle(formatted);
+          }
+        }
+      }
+    } catch {
+      // Fallback keeps user-editable title
+    }
+  };
+
+  const handleSearchYouTube = async () => {
+    const q = youtubeQuery.trim();
+    if (q.length < 2) {
+      setYoutubeNotice('Entrez au moins 2 caractères pour rechercher une chanson sur YouTube.');
+      return;
+    }
+    setSearchingYoutube(true);
+    setYoutubeNotice(null);
+    try {
+      const resp = await fetch(`/api/youtube/search?q=${encodeURIComponent(q)}`);
+      if (!resp.ok) {
+        throw new Error('Recherche YouTube temporairement indisponible.');
+      }
+      const data = (await resp.json()) as {
+        tracks?: YouTubeTrackSuggestion[];
+        limited?: boolean;
+      };
+      const list = Array.isArray(data.tracks) ? data.tracks : [];
+      setYoutubeSearchResults(list.slice(0, 6));
+      if (list.length === 0) {
+        setYoutubeNotice(
+          'Aucun résultat direct trouvé. Vous pouvez copier-coller directement le lien YouTube du morceau ci-dessous.'
+        );
+      }
+    } catch {
+      setYoutubeNotice(
+        'Recherche directe indisponible ici — collez simplement un lien YouTube ou YouTube Music ci-dessous.'
+      );
+    } finally {
+      setSearchingYoutube(false);
+    }
+  };
+
+  const handleClearYouTube = () => {
+    setYoutubeVideoId('');
+    setYoutubeTitle('');
+    setYoutubeLinkInput('');
+    setPreviewYoutubeAudio(false);
+    setYoutubeNotice(null);
+  };
+
+  const handleYouTubeTitleChange = (rawTitle: string) => {
+    const rawCheck = analyzeTextForSenegalPhoneNumbers(rawTitle);
+    const clamped = clampToMaxDigits(rawTitle, MAX_ALLOWED_DIGITS).slice(0, 96);
+    setYoutubeTitle(clamped);
+    if (rawCheck.hasPhoneNumber || analyzeTextForSenegalPhoneNumbers(clamped).hasPhoneNumber) {
+      setDetectedSources((prev) => ({ ...prev, text: true }));
+      setErrorMsg(
+        'Le titre du son contient un numéro sénégalais. Retirez-le avant de publier.'
+      );
+    }
+  };
+
+  const resetDraftForNextStory = () => {
+    setCaption('');
+    setPhotoDataUrl('');
+    setRawPhotoSource(null);
+    setVideoDataUrl('');
+    setVideoHttpsInput('');
+    setVideoDurationSec(0);
+    setSelectedRoomId('');
+    setYoutubeVideoId('');
+    setYoutubeTitle('');
+    setYoutubeLinkInput('');
+    setYoutubeSearchResults([]);
+    setYoutubeQuery('');
+    setPreviewYoutubeAudio(false);
+    setYoutubeNotice(null);
+    verifiedMediaSignatureRef.current = '';
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!user) {
@@ -292,14 +457,22 @@ export function StoryCreatorModal({
       return;
     }
     setErrorMsg(null);
+    setPublishedBannerMsg(null);
 
     const rawTextCheck = analyzeTextForSenegalPhoneNumbers(caption);
     const safeCaption = clampToMaxDigits(caption, MAX_ALLOWED_DIGITS).trim().slice(0, 220);
+    const safeYoutubeTitle = youtubeVideoId
+      ? sanitizeSongTitle(youtubeTitle || 'Musique YouTube')
+      : '';
 
-    if (rawTextCheck.hasPhoneNumber || analyzeTextForSenegalPhoneNumbers(safeCaption).hasPhoneNumber) {
+    if (
+      rawTextCheck.hasPhoneNumber ||
+      analyzeTextForSenegalPhoneNumbers(safeCaption).hasPhoneNumber ||
+      analyzeTextForSenegalPhoneNumbers(youtubeTitle).hasPhoneNumber
+    ) {
       setDetectedSources({ photo: false, video: false, text: true });
       setErrorMsg(
-        'Le texte comporte un numéro de téléphone sénégalais (77, 78, 71, 75, 76 ou 70 à 9 chiffres). Retirez-le avant de confirmer.'
+        'Le texte ou le titre musical comporte un numéro de téléphone sénégalais (77, 78, 71, 75, 76 ou 70 à 9 chiffres). Retirez-le avant de confirmer.'
       );
       return;
     }
@@ -331,6 +504,8 @@ export function StoryCreatorModal({
 
     setAnalyzingMedia(true);
     setSubmitting(true);
+    const shouldKeepOpen = keepOpenAfterSubmitRef.current;
+    keepOpenAfterSubmitRef.current = false;
     try {
       const currentMediaSig =
         storyType === 'photo'
@@ -341,6 +516,7 @@ export function StoryCreatorModal({
       const canReuseCleanMediaScan =
         storyType !== 'text' &&
         !safeCaption &&
+        !safeYoutubeTitle &&
         Boolean(verifiedMediaSignatureRef.current) &&
         verifiedMediaSignatureRef.current === currentMediaSig;
 
@@ -354,7 +530,7 @@ export function StoryCreatorModal({
           }
         : await moderateMediaAgainstSenegalPhones({
             user,
-            caption: safeCaption,
+            caption: [safeCaption, safeYoutubeTitle].filter(Boolean).join(' · '),
             photos:
               storyType === 'photo' &&
               photoDataUrl &&
@@ -388,20 +564,30 @@ export function StoryCreatorModal({
         mediaUrl:
           storyType === 'photo' ? photoDataUrl : storyType === 'video' ? activeVideoUrl : '',
         mediaDurationSec: storyType === 'video' ? Math.max(0, Math.min(30, videoDurationSec || 15)) : 0,
-        musicLabel: musicLabel === 'Aucune ambiance' ? '' : musicLabel,
+        musicLabel: youtubeVideoId
+          ? safeYoutubeTitle.slice(0, 60)
+          : musicLabel === 'Aucune ambiance'
+            ? ''
+            : musicLabel,
+        youtubeVideoId: youtubeVideoId.trim(),
+        youtubeTitle: safeYoutubeTitle,
         roomId: selectedRoom?.id ?? '',
         roomTitle: selectedRoom
           ? clampToMaxDigits(selectedRoom.title, MAX_ALLOWED_DIGITS).trim().slice(0, 120)
           : '',
       });
-      setCaption('');
-      setPhotoDataUrl('');
-      setRawPhotoSource(null);
-      setVideoDataUrl('');
-      setVideoHttpsInput('');
-      setVideoDurationSec(0);
-      setSelectedRoomId('');
-      onClose();
+      resetDraftForNextStory();
+      if (shouldKeepOpen) {
+        setPublishedBatchCount((c) => {
+          const nextCount = c + 1;
+          setPublishedBannerMsg(
+            `Story n°${nextCount} publiée ! Vous pouvez en ajouter autant que vous voulez : elles seront toutes regroupées dans votre seul bloc story.`
+          );
+          return nextCount;
+        });
+      } else {
+        onClose();
+      }
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : 'Impossible de publier la story pour le moment.'
@@ -483,10 +669,12 @@ export function StoryCreatorModal({
                   <div className="h-1 w-full rounded-full bg-white/35 overflow-hidden">
                     <div className="h-full w-2/3 bg-white rounded-full" />
                   </div>
-                  {musicLabel && musicLabel !== 'Aucune ambiance' && (
-                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/45 backdrop-blur-sm text-white text-[10px] font-medium max-w-full">
-                      <Music2 className="w-3 h-3 text-[#FDE68A] shrink-0" aria-hidden="true" />
-                      <span className="truncate">{musicLabel}</span>
+                  {(youtubeVideoId || (musicLabel && musicLabel !== 'Aucune ambiance')) && (
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/50 backdrop-blur-sm text-white text-[10px] font-medium max-w-full">
+                      <Music2 className="w-3 h-3 text-[#FDE68A] shrink-0 animate-pulse" aria-hidden="true" />
+                      <span className="truncate">
+                        {youtubeVideoId ? youtubeTitle || 'Son YouTube' : musicLabel}
+                      </span>
                     </div>
                   )}
                 </div>
@@ -813,6 +1001,192 @@ export function StoryCreatorModal({
                 )}
               </div>
 
+              {/* YouTube Song Picker */}
+              <div className="rounded-2xl border border-[#E4E7E5] bg-[#F7F8F7]/80 p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <Music2 className="w-4 h-4 text-[#DC2626]" aria-hidden="true" />
+                    <span className="text-xs font-bold text-[#14171A]">
+                      Ajouter une chanson depuis YouTube (facultatif)
+                    </span>
+                  </div>
+                  {youtubeVideoId && (
+                    <button
+                      type="button"
+                      onClick={handleClearYouTube}
+                      className="text-[11px] font-semibold text-[#8C3B2B] hover:underline cursor-pointer"
+                    >
+                      Retirer le son
+                    </button>
+                  )}
+                </div>
+
+                {/* Search YouTube tracks */}
+                <div className="flex items-center gap-1.5">
+                  <div className="relative flex-1">
+                    <Search
+                      className="w-3.5 h-3.5 text-[#525C58] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="text"
+                      value={youtubeQuery}
+                      onChange={(e) => setYoutubeQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void handleSearchYouTube();
+                        }
+                      }}
+                      placeholder="Rechercher un titre ou artiste sur YouTube…"
+                      className="w-full min-h-[40px] pl-8 pr-3 py-1.5 rounded-xl border border-[#E4E7E5] bg-white text-xs text-[#14171A] focus:outline-none focus:border-[#0F4C3A]"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={searchingYoutube}
+                    onClick={() => void handleSearchYouTube()}
+                    className="min-h-[40px] px-3 py-1.5 rounded-xl bg-[#14171A] hover:bg-[#0F4C3A] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 shrink-0"
+                  >
+                    {searchingYoutube ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Search className="w-3.5 h-3.5" aria-hidden="true" />
+                    )}
+                    <span>Chercher</span>
+                  </button>
+                </div>
+
+                {/* Search Results List */}
+                {youtubeSearchResults.length > 0 && (
+                  <div className="max-h-44 overflow-y-auto space-y-1.5 pr-0.5">
+                    {youtubeSearchResults.map((track) => {
+                      const isSelected = youtubeVideoId === track.videoId;
+                      return (
+                        <button
+                          key={track.videoId}
+                          type="button"
+                          onClick={() => handleSelectYouTubeTrack(track)}
+                          className={`w-full flex items-center gap-2.5 p-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                            isSelected
+                              ? 'border-[#0F4C3A] bg-[#0F4C3A]/[0.08]'
+                              : 'border-[#E4E7E5] bg-white hover:bg-[#EEF2F0]'
+                          }`}
+                        >
+                          <img
+                            src={track.thumbnailUrl}
+                            alt={track.title}
+                            referrerPolicy="no-referrer"
+                            className="w-12 h-9 rounded-lg object-cover shrink-0 bg-[#E4E7E5]"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="text-[11.5px] font-semibold text-[#14171A] truncate">
+                              {track.title}
+                            </p>
+                            <p className="text-[10.5px] text-[#525C58] truncate">
+                              {track.author}
+                              {track.durationText ? ` · ${track.durationText}` : ''}
+                            </p>
+                          </div>
+                          <span
+                            className={`px-2 py-1 rounded-lg text-[10.5px] font-semibold shrink-0 ${
+                              isSelected
+                                ? 'bg-[#0F4C3A] text-white'
+                                : 'bg-[#F1F3F2] text-[#14171A]'
+                            }`}
+                          >
+                            {isSelected ? 'Choisi' : 'Choisir'}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Paste Direct YouTube / YouTube Music Link */}
+                <div className="flex items-center gap-1.5">
+                  <div className="relative flex-1">
+                    <Link2
+                      className="w-3.5 h-3.5 text-[#525C58] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="url"
+                      value={youtubeLinkInput}
+                      onChange={(e) => void handleYouTubeLinkChange(e.target.value)}
+                      placeholder="Ou coller un lien YouTube / YouTube Music (youtu.be/...)"
+                      className="w-full min-h-[38px] pl-8 pr-3 py-1.5 rounded-xl border border-[#E4E7E5] bg-white text-xs text-[#14171A] focus:outline-none focus:border-[#0F4C3A]"
+                    />
+                  </div>
+                </div>
+
+                {youtubeNotice && (
+                  <p className="text-[11px] text-[#8C3B2B] leading-snug">{youtubeNotice}</p>
+                )}
+
+                {/* Selected YouTube Song Preview + Editable Display Title */}
+                {youtubeVideoId && (
+                  <div className="p-2.5 rounded-xl bg-white border border-[#0F4C3A]/30 space-y-2">
+                    <div className="flex items-center gap-2.5">
+                      <img
+                        src={getYouTubeThumbnailUrl(youtubeVideoId)}
+                        alt={youtubeTitle || 'Son YouTube'}
+                        referrerPolicy="no-referrer"
+                        className="w-12 h-9 rounded-lg object-cover shrink-0 bg-[#14171A]"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <label
+                          htmlFor="story-youtube-title"
+                          className="block text-[10px] font-semibold text-[#525C58] mb-0.5"
+                        >
+                          Titre affiché sur la story
+                        </label>
+                        <input
+                          id="story-youtube-title"
+                          type="text"
+                          maxLength={96}
+                          value={youtubeTitle}
+                          onChange={(e) => handleYouTubeTitleChange(e.target.value)}
+                          placeholder="Nom du morceau…"
+                          className="w-full px-2 py-1 rounded-lg border border-[#E4E7E5] text-xs font-medium text-[#14171A] focus:outline-none focus:border-[#0F4C3A]"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewYoutubeAudio((p) => !p)}
+                        className="min-h-[36px] px-2.5 rounded-lg bg-[#0F4C3A]/10 hover:bg-[#0F4C3A]/20 text-[#0F4C3A] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
+                      >
+                        {previewYoutubeAudio ? (
+                          <>
+                            <Square className="w-3 h-3 fill-current" aria-hidden="true" />
+                            <span>Stop</span>
+                          </>
+                        ) : (
+                          <>
+                            <Play className="w-3 h-3 fill-current" aria-hidden="true" />
+                            <span>Écouter</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                    {previewYoutubeAudio && (
+                      <div className="rounded-lg overflow-hidden border border-[#E4E7E5] bg-black h-[72px]">
+                        <iframe
+                          title="Aperçu musique YouTube"
+                          src={buildYouTubeEmbedUrl(youtubeVideoId, {
+                            autoplay: true,
+                            muted: false,
+                            controls: true,
+                          })}
+                          allow="autoplay; encrypted-media; picture-in-picture"
+                          className="w-full h-full border-0"
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
               {/* Ambiance / Music Tag + Linked Listing */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -826,7 +1200,8 @@ export function StoryCreatorModal({
                     id="story-music-select"
                     value={musicLabel}
                     onChange={(e) => setMusicLabel(e.target.value)}
-                    className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-[#E4E7E5] bg-white text-xs text-[#14171A] focus:outline-none focus:border-[#0F4C3A]"
+                    disabled={Boolean(youtubeVideoId)}
+                    className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-[#E4E7E5] bg-white text-xs text-[#14171A] focus:outline-none focus:border-[#0F4C3A] disabled:opacity-60"
                   >
                     {STORY_MUSIC_TAGS.map((tag) => (
                       <option key={tag} value={tag}>
@@ -899,17 +1274,38 @@ export function StoryCreatorModal({
                 </div>
               )}
 
-              <div className="pt-2 flex items-center justify-end gap-2.5">
+              {publishedBannerMsg && (
+                <div className="px-3.5 py-2.5 rounded-xl bg-[#15803D]/10 border border-[#15803D]/30 text-xs font-medium text-[#0F4C3A] flex items-center gap-2">
+                  <Check className="w-4 h-4 shrink-0 text-[#15803D]" aria-hidden="true" />
+                  <span>{publishedBannerMsg}</span>
+                </div>
+              )}
+
+              <div className="pt-2 flex flex-wrap items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={onClose}
-                  className="min-h-[44px] px-4 py-2 rounded-xl border border-[#E4E7E5] text-xs font-semibold text-[#525C58] hover:text-[#14171A] hover:bg-[#F7F8F7] transition-colors cursor-pointer"
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E4E7E5] text-xs font-semibold text-[#525C58] hover:text-[#14171A] hover:bg-[#F7F8F7] transition-colors cursor-pointer"
                 >
-                  Annuler
+                  {publishedBatchCount > 0 ? 'Terminer' : 'Annuler'}
                 </button>
                 <button
                   type="submit"
                   disabled={submitting || processingMedia || analyzingMedia}
+                  onClick={() => {
+                    keepOpenAfterSubmitRef.current = true;
+                  }}
+                  className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#0F4C3A] text-[#0F4C3A] hover:bg-[#0F4C3A]/[0.06] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  <PlusCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>Publier &amp; ajouter une autre</span>
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting || processingMedia || analyzingMedia}
+                  onClick={() => {
+                    keepOpenAfterSubmitRef.current = false;
+                  }}
                   className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2 rounded-xl bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60 shadow-sm"
                 >
                   {submitting || processingMedia || analyzingMedia ? (

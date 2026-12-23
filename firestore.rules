@@ -409,8 +409,8 @@ service cloud.firestore {
       data.keys().hasOnly([
         'authorUid', 'authorName', 'authorPhotoUrl', 'isOfficialManager',
         'storyType', 'caption', 'bgStyle', 'mediaUrl', 'mediaDurationSec',
-        'musicLabel', 'roomId', 'roomTitle', 'expiresAtMs',
-        'createdAt', 'updatedAt'
+        'musicLabel', 'youtubeVideoId', 'youtubeTitle', 'roomId', 'roomTitle',
+        'expiresAtMs', 'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.authorUid) &&
       data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
@@ -425,6 +425,16 @@ service cloud.firestore {
       isValidStoryMediaUrl(data.storyType, data.mediaUrl) &&
       data.mediaDurationSec is int && data.mediaDurationSec >= 0 && data.mediaDurationSec <= 30 &&
       data.musicLabel is string && data.musicLabel.size() <= 60 &&
+      (!('youtubeVideoId' in data) || (
+        data.youtubeVideoId is string &&
+        data.youtubeVideoId.size() <= 11 &&
+        data.youtubeVideoId.matches('^([a-zA-Z0-9_\\-]{11})?$')
+      )) &&
+      (!('youtubeTitle' in data) || (
+        data.youtubeTitle is string &&
+        data.youtubeTitle.size() <= 100 &&
+        hasAtMostFiveDigits(data.youtubeTitle)
+      )) &&
       data.roomId is string && data.roomId.size() <= 128 && data.roomId.matches('^[a-zA-Z0-9_\\-]*$') &&
       data.roomTitle is string && data.roomTitle.size() <= 120 &&
       hasAtMostFiveDigits(data.roomTitle) &&

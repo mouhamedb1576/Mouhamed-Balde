@@ -61,6 +61,7 @@ import { FollowOwnerButton } from './components/FollowOwnerButton';
 import { NavigationDrawer, type AppView } from './components/NavigationDrawer';
 import { PublisherAvatar } from './components/PublisherAvatar';
 import { RoomCard } from './components/RoomCard';
+import { StorySegmentedRing } from './components/StorySegmentedRing';
 import type { StoryAuthorGroup } from './components/StoryViewerModal';
 import type { UserSpaceTab } from './components/UserSpaceModal';
 import {
@@ -1630,7 +1631,7 @@ export default function App() {
   useEffect(() => {
     if (!authReady) return;
     const path = 'stories';
-    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(120));
+    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(300));
     const unsubscribe = onSnapshot(
       q,
       (snap) => {
@@ -1663,6 +1664,8 @@ export default function App() {
               mediaUrl: String(data.mediaUrl ?? ''),
               mediaDurationSec: Number(data.mediaDurationSec ?? 0),
               musicLabel: String(data.musicLabel ?? ''),
+              youtubeVideoId: String(data.youtubeVideoId ?? ''),
+              youtubeTitle: String(data.youtubeTitle ?? ''),
               roomId: String(data.roomId ?? ''),
               roomTitle: String(data.roomTitle ?? ''),
               expiresAtMs,
@@ -3754,6 +3757,8 @@ export default function App() {
     mediaUrl: string;
     mediaDurationSec: number;
     musicLabel: string;
+    youtubeVideoId: string;
+    youtubeTitle: string;
     roomId: string;
     roomTitle: string;
   }) => {
@@ -3775,6 +3780,12 @@ export default function App() {
     const safeRoomTitle = clampToMaxDigits(payload.roomTitle, MAX_ALLOWED_DIGITS)
       .trim()
       .slice(0, 120);
+    const safeYoutubeVideoId = /^[a-zA-Z0-9_-]{11}$/.test(payload.youtubeVideoId.trim())
+      ? payload.youtubeVideoId.trim()
+      : '';
+    const safeYoutubeTitle = safeYoutubeVideoId
+      ? clampToMaxDigits(payload.youtubeTitle, MAX_ALLOWED_DIGITS).trim().slice(0, 100)
+      : '';
     const expiresAtMs = Date.now() + 24 * 60 * 60 * 1000;
 
     await addDoc(collection(db, 'stories'), {
@@ -3788,13 +3799,15 @@ export default function App() {
       mediaUrl: payload.mediaUrl,
       mediaDurationSec: Math.max(0, Math.min(30, Math.round(payload.mediaDurationSec || 0))),
       musicLabel: payload.musicLabel.trim().slice(0, 60),
+      youtubeVideoId: safeYoutubeVideoId,
+      youtubeTitle: safeYoutubeTitle,
       roomId: payload.roomId.trim().slice(0, 128),
       roomTitle: safeRoomTitle,
       expiresAtMs,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-    showBriefToast('Story publiée', 'Visible pendant 24 heures dans le fil TikTok.', 2200);
+    showBriefToast('Story publiée', 'Visible pendant 24 heures dans votre story.', 2200);
   };
 
   const handleDeleteStory = async (story: Story) => {
@@ -5557,7 +5570,7 @@ export default function App() {
                     </div>
 
                     <div className="flex items-start gap-3 overflow-x-auto pb-1">
-                      {/* Own Story / Create Story Tile */}
+                      {/* Own Story / Create Story Tile (always ONE grouped block for all your stories) */}
                       <div className="flex flex-col items-center gap-1.5 shrink-0 w-[68px]">
                         <div className="relative">
                           <button
@@ -5569,18 +5582,17 @@ export default function App() {
                                 handleOpenCreateStory();
                               }
                             }}
-                            className={`w-14 h-14 rounded-full p-[2.5px] transition-transform active:scale-95 cursor-pointer flex items-center justify-center ${
-                              myActiveStories.length > 0
-                                ? 'bg-gradient-to-tr from-[#0F4C3A] via-[#15803D] to-[#F6D365]'
-                                : 'bg-[#E4E7E5]'
-                            }`}
+                            className="transition-transform active:scale-95 cursor-pointer flex items-center justify-center rounded-full"
                             aria-label={
                               myActiveStories.length > 0
-                                ? 'Voir ma story'
+                                ? `Voir mes stories (${myActiveStories.length})`
                                 : 'Créer une story'
                             }
                           >
-                            <div className="w-full h-full rounded-full overflow-hidden bg-white p-[1.5px]">
+                            <StorySegmentedRing
+                              stories={myActiveStories}
+                              viewedByMeSet={storyViewsSummary.viewedByMeSet}
+                            >
                               {userProfile?.photoUrl || user?.photoURL ? (
                                 <img
                                   src={userProfile?.photoUrl || user?.photoURL || ''}
@@ -5593,7 +5605,7 @@ export default function App() {
                                   <Plus className="w-5 h-5" aria-hidden="true" />
                                 </div>
                               )}
-                            </div>
+                            </StorySegmentedRing>
                           </button>
                           <button
                             type="button"
@@ -5609,7 +5621,7 @@ export default function App() {
                         </span>
                       </div>
 
-                      {/* Active Creator Story Rings */}
+                      {/* Active Creator Story Rings (strictly ONE block per person, WhatsApp segmented ring) */}
                       {storyGroups
                         .filter((g) => !user || g.authorUid !== user.uid)
                         .map((group) => (
@@ -5618,22 +5630,23 @@ export default function App() {
                             type="button"
                             onClick={() => handleOpenStoriesForAuthor(group.authorUid)}
                             className="flex flex-col items-center gap-1.5 shrink-0 w-[68px] group cursor-pointer"
-                            aria-label={`Voir la story de ${group.authorName}`}
+                            aria-label={`Voir ${
+                              group.stories.length > 1
+                                ? `les ${group.stories.length} stories`
+                                : 'la story'
+                            } de ${group.authorName}`}
                           >
-                            <div
-                              className={`w-14 h-14 rounded-full p-[2.5px] transition-transform group-hover:scale-[1.03] group-active:scale-95 flex items-center justify-center ${
-                                group.hasUnseen
-                                  ? 'bg-gradient-to-tr from-[#0F4C3A] via-[#15803D] to-[#F59E0B]'
-                                  : 'bg-[#CBD5E1]'
-                              }`}
-                            >
-                              <div className="w-full h-full rounded-full overflow-hidden bg-white p-[1.5px]">
+                            <div className="transition-transform group-hover:scale-[1.03] group-active:scale-95">
+                              <StorySegmentedRing
+                                stories={group.stories}
+                                viewedByMeSet={storyViewsSummary.viewedByMeSet}
+                              >
                                 <PublisherAvatar
                                   name={group.authorName}
                                   size="md"
                                   photoUrl={group.authorPhotoUrl}
                                 />
-                              </div>
+                              </StorySegmentedRing>
                             </div>
                             <span
                               className={`text-[11px] truncate w-full text-center ${

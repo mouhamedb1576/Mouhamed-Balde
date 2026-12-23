@@ -256,6 +256,8 @@ export interface Story {
   mediaUrl: string;
   mediaDurationSec: number;
   musicLabel: string;
+  youtubeVideoId?: string;
+  youtubeTitle?: string;
   roomId: string;
   roomTitle: string;
   expiresAtMs: number;

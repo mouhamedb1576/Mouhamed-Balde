@@ -34,6 +34,11 @@ import {
   type StoryView,
 } from '../types';
 import { formatFcfa } from '../utils/whatsapp';
+import {
+  buildYouTubeEmbedUrl,
+  getYouTubeThumbnailUrl,
+  isValidYouTubeVideoId,
+} from '../utils/youtube';
 import { PublisherAvatar } from './PublisherAvatar';
 
 export interface StoryAuthorGroup {
@@ -126,6 +131,8 @@ export function StoryViewerModal({
   const [heartBurst, setHeartBurst] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const youtubeIframeRef = useRef<HTMLIFrameElement | null>(null);
+  const progressValueRef = useRef(0);
   const holdTimerRef = useRef<number | null>(null);
   const didHoldRef = useRef(false);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -250,6 +257,29 @@ export function StoryViewerModal({
     };
   }, [open, showViewersSheet, onClose, goNextStory, goPrevStory]);
 
+  // Keep progress ref synchronized with state resets
+  useEffect(() => {
+    progressValueRef.current = 0;
+    setProgress(0);
+  }, [open, groupIndex, storyIndex, activeStory?.id]);
+
+  // Helper to send commands to embedded YouTube player iframe
+  const postYouTubeCommand = useCallback(
+    (func: 'playVideo' | 'pauseVideo' | 'mute' | 'unMute') => {
+      const win = youtubeIframeRef.current?.contentWindow;
+      if (!win) return;
+      try {
+        win.postMessage(
+          JSON.stringify({ event: 'command', func, args: '' }),
+          '*'
+        );
+      } catch {
+        // Ignore cross-origin frame messaging errors before load
+      }
+    },
+    []
+  );
+
   // Sync <video> play/pause & mute state
   useEffect(() => {
     const vid = videoRef.current;
@@ -267,42 +297,44 @@ export function StoryViewerModal({
     }
   }, [open, activeStory?.id, activeStory?.storyType, isPaused, muted]);
 
+  // Sync YouTube music iframe play/pause & mute state
+  const activeYoutubeId = isValidYouTubeVideoId(activeStory?.youtubeVideoId)
+    ? activeStory!.youtubeVideoId!.trim()
+    : '';
+
+  useEffect(() => {
+    if (!open || !activeYoutubeId) return;
+    postYouTubeCommand(isPaused ? 'pauseVideo' : 'playVideo');
+    postYouTubeCommand(muted ? 'mute' : 'unMute');
+  }, [open, activeStory?.id, activeYoutubeId, isPaused, muted, postYouTubeCommand]);
+
   // Progress timer for photo / text stories (videos use onTimeUpdate / onEnded with fallback)
   useEffect(() => {
     if (!open || !activeStory || isPaused) return;
-    if (activeStory.storyType === 'video') {
-      // Video handles its own progress via onTimeUpdate; safety fallback if metadata unavailable
-      const fallbackMs = Math.max(
-        6000,
-        (activeStory.mediaDurationSec > 0 ? activeStory.mediaDurationSec : 12) * 1000
-      );
-      const timer = window.setInterval(() => {
+    const isVideoStory = activeStory.storyType === 'video';
+    const durationMs = isVideoStory
+      ? Math.max(
+          6000,
+          (activeStory.mediaDurationSec > 0 ? activeStory.mediaDurationSec : 12) * 1000
+        )
+      : PHOTO_TEXT_DURATION_MS;
+
+    const timer = window.setInterval(() => {
+      if (isVideoStory) {
         const vid = videoRef.current;
         if (vid && Number.isFinite(vid.duration) && vid.duration > 0) {
           return;
         }
-        setProgress((prev) => {
-          const next = prev + 50 / fallbackMs;
-          if (next >= 1) {
-            goNextStory();
-            return 0;
-          }
-          return next;
-        });
-      }, 50);
-      return () => window.clearInterval(timer);
-    }
-
-    const durationMs = PHOTO_TEXT_DURATION_MS;
-    const timer = window.setInterval(() => {
-      setProgress((prev) => {
-        const next = prev + 50 / durationMs;
-        if (next >= 1) {
-          goNextStory();
-          return 0;
-        }
-        return next;
-      });
+      }
+      const next = progressValueRef.current + 50 / durationMs;
+      if (next >= 1) {
+        progressValueRef.current = 0;
+        setProgress(0);
+        goNextStory();
+        return;
+      }
+      progressValueRef.current = next;
+      setProgress(next);
     }, 50);
 
     return () => window.clearInterval(timer);
@@ -483,11 +515,35 @@ export function StoryViewerModal({
             onTimeUpdate={(e) => {
               const vid = e.currentTarget;
               if (Number.isFinite(vid.duration) && vid.duration > 0) {
-                setProgress(Math.min(1, vid.currentTime / vid.duration));
+                const ratio = Math.min(1, vid.currentTime / vid.duration);
+                progressValueRef.current = ratio;
+                setProgress(ratio);
               }
             }}
             onEnded={goNextStory}
             className="absolute inset-0 w-full h-full object-cover"
+          />
+        )}
+
+        {/* Background YouTube Music Audio Player (controlled via YouTube IFrame API) */}
+        {activeYoutubeId && (
+          <iframe
+            key={`yt-${activeStory.id}-${activeYoutubeId}`}
+            ref={youtubeIframeRef}
+            title={`Musique YouTube · ${activeStory.youtubeTitle || activeStory.musicLabel || 'Story'}`}
+            src={buildYouTubeEmbedUrl(activeYoutubeId, {
+              autoplay: true,
+              muted,
+              loop: true,
+              controls: false,
+            })}
+            allow="autoplay; encrypted-media; picture-in-picture"
+            onLoad={() => {
+              postYouTubeCommand(isPaused ? 'pauseVideo' : 'playVideo');
+              postYouTubeCommand(muted ? 'mute' : 'unMute');
+            }}
+            className="pointer-events-none absolute -left-[9999px] -top-[9999px] w-[200px] h-[200px] opacity-0 border-0"
+            aria-hidden="true"
           />
         )}
 
@@ -517,21 +573,31 @@ export function StoryViewerModal({
             holdPaused ? 'opacity-0 pointer-events-none' : 'opacity-100'
           }`}
         >
-          {/* Segmented Progress Bars */}
+          {/* Segmented Progress Bars (WhatsApp Style — Clickable per story) */}
           <div className="flex items-center gap-1">
             {activeGroup.stories.map((st, idx) => {
               const fillPct =
                 idx < storyIndex ? 100 : idx === storyIndex ? Math.min(100, progress * 100) : 0;
               return (
-                <div
+                <button
                   key={st.id}
-                  className="flex-1 h-[3px] rounded-full bg-white/30 overflow-hidden"
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    progressValueRef.current = 0;
+                    setStoryIndex(idx);
+                    setProgress(0);
+                  }}
+                  aria-label={`Aller à la story ${idx + 1} sur ${activeGroup.stories.length}`}
+                  className="flex-1 py-1.5 -my-1.5 cursor-pointer group"
                 >
-                  <div
-                    className="h-full bg-white rounded-full transition-[width] duration-75 ease-linear"
-                    style={{ width: `${fillPct}%` }}
-                  />
-                </div>
+                  <div className="h-[3.5px] rounded-full bg-white/30 overflow-hidden group-hover:bg-white/45 transition-colors">
+                    <div
+                      className="h-full bg-white rounded-full transition-[width] duration-75 ease-linear"
+                      style={{ width: `${fillPct}%` }}
+                    />
+                  </div>
+                </button>
               );
             })}
           </div>
@@ -571,6 +637,9 @@ export function StoryViewerModal({
                   </div>
                   <p className="text-[10.5px] text-white/80 tabular-nums">
                     {formatRelativeTime(activeStory.createdAtMs)}
+                    {activeGroup.stories.length > 1
+                      ? ` · ${storyIndex + 1}/${activeGroup.stories.length}`
+                      : ''}
                   </p>
                 </div>
               </button>
@@ -605,12 +674,19 @@ export function StoryViewerModal({
 
             {/* Right Top Utility Buttons */}
             <div className="flex items-center gap-1 shrink-0">
-              {activeStory.storyType === 'video' && (
+              {(activeStory.storyType === 'video' || Boolean(activeYoutubeId)) && (
                 <button
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    setMuted((m) => !m);
+                    const nextMuted = !muted;
+                    setMuted(nextMuted);
+                    if (activeYoutubeId) {
+                      postYouTubeCommand(nextMuted ? 'mute' : 'unMute');
+                      if (!nextMuted && !isPaused) {
+                        postYouTubeCommand('playVideo');
+                      }
+                    }
                   }}
                   className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full bg-black/35 hover:bg-black/55 text-white cursor-pointer"
                   aria-label={muted ? 'Activer le son' : 'Couper le son'}
@@ -697,12 +773,45 @@ export function StoryViewerModal({
               </p>
             )}
 
-            {activeStory.musicLabel && (
+            {activeYoutubeId ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const nextMuted = !muted;
+                  setMuted(nextMuted);
+                  postYouTubeCommand(nextMuted ? 'mute' : 'unMute');
+                  if (!nextMuted) {
+                    postYouTubeCommand('playVideo');
+                  }
+                }}
+                className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-full bg-black/55 hover:bg-black/75 backdrop-blur-sm text-white text-xs max-w-full cursor-pointer border border-white/15"
+              >
+                <img
+                  src={getYouTubeThumbnailUrl(activeYoutubeId)}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  className="w-5 h-5 rounded-full object-cover shrink-0 border border-white/30"
+                />
+                <Music2
+                  className={`w-3.5 h-3.5 text-[#FDE68A] shrink-0 ${
+                    !muted && !isPaused ? 'animate-pulse' : ''
+                  }`}
+                  aria-hidden="true"
+                />
+                <span className="truncate font-medium">
+                  {activeStory.youtubeTitle || activeStory.musicLabel || 'Musique YouTube'}
+                </span>
+                <span className="text-[10px] text-white/75 shrink-0">
+                  {muted ? '· Muet' : '· Son actif'}
+                </span>
+              </button>
+            ) : activeStory.musicLabel ? (
               <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/45 backdrop-blur-sm text-white text-xs max-w-full">
                 <Music2 className="w-3.5 h-3.5 text-[#FDE68A] shrink-0" aria-hidden="true" />
                 <span className="truncate">{activeStory.musicLabel}</span>
               </div>
-            )}
+            ) : null}
 
             {(linkedRoom || activeStory.roomTitle) && (
               <button

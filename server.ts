@@ -9,6 +9,10 @@ import {
   moderateStoryPhonePayload,
   verifyFirebaseBearerToken,
 } from './lib/storyPhoneModeration.ts';
+import {
+  lookupYouTubeTrackMeta,
+  searchYouTubeTracks,
+} from './lib/youtubeSearch.ts';
 
 const PORT = Number(process.env.PORT || 3000);
 const IS_PROD = process.env.NODE_ENV === 'production';
@@ -46,6 +50,25 @@ async function createApp() {
 
     const result = await moderateStoryPhonePayload(req.body, process.env.GEMINI_API_KEY);
     res.status(result.status).json(result.body);
+  });
+
+  app.get('/api/youtube/search', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    const videoId = typeof req.query.videoId === 'string' ? req.query.videoId.trim() : '';
+    if (videoId) {
+      const meta = await lookupYouTubeTrackMeta(videoId);
+      res.status(200).json({ track: meta });
+      return;
+    }
+
+    const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    if (!q || q.length < 2) {
+      res.status(200).json({ tracks: [], limited: false });
+      return;
+    }
+
+    const result = await searchYouTubeTracks(q);
+    res.status(200).json(result);
   });
 
   const httpServer = http.createServer(app);
