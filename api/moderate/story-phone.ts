@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   moderateStoryPhonePayload,
   verifyFirebaseBearerToken,
-} from '../../lib/storyPhoneModeration';
+} from '../../lib/storyPhoneModeration.ts';
 
 interface VercelLikeRequest extends IncomingMessage {
   body?: unknown;

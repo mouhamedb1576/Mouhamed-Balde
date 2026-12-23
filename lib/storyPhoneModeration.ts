@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { GoogleGenAI } from '@google/genai';
-import { analyzeTextForSenegalPhoneNumbers } from '../src/utils/phoneDetector';
+import { analyzeTextForSenegalPhoneNumbers } from '../src/utils/phoneDetector.ts';
 
 let cachedProjectId: string | null = null;
 
