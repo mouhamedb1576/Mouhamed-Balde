@@ -286,7 +286,7 @@ export function RoomCard({
           <div className="absolute bottom-3 left-3.5 right-3.5 flex items-end justify-between gap-2 text-white">
             <div className="min-w-0">
               <div className="flex items-baseline gap-1">
-                <span className="font-mono text-xl font-bold tracking-tight tabular-nums drop-shadow-[0_1px_3px_rgba(0,0,0,0.6)]">
+                <span className="font-mono text-2xl font-bold tracking-tight tabular-nums drop-shadow-[0_1px_3px_rgba(0,0,0,0.6)]">
                   {formatFcfa(room.priceMonthFcfa)}
                 </span>
                 <span className="text-[11px] font-medium text-white/85">/ mois</span>

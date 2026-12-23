@@ -286,7 +286,7 @@ export function FacebookFeedPost({
       )}
 
       {/* Facebook Post Header */}
-      <div className="px-4 pt-3.5 pb-2.5 flex items-center justify-between gap-3">
+      <div className="px-4 sm:px-5 pt-4 pb-3 flex items-center justify-between gap-3">
         <button
           type="button"
           onClick={() => {
@@ -353,18 +353,18 @@ export function FacebookFeedPost({
       </div>
 
       {/* Facebook Post Text & Key Pricing */}
-      <div className="px-4 pb-3 space-y-2">
+      <div className="px-4 sm:px-5 pb-3.5 space-y-2.5">
         <button
           type="button"
           onClick={() => onInspect(room)}
           className="block w-full text-left cursor-pointer group/title"
         >
-          <h3 className="text-[15px] sm:text-base font-bold text-[#14171A] leading-snug group-hover/title:text-[#0F4C3A] transition-colors">
+          <h3 className="text-base sm:text-lg font-bold text-[#14171A] leading-snug group-hover/title:text-[#0F4C3A] transition-colors">
             {room.title}
           </h3>
         </button>
 
-        <div className="text-[13.5px] text-[#2A2F35] leading-relaxed">
+        <div className="text-sm sm:text-[15px] text-[#2A2F35] leading-relaxed">
           <p className={expandedText ? '' : 'line-clamp-3'}>{room.description}</p>
           {hasLongDesc && (
             <button
@@ -378,13 +378,13 @@ export function FacebookFeedPost({
         </div>
 
         {/* Clean Unboxed Price & Specs Row */}
-        <div className="pt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-[#525C58] tabular-nums">
-          <span className="font-mono text-base font-bold text-[#0F4C3A]">
+        <div className="pt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs sm:text-[13px] text-[#525C58] tabular-nums">
+          <span className="font-mono text-lg sm:text-xl font-bold text-[#0F4C3A]">
             {formatFcfa(room.priceMonthFcfa)}
-            <span className="text-[11px] font-sans font-medium text-[#525C58]"> / mois</span>
+            <span className="text-xs font-sans font-medium text-[#525C58]"> / mois</span>
           </span>
           {room.priceNightFcfa > 0 && (
-            <span className="font-mono text-xs font-semibold text-[#14171A]">
+            <span className="font-mono text-xs sm:text-sm font-semibold text-[#14171A]">
               {formatFcfa(room.priceNightFcfa)} / nuit
             </span>
           )}
@@ -399,7 +399,7 @@ export function FacebookFeedPost({
           {room.amenities.length > 0 && (
             <>
               <span aria-hidden="true">·</span>
-              <span className="truncate max-w-[240px]">
+              <span className="truncate max-w-[260px]">
                 {room.amenities.slice(0, 3).join(', ')}
               </span>
             </>
@@ -409,7 +409,7 @@ export function FacebookFeedPost({
 
       {/* Edge-to-edge Facebook Media Stage (swipe strictly inside the photo area) */}
       <div
-        className={`relative aspect-[4/3] sm:aspect-[16/10] w-full bg-[#14171A] overflow-hidden border-y border-[#E4E7E5] touch-pan-y select-none ${
+        className={`relative aspect-[4/4] sm:aspect-[4/3] w-full bg-[#14171A] overflow-hidden border-y border-[#E4E7E5] touch-pan-y select-none ${
           totalPhotos > 1 ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : ''
         }`}
         {...swipeHandlers}

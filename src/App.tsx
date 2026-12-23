@@ -5478,7 +5478,7 @@ export default function App() {
         {activeView === 'home' && (
           <section
             id="home-news-feed"
-            className="flex-1 min-h-0 max-w-6xl w-full mx-auto px-3 sm:px-6 grid grid-cols-1 lg:grid-cols-12 lg:gap-6 overflow-hidden"
+            className="flex-1 min-h-0 max-w-7xl w-full mx-auto px-2.5 sm:px-6 grid grid-cols-1 lg:grid-cols-12 lg:gap-7 overflow-hidden"
           >
             {/* Colonne Principale : Défilement Indépendant du Fil d'Actualité */}
             <div className="lg:col-span-8 relative h-full min-h-0">
@@ -5938,7 +5938,7 @@ export default function App() {
                       </button>
                     </div>
                   ) : (
-                    <div className="space-y-4">
+                    <div className="space-y-5">
                       {activeHomeFeedEntries.slice(0, feedVisibleCount).map(({ room, reason }, idx) => {
                         const canManage = Boolean(
                           user && room.inFirestore && (isAdmin || room.ownerUid === user.uid)
@@ -5947,7 +5947,7 @@ export default function App() {
                           user && room.ownerUid && room.ownerUid !== user.uid
                         );
                         return (
-                          <div key={`feed-wrap-${feedMode}-${room.id}`} className="space-y-4">
+                          <div key={`feed-wrap-${feedMode}-${room.id}`} className="space-y-5">
                             <FacebookFeedPost
                               room={room}
                               appUrl={appUrl}
@@ -7295,7 +7295,7 @@ export default function App() {
                               Annonces proches selon l’orthographe ({fuzzySuggestionRooms.length})
                             </span>
                           </h2>
-                          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-7">
                             {fuzzySuggestionRooms.map((room) => {
                               const canManage = Boolean(
                                 user && room.inFirestore && (isAdmin || room.ownerUid === user.uid)
@@ -7350,7 +7350,7 @@ export default function App() {
                           {filteredRooms.length > 1 ? 'annonces trouvées' : 'annonce trouvée'}
                         </span>
                       </h2>
-                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-7">
                         {filteredRooms.map((room) => {
                           const canManage = Boolean(
                             user && room.inFirestore && (isAdmin || room.ownerUid === user.uid)
