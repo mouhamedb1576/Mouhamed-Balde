@@ -11,10 +11,13 @@ import {
   MessageCircle,
   MessageSquare,
   MessageSquareText,
+  Music2,
   Pencil,
   Phone,
+  Play,
   Share2,
   ShieldCheck,
+  Square,
   Trash2,
   Video,
 } from 'lucide-react';
@@ -34,6 +37,11 @@ import {
   formatPhoneDisplay,
   resolvePublicShareUrl,
 } from '../utils/whatsapp';
+import {
+  buildYouTubeEmbedUrl,
+  getYouTubeThumbnailUrl,
+  isValidYouTubeVideoId,
+} from '../utils/youtube';
 
 interface FacebookFeedPostProps {
   room: Room;
@@ -119,8 +127,10 @@ export function FacebookFeedPost({
   const [copied, setCopied] = useState(false);
   const [expandedText, setExpandedText] = useState(false);
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
+  const [playingMusic, setPlayingMusic] = useState(false);
 
   const postRef = useRef<HTMLElement | null>(null);
+  const ytIframeRef = useRef<HTMLIFrameElement | null>(null);
   const visibleSinceRef = useRef<number | null>(null);
   const onDwellRef = useRef(onDwell);
   const roomRef = useRef(room);
@@ -129,6 +139,32 @@ export function FacebookFeedPost({
     onDwellRef.current = onDwell;
     roomRef.current = room;
   }, [onDwell, room]);
+
+  useEffect(() => {
+    if (!playingMusic) return;
+    const handleMessage = (event: MessageEvent) => {
+      if (event.source !== ytIframeRef.current?.contentWindow) return;
+      if (
+        typeof event.origin === 'string' &&
+        !event.origin.includes('youtube-nocookie.com') &&
+        !event.origin.includes('youtube.com')
+      ) {
+        return;
+      }
+      try {
+        const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
+        if (data?.event === 'onReady') {
+          const win = ytIframeRef.current?.contentWindow;
+          win?.postMessage(JSON.stringify({ event: 'command', func: 'unMute', args: '' }), '*');
+          win?.postMessage(JSON.stringify({ event: 'command', func: 'playVideo', args: '' }), '*');
+        }
+      } catch {
+        // Ignore non-JSON messages
+      }
+    };
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [playingMusic]);
 
   // Passive viewport dwell tracker for deep behavioral analysis
   useEffect(() => {
@@ -159,6 +195,9 @@ export function FacebookFeedPost({
           }
         } else {
           flushDwell();
+          if (!entry.isIntersecting) {
+            setPlayingMusic(false);
+          }
         }
       },
       { threshold: [0.2, 0.5, 0.75] }
@@ -436,6 +475,75 @@ export function FacebookFeedPost({
             </button>
           </>
         )}
+
+        {isValidYouTubeVideoId(room.youtubeVideoId) && (() => {
+          const ytId = room.youtubeVideoId!.trim();
+          return (
+            <>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setPlayingMusic((p) => !p);
+                }}
+                aria-label={playingMusic ? 'Arrêter la chanson' : 'Écouter la chanson de l’annonce'}
+                className="absolute bottom-11 left-3 z-10 max-w-[calc(100%-24px)] inline-flex items-center gap-1.5 pl-1.5 pr-2.5 py-1 rounded-full bg-black/70 hover:bg-black/85 border border-white/15 backdrop-blur-sm text-white text-[11px] font-medium shadow-md cursor-pointer"
+              >
+                <img
+                  src={getYouTubeThumbnailUrl(ytId)}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  className="w-5 h-5 rounded-full object-cover shrink-0 border border-white/30"
+                />
+                <Music2
+                  className={`w-3.5 h-3.5 text-[#FDE68A] shrink-0 ${playingMusic ? 'animate-pulse' : ''}`}
+                  aria-hidden="true"
+                />
+                <span className="truncate">{room.youtubeTitle || 'Musique'}</span>
+                <span className="text-[10px] text-white/75 shrink-0">
+                  Complète
+                </span>
+                <span className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center shrink-0">
+                  {playingMusic ? (
+                    <Square className="w-2.5 h-2.5 fill-white text-white" aria-hidden="true" />
+                  ) : (
+                    <Play className="w-2.5 h-2.5 fill-white text-white ml-0.5" aria-hidden="true" />
+                  )}
+                </span>
+              </button>
+
+              {playingMusic && (
+                <iframe
+                  ref={ytIframeRef}
+                  title={`Musique · ${room.youtubeTitle || room.title}`}
+                  src={buildYouTubeEmbedUrl(ytId, {
+                    autoplay: true,
+                    muted: false,
+                    loop: true,
+                    controls: false,
+                  })}
+                  onLoad={() => {
+                    const sendListen = () => {
+                      try {
+                        ytIframeRef.current?.contentWindow?.postMessage(
+                          JSON.stringify({ event: 'listening', id: `room-post-${room.id}` }),
+                          '*'
+                        );
+                      } catch {
+                        // Ignore cross-origin frame messaging errors before load
+                      }
+                    };
+                    sendListen();
+                    window.setTimeout(sendListen, 350);
+                  }}
+                  allow="autoplay; encrypted-media; picture-in-picture"
+                  className="pointer-events-none absolute -left-[9999px] -top-[9999px] w-[200px] h-[200px] opacity-0 border-0"
+                  aria-hidden="true"
+                />
+              )}
+            </>
+          );
+        })()}
       </div>
 
       {/* Admin-only quick landlord bar */}

@@ -72,6 +72,10 @@ export interface Room {
   galleryUrls: string[];
   videoUrl?: string;
   videoDurationSec?: number;
+  youtubeVideoId?: string;
+  youtubeTitle?: string;
+  youtubeStartSec?: number;
+  youtubeDurationSec?: number;
   available: boolean;
   verifiedOnSite: boolean;
   contactName: string;
@@ -258,6 +262,7 @@ export interface Story {
   musicLabel: string;
   youtubeVideoId?: string;
   youtubeTitle?: string;
+  youtubeStartSec?: number;
   roomId: string;
   roomTitle: string;
   expiresAtMs: number;

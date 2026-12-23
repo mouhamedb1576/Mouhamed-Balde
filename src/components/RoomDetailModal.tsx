@@ -12,10 +12,13 @@ import {
   MessageCircle,
   MessageSquare,
   MessageSquareText,
+  Music2,
   Phone,
   Pencil,
+  Play,
   Share2,
   ShieldCheck,
+  Square,
   Trash2,
   X,
 } from 'lucide-react';
@@ -42,6 +45,11 @@ import {
   formatPhoneDisplay,
   resolvePublicShareUrl,
 } from '../utils/whatsapp';
+import {
+  buildYouTubeEmbedUrl,
+  getYouTubeThumbnailUrl,
+  isValidYouTubeVideoId,
+} from '../utils/youtube';
 
 interface RoomDetailModalProps {
   room: Room | null;
@@ -97,6 +105,8 @@ export function RoomDetailModal({
   const [imgFailed, setImgFailed] = useState(false);
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [playingMusic, setPlayingMusic] = useState(false);
+  const ytIframeRef = useRef<HTMLIFrameElement | null>(null);
   const onDwellRef = useRef(onDwell);
 
   useEffect(() => {
@@ -104,8 +114,35 @@ export function RoomDetailModal({
   }, [onDwell]);
 
   useEffect(() => {
+    if (!playingMusic) return;
+    const handleMessage = (event: MessageEvent) => {
+      if (event.source !== ytIframeRef.current?.contentWindow) return;
+      if (
+        typeof event.origin === 'string' &&
+        !event.origin.includes('youtube-nocookie.com') &&
+        !event.origin.includes('youtube.com')
+      ) {
+        return;
+      }
+      try {
+        const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
+        if (data?.event === 'onReady') {
+          const win = ytIframeRef.current?.contentWindow;
+          win?.postMessage(JSON.stringify({ event: 'command', func: 'unMute', args: '' }), '*');
+          win?.postMessage(JSON.stringify({ event: 'command', func: 'playVideo', args: '' }), '*');
+        }
+      } catch {
+        // Ignore non-JSON messages
+      }
+    };
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [playingMusic]);
+
+  useEffect(() => {
     setActivePhotoIdx(0);
     setImgFailed(false);
+    setPlayingMusic(false);
   }, [room?.id]);
 
   // Measure active inspection dwell time on the announcement page
@@ -298,6 +335,84 @@ export function RoomDetailModal({
                 </>
               )}
             </div>
+
+            {isValidYouTubeVideoId(room.youtubeVideoId) && (() => {
+              const ytId = room.youtubeVideoId!.trim();
+              return (
+                <div className="px-3 py-2.5 bg-white border-t border-[#E4E7E5] flex items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <img
+                      src={getYouTubeThumbnailUrl(ytId)}
+                      alt=""
+                      referrerPolicy="no-referrer"
+                      className="w-9 h-9 rounded-lg object-cover shrink-0 bg-[#14171A]"
+                    />
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-[#14171A] truncate flex items-center gap-1">
+                        <Music2
+                          className={`w-3.5 h-3.5 text-[#0F4C3A] shrink-0 ${playingMusic ? 'animate-pulse' : ''}`}
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">{room.youtubeTitle || 'Musique de l’annonce'}</span>
+                      </p>
+                      <p className="text-[10.5px] text-[#525C58]">
+                        Chanson complète
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPlayingMusic((p) => !p)}
+                    className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors ${
+                      playingMusic
+                        ? 'bg-[#8C3B2B] hover:bg-[#702E21] text-white'
+                        : 'bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white'
+                    }`}
+                  >
+                    {playingMusic ? (
+                      <>
+                        <Square className="w-3 h-3 fill-current" aria-hidden="true" />
+                        <span>Stop</span>
+                      </>
+                    ) : (
+                      <>
+                        <Play className="w-3 h-3 fill-current" aria-hidden="true" />
+                        <span>Écouter</span>
+                      </>
+                    )}
+                  </button>
+                  {playingMusic && (
+                    <iframe
+                      ref={ytIframeRef}
+                      title={`Musique · ${room.youtubeTitle || room.title}`}
+                      src={buildYouTubeEmbedUrl(ytId, {
+                        autoplay: true,
+                        muted: false,
+                        loop: true,
+                        controls: false,
+                      })}
+                      onLoad={() => {
+                        const sendListen = () => {
+                          try {
+                            ytIframeRef.current?.contentWindow?.postMessage(
+                              JSON.stringify({ event: 'listening', id: `room-detail-${room.id}` }),
+                              '*'
+                            );
+                          } catch {
+                            // Ignore cross-origin frame messaging errors before load
+                          }
+                        };
+                        sendListen();
+                        window.setTimeout(sendListen, 350);
+                      }}
+                      allow="autoplay; encrypted-media; picture-in-picture"
+                      className="pointer-events-none absolute -left-[9999px] -top-[9999px] w-[200px] h-[200px] opacity-0 border-0"
+                      aria-hidden="true"
+                    />
+                  )}
+                </div>
+              );
+            })()}
 
             {allPhotos.length > 1 && (
               <div className="px-3 pt-2.5 pb-1 bg-[#F7F8F7] grid grid-cols-5 gap-1.5">

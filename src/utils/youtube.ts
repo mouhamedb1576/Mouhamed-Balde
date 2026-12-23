@@ -66,6 +66,31 @@ export function extractYouTubeVideoId(rawInput: string): string {
   return '';
 }
 
+export function parseDurationTextToSec(rawText: string | undefined | null): number {
+  if (!rawText || typeof rawText !== 'string') return 0;
+  const parts = rawText
+    .trim()
+    .split(':')
+    .map((p) => Number.parseInt(p, 10));
+  if (parts.some((n) => !Number.isFinite(n) || n < 0)) return 0;
+  let total = 0;
+  if (parts.length === 2) {
+    total = parts[0] * 60 + parts[1];
+  } else if (parts.length === 3) {
+    total = parts[0] * 3600 + parts[1] * 60 + parts[2];
+  } else if (parts.length === 1) {
+    total = parts[0];
+  }
+  return Math.max(0, Math.min(1800, Math.round(total)));
+}
+
+export function formatSecondsMmSs(rawSec: number): string {
+  const safe = Math.max(0, Math.floor(Number.isFinite(rawSec) ? rawSec : 0));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
+
 export function getYouTubeThumbnailUrl(videoId: string): string {
   if (!isValidYouTubeVideoId(videoId)) return '';
   return `https://i.ytimg.com/vi/${videoId.trim()}/hqdefault.jpg`;
@@ -78,25 +103,46 @@ export function buildYouTubeEmbedUrl(
     muted?: boolean;
     loop?: boolean;
     controls?: boolean;
+    startSec?: number;
+    endSec?: number;
   }
 ): string {
   if (!isValidYouTubeVideoId(videoId)) return '';
   const cleanId = videoId.trim();
   const autoplay = options?.autoplay !== false ? '1' : '0';
   const muted = options?.muted ? '1' : '0';
-  const loop = options?.loop !== false ? '1' : '0';
+  const shouldLoop = options?.loop === true;
   const controls = options?.controls ? '1' : '0';
   const params = new URLSearchParams({
     autoplay,
     mute: muted,
-    loop,
-    playlist: cleanId,
     controls,
     enablejsapi: '1',
     playsinline: '1',
     rel: '0',
-    modestbranding: '1',
     iv_load_policy: '3',
   });
+  if (shouldLoop) {
+    params.set('loop', '1');
+    params.set('playlist', cleanId);
+  }
+  if (typeof window !== 'undefined' && /^https?:\/\//i.test(window.location.origin)) {
+    params.set('origin', window.location.origin);
+    params.set('widget_referrer', window.location.origin);
+  }
+  const startSec =
+    typeof options?.startSec === 'number' && Number.isFinite(options.startSec)
+      ? Math.max(0, Math.min(1800, Math.floor(options.startSec)))
+      : 0;
+  if (startSec > 0) {
+    params.set('start', String(startSec));
+  }
+  const endSec =
+    typeof options?.endSec === 'number' && Number.isFinite(options.endSec)
+      ? Math.max(0, Math.min(1830, Math.floor(options.endSec)))
+      : 0;
+  if (endSec > startSec) {
+    params.set('end', String(endSec));
+  }
   return `https://www.youtube-nocookie.com/embed/${cleanId}?${params.toString()}`;
 }

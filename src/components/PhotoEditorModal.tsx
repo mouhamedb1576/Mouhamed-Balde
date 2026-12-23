@@ -26,6 +26,7 @@ import {
   X,
   ZoomIn,
 } from 'lucide-react';
+import { formatSecondsMmSs } from '../utils/youtube';
 import { StoryYouTubePicker, type StoryMusicValue } from './StoryYouTubePicker';
 import {
   drawStrokesAndTextOnContext,
@@ -105,6 +106,7 @@ interface PhotoEditorModalProps {
     value: StoryMusicValue;
     onChange: (next: StoryMusicValue) => void;
   };
+  allowMusicTrim?: boolean;
   onConfirm: (editedDataUrl: string) => void;
   onCancel: () => void;
 }
@@ -147,6 +149,7 @@ export function PhotoEditorModal({
   canSkip = false,
   onSkip,
   storyMusic,
+  allowMusicTrim = true,
   onConfirm,
   onCancel,
 }: PhotoEditorModalProps) {
@@ -928,9 +931,17 @@ export function PhotoEditorModal({
           >
             <Music2 className="w-3.5 h-3.5 text-[#25D366] shrink-0" aria-hidden="true" />
             <span className="truncate">{storyMusic.value.title || 'Son YouTube'}</span>
-            <span className="text-[10px] text-[#FDE68A] shrink-0 tabular-nums">
-              · {storyMusic.value.durationSec || 20}s
-            </span>
+            {allowMusicTrim ? (
+              <span className="text-[10px] text-[#FDE68A] shrink-0 tabular-nums">
+                {storyMusic.value.startSec > 0
+                  ? `· ${formatSecondsMmSs(storyMusic.value.startSec)}–${formatSecondsMmSs(
+                      storyMusic.value.startSec + (storyMusic.value.durationSec || 20)
+                    )}`
+                  : `· ${storyMusic.value.durationSec || 20}s`}
+              </span>
+            ) : (
+              <span className="text-[10px] text-[#FDE68A] shrink-0">· Complète</span>
+            )}
           </button>
         )}
 
@@ -1384,13 +1395,21 @@ export function PhotoEditorModal({
                 <div className="flex items-center justify-between gap-2 text-[11px] text-white/80">
                   <span className="inline-flex items-center gap-1.5 font-semibold text-white">
                     <Music2 className="w-3.5 h-3.5 text-[#25D366]" aria-hidden="true" />
-                    <span>Lier une musique YouTube à cette story</span>
+                    <span>
+                      {allowMusicTrim
+                        ? 'Lier une musique YouTube à cette story'
+                        : 'Lier une chanson YouTube à cette annonce'}
+                    </span>
                   </span>
-                  <span className="text-[10.5px] text-white/60">15 s – 30 s</span>
+                  <span className="text-[10.5px] text-white/60">
+                    {allowMusicTrim ? '15 s – 30 s' : 'Chanson entière'}
+                  </span>
                 </div>
                 <StoryYouTubePicker
                   theme="dark"
                   compact
+                  allowTrim={allowMusicTrim}
+                  showDurationSelector={allowMusicTrim}
                   value={storyMusic.value}
                   onChange={storyMusic.onChange}
                 />

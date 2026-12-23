@@ -131,6 +131,11 @@ export function StoryViewerModal({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [heartBurst, setHeartBurst] = useState(false);
+  const [ytAudioState, setYtAudioState] = useState<
+    'idle' | 'loading' | 'playing' | 'buffering' | 'paused' | 'blocked'
+  >('idle');
+  const [ytGraceExpired, setYtGraceExpired] = useState(false);
+  const [ytAutoplayBlocked, setYtAutoplayBlocked] = useState(false);
   const [pendingTransition, setPendingTransition] = useState<{
     direction: 'next' | 'prev';
     targetGroupIndex: number;
@@ -140,6 +145,10 @@ export function StoryViewerModal({
   const youtubeIframeRef = useRef<HTMLIFrameElement | null>(null);
   const progressValueRef = useRef(0);
   const holdTimerRef = useRef<number | null>(null);
+  const ytListenRetryRef = useRef<number | null>(null);
+  const ytReadyRef = useRef(false);
+  const ytAudioStateRef = useRef<'idle' | 'loading' | 'playing' | 'buffering' | 'paused' | 'blocked'>('idle');
+  const ytLastSyncAtRef = useRef(0);
   const didHoldRef = useRef(false);
   const didSwipeRef = useRef(false);
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -348,12 +357,15 @@ export function StoryViewerModal({
 
   // Helper to send commands to embedded YouTube player iframe
   const postYouTubeCommand = useCallback(
-    (func: 'playVideo' | 'pauseVideo' | 'mute' | 'unMute') => {
+    (
+      func: 'playVideo' | 'pauseVideo' | 'mute' | 'unMute' | 'seekTo',
+      args: unknown[] | string = ''
+    ) => {
       const win = youtubeIframeRef.current?.contentWindow;
       if (!win) return;
       try {
         win.postMessage(
-          JSON.stringify({ event: 'command', func, args: '' }),
+          JSON.stringify({ event: 'command', func, args }),
           '*'
         );
       } catch {
@@ -362,6 +374,19 @@ export function StoryViewerModal({
     },
     []
   );
+
+  const sendYouTubeListening = useCallback(() => {
+    const win = youtubeIframeRef.current?.contentWindow;
+    if (!win) return;
+    try {
+      win.postMessage(
+        JSON.stringify({ event: 'listening', id: 'story-audio' }),
+        '*'
+      );
+    } catch {
+      // Ignore cross-origin frame messaging errors before load
+    }
+  }, []);
 
   // Sync <video> play/pause & mute state
   useEffect(() => {
@@ -380,19 +405,191 @@ export function StoryViewerModal({
     }
   }, [open, activeStory?.id, activeStory?.storyType, isPaused, muted]);
 
-  // Sync YouTube music iframe play/pause & mute state
+  // Sync YouTube music iframe play/pause, mute & audio-to-story progress lock
   const activeYoutubeId = isValidYouTubeVideoId(activeStory?.youtubeVideoId)
     ? activeStory!.youtubeVideoId!.trim()
     : '';
+  const activeYoutubeStartSec = Math.max(
+    0,
+    Math.min(1800, Math.floor(activeStory?.youtubeStartSec || 0))
+  );
+  const activeYoutubeClipDurationSec =
+    activeStory?.storyType === 'video'
+      ? Math.max(6, Math.min(30, activeStory.mediaDurationSec > 0 ? activeStory.mediaDurationSec : 12))
+      : activeStory?.mediaDurationSec && activeStory.mediaDurationSec >= 10
+        ? Math.min(30, activeStory.mediaDurationSec)
+        : Math.round(PHOTO_TEXT_WITH_MUSIC_DURATION_MS / 1000);
+
+  const isPausedRef = useRef(isPaused);
+  const mutedRef = useRef(muted);
+  const startSecRef = useRef(activeYoutubeStartSec);
+  const clipDurationRef = useRef(activeYoutubeClipDurationSec);
+  const isVideoStoryRef = useRef(activeStory?.storyType === 'video');
+  const goNextStoryRef = useRef(goNextStory);
 
   useEffect(() => {
-    if (!open || !activeYoutubeId) return;
-    postYouTubeCommand(isPaused ? 'pauseVideo' : 'playVideo');
+    isPausedRef.current = isPaused;
+  }, [isPaused]);
+  useEffect(() => {
+    mutedRef.current = muted;
+  }, [muted]);
+  useEffect(() => {
+    startSecRef.current = activeYoutubeStartSec;
+    clipDurationRef.current = activeYoutubeClipDurationSec;
+    isVideoStoryRef.current = activeStory?.storyType === 'video';
+  }, [activeYoutubeStartSec, activeYoutubeClipDurationSec, activeStory?.storyType]);
+  useEffect(() => {
+    goNextStoryRef.current = goNextStory;
+  }, [goNextStory]);
+  useEffect(() => {
+    ytAudioStateRef.current = ytAudioState;
+  }, [ytAudioState]);
+
+  // Reset YouTube audio state when switching stories or entering/exiting transition card
+  useEffect(() => {
+    if (ytListenRetryRef.current !== null) {
+      window.clearTimeout(ytListenRetryRef.current);
+      ytListenRetryRef.current = null;
+    }
+    ytReadyRef.current = false;
+    ytLastSyncAtRef.current = 0;
+    if (!open || !activeYoutubeId || pendingTransition) {
+      setYtAudioState('idle');
+      setYtGraceExpired(false);
+      setYtAutoplayBlocked(false);
+      return;
+    }
+    setYtAudioState('loading');
+    setYtGraceExpired(false);
+    setYtAutoplayBlocked(false);
+  }, [open, activeStory?.id, activeYoutubeId, activeYoutubeStartSec, pendingTransition]);
+
+  useEffect(() => {
+    return () => {
+      if (ytListenRetryRef.current !== null) {
+        window.clearTimeout(ytListenRetryRef.current);
+      }
+    };
+  }, []);
+
+  // Listen to YouTube IFrame API events (onReady & infoDelivery) to keep audio locked to progress
+  useEffect(() => {
+    if (!open || !activeYoutubeId || pendingTransition) return;
+
+    const handleMessage = (event: MessageEvent) => {
+      if (event.source !== youtubeIframeRef.current?.contentWindow) return;
+      if (
+        typeof event.origin === 'string' &&
+        !event.origin.includes('youtube-nocookie.com') &&
+        !event.origin.includes('youtube.com')
+      ) {
+        return;
+      }
+      let data: {
+        event?: string;
+        info?: {
+          playerState?: number;
+          currentTime?: number;
+        };
+      } | null = null;
+      try {
+        data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
+      } catch {
+        return;
+      }
+      if (!data || typeof data !== 'object') return;
+
+      if (data.event === 'onReady') {
+        ytReadyRef.current = true;
+        postYouTubeCommand(mutedRef.current ? 'mute' : 'unMute');
+        if (startSecRef.current > 0) {
+          postYouTubeCommand('seekTo', [startSecRef.current, true]);
+        }
+        postYouTubeCommand(isPausedRef.current ? 'pauseVideo' : 'playVideo');
+        return;
+      }
+
+      if (data.event === 'infoDelivery' && data.info) {
+        ytReadyRef.current = true;
+        const { playerState, currentTime } = data.info;
+
+        if (playerState === 1) {
+          ytAudioStateRef.current = 'playing';
+          setYtAudioState('playing');
+          setYtAutoplayBlocked(false);
+        } else if (playerState === 3) {
+          ytAudioStateRef.current = 'buffering';
+          setYtAudioState('buffering');
+        } else if (playerState === 2) {
+          ytAudioStateRef.current = 'paused';
+          setYtAudioState('paused');
+        } else if (playerState === 0) {
+          if (!isVideoStoryRef.current && !isPausedRef.current) {
+            progressValueRef.current = 0;
+            setProgress(0);
+            goNextStoryRef.current();
+          }
+          return;
+        }
+
+        // Sync photo/text story progress directly to actual YouTube audio timestamp
+        if (
+          !isVideoStoryRef.current &&
+          !isPausedRef.current &&
+          typeof currentTime === 'number' &&
+          Number.isFinite(currentTime) &&
+          (playerState === 1 || ytAudioStateRef.current === 'playing')
+        ) {
+          const clipStart = startSecRef.current;
+          const clipDur = Math.max(1, clipDurationRef.current);
+          if (currentTime >= clipStart + clipDur) {
+            progressValueRef.current = 0;
+            setProgress(0);
+            goNextStoryRef.current();
+            return;
+          }
+          if (currentTime >= clipStart - 1 && currentTime <= clipStart + clipDur + 2) {
+            const ratio = Math.max(0, Math.min(1, (currentTime - clipStart) / clipDur));
+            ytLastSyncAtRef.current = Date.now();
+            progressValueRef.current = ratio;
+            setProgress(ratio);
+          }
+        }
+      }
+    };
+
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [open, activeStory?.id, activeYoutubeId, pendingTransition, postYouTubeCommand]);
+
+  // Safety grace timer (4.5s) & autoplay-blocked detection (2.0s)
+  useEffect(() => {
+    if (!open || !activeYoutubeId || pendingTransition || isPaused) return;
+    const blockedTimer = window.setTimeout(() => {
+      if (!mutedRef.current && ytAudioStateRef.current !== 'playing') {
+        setYtAutoplayBlocked(true);
+      }
+    }, 2000);
+    const graceTimer = window.setTimeout(() => {
+      if (ytAudioStateRef.current !== 'playing') {
+        setYtGraceExpired(true);
+      }
+    }, 4500);
+    return () => {
+      window.clearTimeout(blockedTimer);
+      window.clearTimeout(graceTimer);
+    };
+  }, [open, activeStory?.id, activeYoutubeId, pendingTransition, isPaused]);
+
+  // Apply play/pause & mute changes once the YouTube iframe is ready
+  useEffect(() => {
+    if (!open || !activeYoutubeId || pendingTransition || !ytReadyRef.current) return;
     postYouTubeCommand(muted ? 'mute' : 'unMute');
-  }, [open, activeStory?.id, activeYoutubeId, isPaused, muted, postYouTubeCommand]);
+    postYouTubeCommand(isPaused ? 'pauseVideo' : 'playVideo');
+  }, [open, activeStory?.id, activeYoutubeId, pendingTransition, isPaused, muted, postYouTubeCommand]);
 
   // Progress timer for photo / text stories (videos use onTimeUpdate / onEnded with fallback).
-  // Stories with a YouTube song stay on screen longer (15s–30s, 22s default) like Instagram.
+  // Stories with a YouTube song wait briefly for audio buffering before advancing and stay synced to currentTime.
   useEffect(() => {
     if (!open || !activeStory || isPaused) return;
     const isVideoStory = activeStory.storyType === 'video';
@@ -415,6 +612,16 @@ export function StoryViewerModal({
           return;
         }
       }
+      if (!isVideoStory && hasYouTubeSong) {
+        const audioState = ytAudioStateRef.current;
+        if ((audioState === 'loading' || audioState === 'buffering') && !ytGraceExpired) {
+          return;
+        }
+        // Let infoDelivery drive progress when it has recently reported audio position
+        if (audioState === 'playing' && Date.now() - ytLastSyncAtRef.current < 350) {
+          return;
+        }
+      }
       const next = progressValueRef.current + 50 / durationMs;
       if (next >= 1) {
         progressValueRef.current = 0;
@@ -433,6 +640,7 @@ export function StoryViewerModal({
     activeStory?.storyType,
     activeStory?.mediaDurationSec,
     activeYoutubeId,
+    ytGraceExpired,
     isPaused,
     goNextStory,
   ]);
@@ -724,19 +932,25 @@ export function StoryViewerModal({
         {/* Background YouTube Music Audio Player (controlled via YouTube IFrame API) */}
         {activeYoutubeId && (
           <iframe
-            key={`yt-${activeStory.id}-${activeYoutubeId}`}
+            key={`yt-${activeStory.id}-${activeYoutubeId}-${activeYoutubeStartSec}`}
             ref={youtubeIframeRef}
             title={`Musique YouTube · ${activeStory.youtubeTitle || activeStory.musicLabel || 'Story'}`}
             src={buildYouTubeEmbedUrl(activeYoutubeId, {
               autoplay: true,
               muted,
-              loop: true,
+              loop: false,
               controls: false,
+              startSec: activeYoutubeStartSec,
             })}
             allow="autoplay; encrypted-media; picture-in-picture"
             onLoad={() => {
-              postYouTubeCommand(isPaused ? 'pauseVideo' : 'playVideo');
-              postYouTubeCommand(muted ? 'mute' : 'unMute');
+              sendYouTubeListening();
+              if (ytListenRetryRef.current !== null) {
+                window.clearTimeout(ytListenRetryRef.current);
+              }
+              ytListenRetryRef.current = window.setTimeout(() => {
+                sendYouTubeListening();
+              }, 350);
             }}
             className="pointer-events-none absolute -left-[9999px] -top-[9999px] w-[200px] h-[200px] opacity-0 border-0"
             aria-hidden="true"
@@ -890,6 +1104,9 @@ export function StoryViewerModal({
                     e.stopPropagation();
                     const nextMuted = !muted;
                     setMuted(nextMuted);
+                    if (!nextMuted) {
+                      setYtAutoplayBlocked(false);
+                    }
                     if (activeYoutubeId) {
                       postYouTubeCommand(nextMuted ? 'mute' : 'unMute');
                       if (!nextMuted && !isPaused) {
@@ -987,14 +1204,28 @@ export function StoryViewerModal({
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
+                  if (ytAutoplayBlocked && !muted) {
+                    setYtAutoplayBlocked(false);
+                    postYouTubeCommand('unMute');
+                    if (progressValueRef.current < 0.05 && activeYoutubeStartSec > 0) {
+                      postYouTubeCommand('seekTo', [activeYoutubeStartSec, true]);
+                    }
+                    postYouTubeCommand('playVideo');
+                    return;
+                  }
                   const nextMuted = !muted;
                   setMuted(nextMuted);
+                  setYtAutoplayBlocked(false);
                   postYouTubeCommand(nextMuted ? 'mute' : 'unMute');
-                  if (!nextMuted) {
+                  if (!nextMuted && !isPaused) {
                     postYouTubeCommand('playVideo');
                   }
                 }}
-                className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-full bg-black/55 hover:bg-black/75 backdrop-blur-sm text-white text-xs max-w-full cursor-pointer border border-white/15"
+                className={`inline-flex items-center gap-2 px-2.5 py-1.5 rounded-full backdrop-blur-sm text-white text-xs max-w-full cursor-pointer border transition-colors ${
+                  ytAutoplayBlocked && !muted
+                    ? 'bg-amber-600/80 hover:bg-amber-600 border-amber-300/60'
+                    : 'bg-black/55 hover:bg-black/75 border-white/15'
+                }`}
               >
                 <img
                   src={getYouTubeThumbnailUrl(activeYoutubeId)}
@@ -1004,15 +1235,21 @@ export function StoryViewerModal({
                 />
                 <Music2
                   className={`w-3.5 h-3.5 text-[#FDE68A] shrink-0 ${
-                    !muted && !isPaused ? 'animate-pulse' : ''
+                    !muted && !isPaused && ytAudioState === 'playing' ? 'animate-pulse' : ''
                   }`}
                   aria-hidden="true"
                 />
                 <span className="truncate font-medium">
                   {activeStory.youtubeTitle || activeStory.musicLabel || 'Musique YouTube'}
                 </span>
-                <span className="text-[10px] text-white/75 shrink-0">
-                  {muted ? '· Muet' : '· Son actif'}
+                <span className="text-[10px] text-white/85 shrink-0">
+                  {muted
+                    ? '· Muet'
+                    : ytAutoplayBlocked
+                      ? '· Appuyer pour activer le son'
+                      : (ytAudioState === 'loading' || ytAudioState === 'buffering') && !ytGraceExpired
+                        ? '· Chargement du son…'
+                        : '· Son actif'}
                 </span>
               </button>
             ) : activeStory.musicLabel ? (

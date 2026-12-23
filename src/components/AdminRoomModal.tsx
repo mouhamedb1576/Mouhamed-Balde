@@ -10,6 +10,7 @@ import {
   Mail,
   MapPin,
   MessageCircle,
+  Music2,
   Navigation,
   Pencil,
   RefreshCw,
@@ -34,6 +35,7 @@ import {
   triggerPhotoDownload,
 } from '../utils/media';
 import { PhotoEditorModal } from './PhotoEditorModal';
+import { StoryYouTubePicker, type StoryMusicValue } from './StoryYouTubePicker';
 import {
   buildLandlordToCoordinatorUrl,
   formatFcfa,
@@ -46,6 +48,15 @@ import {
   hasTooManyDigits,
   MAX_ALLOWED_DIGITS,
 } from '../utils/textGuard';
+
+const EMPTY_ROOM_MUSIC: StoryMusicValue = {
+  videoId: '',
+  title: '',
+  linkInput: '',
+  durationSec: 0,
+  startSec: 0,
+  trackDurationSec: 0,
+};
 
 interface AdminRoomModalProps {
   open: boolean;
@@ -133,6 +144,8 @@ export function AdminRoomModal({
     replaceIndex?: number;
   } | null>(null);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [roomMusic, setRoomMusic] = useState<StoryMusicValue>(EMPTY_ROOM_MUSIC);
+  const [showMusicPicker, setShowMusicPicker] = useState(false);
 
   const [cameraOpen, setCameraOpen] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -171,6 +184,8 @@ export function AdminRoomModal({
     setHasCustomPhoto(false);
     setAvailableEdit(true);
     setAcceptedTerms(false);
+    setRoomMusic(EMPTY_ROOM_MUSIC);
+    setShowMusicPicker(false);
     setErrorMsg(null);
   };
 
@@ -196,6 +211,19 @@ export function AdminRoomModal({
     }
     setAvailableEdit(Boolean(target.available));
     setAcceptedTerms(true);
+    if (target.youtubeVideoId) {
+      setRoomMusic({
+        videoId: target.youtubeVideoId,
+        title: target.youtubeTitle || 'Musique YouTube',
+        linkInput: `https://youtu.be/${target.youtubeVideoId}`,
+        durationSec: 0,
+        startSec: 0,
+        trackDurationSec: 0,
+      });
+    } else {
+      setRoomMusic(EMPTY_ROOM_MUSIC);
+    }
+    setShowMusicPicker(false);
     setErrorMsg(null);
     setActiveTab('publish');
   };
@@ -398,12 +426,18 @@ export function AdminRoomModal({
       return;
     }
 
+    const safeYoutubeTitle = roomMusic.videoId
+      ? clampToMaxDigits(roomMusic.title || 'Musique YouTube', MAX_ALLOWED_DIGITS)
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 96)
+      : '';
     const combinedTextCheck = analyzeTextForSenegalPhoneNumbers(
-      `${title}\n${neighborhood}\n${locationDetails}\n${amenitiesText}\n${trimmedDesc}`
+      `${title}\n${neighborhood}\n${locationDetails}\n${amenitiesText}\n${trimmedDesc}\n${roomMusic.title}`
     );
     if (combinedTextCheck.hasPhoneNumber) {
       setErrorMsg(
-        'Le texte de l’annonce comporte un numéro sénégalais (77, 78, 71, 75, 76 ou 70 à 9 chiffres). Retirez-le avant de confirmer.'
+        'Le texte ou le titre musical de l’annonce comporte un numéro sénégalais (77, 78, 71, 75, 76 ou 70 à 9 chiffres). Retirez-le avant de confirmer.'
       );
       return;
     }
@@ -450,6 +484,10 @@ export function AdminRoomModal({
           amenities,
           imageUrl: primaryImage,
           galleryUrls,
+          youtubeVideoId: roomMusic.videoId.trim(),
+          youtubeTitle: safeYoutubeTitle,
+          youtubeStartSec: 0,
+          youtubeDurationSec: 0,
           available: availableEdit,
           contactName: activeEditRoom.contactName || '',
           contactPhone: activeEditRoom.contactPhone || '',
@@ -470,6 +508,10 @@ export function AdminRoomModal({
           amenities,
           imageUrl: primaryImage,
           galleryUrls,
+          youtubeVideoId: roomMusic.videoId.trim(),
+          youtubeTitle: safeYoutubeTitle,
+          youtubeStartSec: 0,
+          youtubeDurationSec: 0,
           available: true,
           verifiedOnSite: false,
           contactName: '',
@@ -962,6 +1004,60 @@ export function AdminRoomModal({
                   )}
                 </div>
 
+                {/* Optional Background Song (YouTube search + Instagram-style trimmer) */}
+                <div className="p-3.5 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowMusicPicker((v) => !v)}
+                      className="flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer"
+                    >
+                      <span
+                        className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                          roomMusic.videoId
+                            ? 'bg-[#0F4C3A] text-white'
+                            : 'bg-white border border-[#E4E7E5] text-[#DC2626]'
+                        }`}
+                      >
+                        <Music2 className="w-4 h-4" aria-hidden="true" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-[#14171A] truncate">
+                          {roomMusic.videoId
+                            ? roomMusic.title || 'Chanson liée'
+                            : 'Ajouter une chanson (facultatif)'}
+                        </p>
+                        <p className="text-[11px] text-[#525C58] truncate">
+                          {roomMusic.videoId
+                            ? 'Chanson entière · Toucher pour modifier ou retirer'
+                            : 'Recherche YouTube ou lien — chanson entière'}
+                        </p>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowMusicPicker((v) => !v)}
+                      className="px-3 py-1.5 rounded-lg bg-white border border-[#E4E7E5] text-[11px] font-semibold text-[#0F4C3A] hover:bg-[#EEF2F0] cursor-pointer shrink-0"
+                    >
+                      {showMusicPicker ? 'Masquer' : roomMusic.videoId ? 'Modifier' : 'Choisir'}
+                    </button>
+                  </div>
+
+                  {showMusicPicker && (
+                    <div className="pt-2 border-t border-[#E4E7E5]">
+                      <StoryYouTubePicker
+                        allowTrim={false}
+                        showDurationSelector={false}
+                        value={roomMusic}
+                        onChange={setRoomMusic}
+                        onPhoneError={(msg) => {
+                          if (msg) setErrorMsg(msg);
+                        }}
+                      />
+                    </div>
+                  )}
+                </div>
+
                 {/* Video Coming Soon Notice */}
                 <div className="p-3.5 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl flex items-start gap-2.5 text-xs text-[#525C58]">
                   <Video className="w-4 h-4 text-[#0F4C3A] shrink-0 mt-0.5" aria-hidden="true" />
@@ -1256,6 +1352,11 @@ export function AdminRoomModal({
         source={photoEditSession ? photoEditSession.queue[photoEditSession.index] : null}
         mode="listing"
         title="Rogner & modifier la photo du logement"
+        storyMusic={{
+          value: roomMusic,
+          onChange: setRoomMusic,
+        }}
+        allowMusicTrim={false}
         queueBadge={
           photoEditSession && photoEditSession.queue.length > 1
             ? `${photoEditSession.index + 1}/${photoEditSession.queue.length}`

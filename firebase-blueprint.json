@@ -263,6 +263,29 @@
           "type": "integer",
           "description": "Durée de la vidéo de visite en secondes (0 à 300 max)"
         },
+        "youtubeVideoId": {
+          "type": "string",
+          "maxLength": 11,
+          "pattern": "^([a-zA-Z0-9_\\-]{11})?$",
+          "description": "Identifiant vidéo YouTube (11 caractères) pour la musique de l'annonce (facultatif)"
+        },
+        "youtubeTitle": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Titre du morceau YouTube affiché sur l'annonce (max 5 chiffres, jamais de téléphone)"
+        },
+        "youtubeStartSec": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1800,
+          "description": "Position de départ en secondes de l'extrait musical YouTube choisi (0 à 1800, facultatif)"
+        },
+        "youtubeDurationSec": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 30,
+          "description": "Durée en secondes de l'extrait musical YouTube choisi (0 à 30, facultatif)"
+        },
         "available": {
           "type": "boolean",
           "description": "Indique si le logement est disponible"
@@ -931,6 +954,12 @@
           "type": "string",
           "maxLength": 100,
           "description": "Titre du morceau YouTube affiché sur la story (max 5 chiffres, jamais de téléphone)"
+        },
+        "youtubeStartSec": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1800,
+          "description": "Position de départ en secondes de l'extrait musical YouTube choisi (0 à 1800, facultatif)"
         },
         "roomId": {
           "type": "string",

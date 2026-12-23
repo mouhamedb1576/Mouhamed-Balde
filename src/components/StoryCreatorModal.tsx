@@ -30,6 +30,7 @@ import { analyzeTextForSenegalPhoneNumbers } from '../utils/phoneDetector';
 import { moderateMediaAgainstSenegalPhones } from '../utils/phoneModerationClient';
 import { clampToMaxDigits, MAX_ALLOWED_DIGITS } from '../utils/textGuard';
 import { formatFcfa } from '../utils/whatsapp';
+import { formatSecondsMmSs } from '../utils/youtube';
 import { PhotoEditorModal } from './PhotoEditorModal';
 import { StoryYouTubePicker, type StoryMusicValue } from './StoryYouTubePicker';
 
@@ -48,6 +49,7 @@ interface StoryCreatorModalProps {
     musicLabel: string;
     youtubeVideoId: string;
     youtubeTitle: string;
+    youtubeStartSec: number;
     roomId: string;
     roomTitle: string;
   }) => Promise<void>;
@@ -71,6 +73,8 @@ const EMPTY_MUSIC: StoryMusicValue = {
   title: '',
   linkInput: '',
   durationSec: 20,
+  startSec: 0,
+  trackDurationSec: 0,
 };
 
 function readFileAsDataUrl(file: File): Promise<string> {
@@ -450,6 +454,9 @@ export function StoryCreatorModal({
             : musicLabel,
         youtubeVideoId: storyMusic.videoId.trim(),
         youtubeTitle: safeYoutubeTitle,
+        youtubeStartSec: storyMusic.videoId
+          ? Math.max(0, Math.min(1800, Math.round(storyMusic.startSec || 0)))
+          : 0,
         roomId: selectedRoom?.id ?? '',
         roomTitle: selectedRoom
           ? clampToMaxDigits(selectedRoom.title, MAX_ALLOWED_DIGITS).trim().slice(0, 120)
@@ -657,7 +664,11 @@ export function StoryCreatorModal({
                         <Music2 className="w-3 h-3 text-[#FDE68A] shrink-0" aria-hidden="true" />
                         <span className="truncate">{storyMusic.title || 'Musique'}</span>
                         <span className="text-[#FDE68A] tabular-nums shrink-0">
-                          · {storyMusic.durationSec || 20}s
+                          {storyMusic.startSec > 0
+                            ? `· ${formatSecondsMmSs(storyMusic.startSec)}–${formatSecondsMmSs(
+                                storyMusic.startSec + (storyMusic.durationSec || 20)
+                              )}`
+                            : `· ${storyMusic.durationSec || 20}s`}
                         </span>
                       </button>
                     ) : (

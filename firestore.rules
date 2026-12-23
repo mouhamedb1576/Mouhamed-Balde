@@ -164,6 +164,7 @@ service cloud.firestore {
         'title', 'category', 'neighborhood', 'locationDetails', 'locationCoords',
         'priceMonthFcfa', 'priceNightFcfa', 'surfaceM2', 'capacity', 'description',
         'amenities', 'imageUrl', 'galleryUrls', 'videoUrl', 'videoDurationSec',
+        'youtubeVideoId', 'youtubeTitle', 'youtubeStartSec', 'youtubeDurationSec',
         'available', 'verifiedOnSite', 'contactName', 'contactPhone',
         'ownerUid', 'ownerName', 'createdAt', 'updatedAt'
       ]) &&
@@ -191,6 +192,26 @@ service cloud.firestore {
         data.videoDurationSec is int &&
         data.videoDurationSec >= 0 &&
         data.videoDurationSec <= 300
+      )) &&
+      (!('youtubeVideoId' in data) || (
+        data.youtubeVideoId is string &&
+        data.youtubeVideoId.size() <= 11 &&
+        data.youtubeVideoId.matches('^([a-zA-Z0-9_\\-]{11})?$')
+      )) &&
+      (!('youtubeTitle' in data) || (
+        data.youtubeTitle is string &&
+        data.youtubeTitle.size() <= 100 &&
+        hasAtMostFiveDigits(data.youtubeTitle)
+      )) &&
+      (!('youtubeStartSec' in data) || (
+        data.youtubeStartSec is int &&
+        data.youtubeStartSec >= 0 &&
+        data.youtubeStartSec <= 1800
+      )) &&
+      (!('youtubeDurationSec' in data) || (
+        data.youtubeDurationSec is int &&
+        data.youtubeDurationSec >= 0 &&
+        data.youtubeDurationSec <= 30
       )) &&
       data.available is bool &&
       (!('verifiedOnSite' in data) || data.verifiedOnSite is bool) &&
@@ -409,7 +430,7 @@ service cloud.firestore {
       data.keys().hasOnly([
         'authorUid', 'authorName', 'authorPhotoUrl', 'isOfficialManager',
         'storyType', 'caption', 'bgStyle', 'mediaUrl', 'mediaDurationSec',
-        'musicLabel', 'youtubeVideoId', 'youtubeTitle', 'roomId', 'roomTitle',
+        'musicLabel', 'youtubeVideoId', 'youtubeTitle', 'youtubeStartSec', 'roomId', 'roomTitle',
         'expiresAtMs', 'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.authorUid) &&
@@ -434,6 +455,11 @@ service cloud.firestore {
         data.youtubeTitle is string &&
         data.youtubeTitle.size() <= 100 &&
         hasAtMostFiveDigits(data.youtubeTitle)
+      )) &&
+      (!('youtubeStartSec' in data) || (
+        data.youtubeStartSec is int &&
+        data.youtubeStartSec >= 0 &&
+        data.youtubeStartSec <= 1800
       )) &&
       data.roomId is string && data.roomId.size() <= 128 && data.roomId.matches('^[a-zA-Z0-9_\\-]*$') &&
       data.roomTitle is string && data.roomTitle.size() <= 120 &&
@@ -652,6 +678,7 @@ service cloud.firestore {
                 'title', 'category', 'neighborhood', 'locationDetails', 'locationCoords',
                 'priceMonthFcfa', 'priceNightFcfa', 'surfaceM2', 'capacity', 'description',
                 'amenities', 'imageUrl', 'galleryUrls', 'videoUrl', 'videoDurationSec',
+                'youtubeVideoId', 'youtubeTitle', 'youtubeStartSec', 'youtubeDurationSec',
                 'available', 'verifiedOnSite', 'ownerName', 'updatedAt'
               ])
             )
@@ -664,6 +691,7 @@ service cloud.firestore {
                 'title', 'category', 'neighborhood', 'locationDetails', 'locationCoords',
                 'priceMonthFcfa', 'priceNightFcfa', 'surfaceM2', 'capacity', 'description',
                 'amenities', 'imageUrl', 'galleryUrls', 'videoUrl', 'videoDurationSec',
+                'youtubeVideoId', 'youtubeTitle', 'youtubeStartSec', 'youtubeDurationSec',
                 'available', 'ownerName', 'updatedAt'
               ])
             )

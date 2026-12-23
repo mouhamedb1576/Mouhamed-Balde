@@ -1470,6 +1470,16 @@ export default function App() {
             amenities: Array.isArray(data.amenities) ? data.amenities.map(String) : [],
             imageUrl: String(data.imageUrl ?? ''),
             galleryUrls: Array.isArray(data.galleryUrls) ? data.galleryUrls.map(String) : [],
+            youtubeVideoId: String(data.youtubeVideoId ?? ''),
+            youtubeTitle: String(data.youtubeTitle ?? ''),
+            youtubeStartSec: Math.max(
+              0,
+              Math.min(1800, Math.round(Number(data.youtubeStartSec ?? 0)))
+            ),
+            youtubeDurationSec: Math.max(
+              0,
+              Math.min(30, Math.round(Number(data.youtubeDurationSec ?? 0)))
+            ),
             available: Boolean(data.available),
             verifiedOnSite: Boolean(data.verifiedOnSite),
             contactName: String(data.contactName ?? ''),
@@ -1666,6 +1676,10 @@ export default function App() {
               musicLabel: String(data.musicLabel ?? ''),
               youtubeVideoId: String(data.youtubeVideoId ?? ''),
               youtubeTitle: String(data.youtubeTitle ?? ''),
+              youtubeStartSec: Math.max(
+                0,
+                Math.min(1800, Math.round(Number(data.youtubeStartSec ?? 0)))
+              ),
               roomId: String(data.roomId ?? ''),
               roomTitle: String(data.roomTitle ?? ''),
               expiresAtMs,
@@ -3596,6 +3610,16 @@ export default function App() {
           amenities: Array.isArray(data.amenities) ? data.amenities.map(String) : [],
           imageUrl: String(data.imageUrl ?? ''),
           galleryUrls: Array.isArray(data.galleryUrls) ? data.galleryUrls.map(String) : [],
+          youtubeVideoId: String(data.youtubeVideoId ?? ''),
+          youtubeTitle: String(data.youtubeTitle ?? ''),
+          youtubeStartSec: Math.max(
+            0,
+            Math.min(1800, Math.round(Number(data.youtubeStartSec ?? 0)))
+          ),
+          youtubeDurationSec: Math.max(
+            0,
+            Math.min(30, Math.round(Number(data.youtubeDurationSec ?? 0)))
+          ),
           available: Boolean(data.available),
           verifiedOnSite: Boolean(data.verifiedOnSite),
           contactName: String(data.contactName ?? ''),
@@ -3759,6 +3783,7 @@ export default function App() {
     musicLabel: string;
     youtubeVideoId: string;
     youtubeTitle: string;
+    youtubeStartSec: number;
     roomId: string;
     roomTitle: string;
   }) => {
@@ -3786,6 +3811,9 @@ export default function App() {
     const safeYoutubeTitle = safeYoutubeVideoId
       ? clampToMaxDigits(payload.youtubeTitle, MAX_ALLOWED_DIGITS).trim().slice(0, 100)
       : '';
+    const safeYoutubeStartSec = safeYoutubeVideoId
+      ? Math.max(0, Math.min(1800, Math.round(payload.youtubeStartSec || 0)))
+      : 0;
     const expiresAtMs = Date.now() + 24 * 60 * 60 * 1000;
 
     await addDoc(collection(db, 'stories'), {
@@ -3801,6 +3829,7 @@ export default function App() {
       musicLabel: payload.musicLabel.trim().slice(0, 60),
       youtubeVideoId: safeYoutubeVideoId,
       youtubeTitle: safeYoutubeTitle,
+      youtubeStartSec: safeYoutubeStartSec,
       roomId: payload.roomId.trim().slice(0, 128),
       roomTitle: safeRoomTitle,
       expiresAtMs,
@@ -4229,6 +4258,23 @@ export default function App() {
         amenities: roomInput.amenities,
         imageUrl: roomInput.imageUrl,
         galleryUrls: roomInput.galleryUrls.slice(0, 9),
+        youtubeVideoId: /^[a-zA-Z0-9_-]{11}$/.test((roomInput.youtubeVideoId || '').trim())
+          ? (roomInput.youtubeVideoId || '').trim()
+          : '',
+        youtubeTitle:
+          /^[a-zA-Z0-9_-]{11}$/.test((roomInput.youtubeVideoId || '').trim())
+            ? clampToMaxDigits(roomInput.youtubeTitle || '', MAX_ALLOWED_DIGITS)
+                .trim()
+                .slice(0, 100)
+            : '',
+        youtubeStartSec:
+          /^[a-zA-Z0-9_-]{11}$/.test((roomInput.youtubeVideoId || '').trim())
+            ? Math.max(0, Math.min(1800, Math.round(roomInput.youtubeStartSec || 0)))
+            : 0,
+        youtubeDurationSec:
+          /^[a-zA-Z0-9_-]{11}$/.test((roomInput.youtubeVideoId || '').trim())
+            ? Math.max(10, Math.min(30, Math.round(roomInput.youtubeDurationSec || 20)))
+            : 0,
         available: roomInput.available,
         verifiedOnSite: isAdmin ? Boolean(roomInput.verifiedOnSite) : false,
         ownerUid: user.uid,
@@ -4323,6 +4369,21 @@ export default function App() {
         available: updates.available,
         updatedAt: serverTimestamp(),
       };
+        const safeYtId = /^[a-zA-Z0-9_-]{11}$/.test((updates.youtubeVideoId || '').trim())
+          ? (updates.youtubeVideoId || '').trim()
+          : '';
+        payload.youtubeVideoId = safeYtId;
+        payload.youtubeTitle = safeYtId
+          ? clampToMaxDigits(updates.youtubeTitle || '', MAX_ALLOWED_DIGITS)
+              .trim()
+              .slice(0, 100)
+          : '';
+        payload.youtubeStartSec = safeYtId
+          ? Math.max(0, Math.min(1800, Math.round(updates.youtubeStartSec || 0)))
+          : 0;
+        payload.youtubeDurationSec = safeYtId
+          ? Math.max(10, Math.min(30, Math.round(updates.youtubeDurationSec || 20)))
+          : 0;
       if (resolvedOwnerName) {
         payload.ownerName = resolvedOwnerName;
       }
