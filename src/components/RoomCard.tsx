@@ -1,4 +1,4 @@
-import { useState, type MouseEvent } from 'react';
+import { useEffect, useState, type MouseEvent } from 'react';
 import {
   BadgeCheck,
   BedDouble,
@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { FollowOwnerButton } from './FollowOwnerButton';
 import { getPublicPublisherName, PublisherAvatar } from './PublisherAvatar';
+import { usePhotoSwipe } from '../hooks/usePhotoSwipe';
 import {
   COORDINATOR_WHATSAPP_DISPLAY,
   COORDINATOR_WHATSAPP_LOCAL,
@@ -99,14 +100,25 @@ export function RoomCard({
   onToggleVerified,
   onDelete,
 }: RoomCardProps) {
-  const [imgFailed, setImgFailed] = useState(false);
+  const [failedPhotoMap, setFailedPhotoMap] = useState<Record<number, boolean>>({});
   const [copied, setCopied] = useState(false);
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
 
   const allPhotos = [room.imageUrl, ...(room.galleryUrls || [])].filter(Boolean);
   const safeIdx = activePhotoIdx < allPhotos.length ? activePhotoIdx : 0;
-  const currentPhoto = allPhotos[safeIdx] || room.imageUrl;
   const totalPhotos = allPhotos.length;
+
+  useEffect(() => {
+    setActivePhotoIdx(0);
+    setFailedPhotoMap({});
+  }, [room.id]);
+
+  const { dragOffsetX, isDragging, consumeDidSwipe, swipeHandlers } = usePhotoSwipe({
+    count: totalPhotos,
+    activeIndex: safeIdx,
+    onChangeIndex: setActivePhotoIdx,
+    resetKey: room.id,
+  });
 
   const shareUrl = buildRoomShareUrl(room, appUrl);
   const contactUrl = buildCoordinatorContactUrl(room, appUrl);
@@ -129,13 +141,11 @@ export function RoomCard({
 
   const handlePrevPhoto = (e: MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
-    setImgFailed(false);
     setActivePhotoIdx((prev) => (prev === 0 ? totalPhotos - 1 : prev - 1));
   };
 
   const handleNextPhoto = (e: MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
-    setImgFailed(false);
     setActivePhotoIdx((prev) => (prev + 1) % totalPhotos);
   };
 
@@ -199,23 +209,52 @@ export function RoomCard({
         </div>
       )}
 
-      {/* Full-bleed Instagram-style Media Stage with Carousel & Price Scrim */}
-      <div className="relative aspect-[4/4] sm:aspect-[4/4] w-full bg-[#14171A] overflow-hidden">
+      {/* Full-bleed Instagram-style Media Stage with Swipe Carousel & Price Scrim */}
+      <div
+        className={`relative aspect-[4/4] sm:aspect-[4/4] w-full bg-[#14171A] overflow-hidden touch-pan-y select-none ${
+          totalPhotos > 1 ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : ''
+        }`}
+        {...swipeHandlers}
+      >
         <button
           type="button"
-          onClick={() => onInspect(room)}
+          onClick={() => {
+            if (consumeDidSwipe()) return;
+            onInspect(room);
+          }}
           className="block w-full h-full text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#FDE68A]"
           aria-label={`Voir les détails de ${room.title}`}
         >
-          {!imgFailed && currentPhoto ? (
-            <img
-              src={currentPhoto}
-              alt={`${room.title} à ${room.neighborhood}`}
-              loading="lazy"
-              referrerPolicy="no-referrer"
-              onError={() => setImgFailed(true)}
-              className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-            />
+          {totalPhotos > 0 ? (
+            <div
+              className={`flex w-full h-full ${
+                isDragging ? 'transition-none' : 'transition-transform duration-300 ease-out'
+              }`}
+              style={{ transform: `translateX(calc(-${safeIdx * 100}% + ${dragOffsetX}px))` }}
+            >
+              {allPhotos.map((photoUrl, idx) => (
+                <div key={`${room.id}-cslide-${idx}`} className="w-full h-full shrink-0">
+                  {!failedPhotoMap[idx] && photoUrl ? (
+                    <img
+                      src={photoUrl}
+                      alt={`${room.title} à ${room.neighborhood} — photo ${idx + 1}`}
+                      loading={idx === 0 ? 'lazy' : 'eager'}
+                      draggable={false}
+                      referrerPolicy="no-referrer"
+                      onError={() =>
+                        setFailedPhotoMap((prev) => ({ ...prev, [idx]: true }))
+                      }
+                      className="w-full h-full object-cover select-none pointer-events-none transition-transform duration-500 group-hover:scale-[1.03]"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex flex-col items-center justify-center p-6 bg-gradient-to-br from-[#0F4C3A] to-[#082B20] text-white">
+                      <BedDouble className="w-10 h-10 mb-2 text-[#FDE68A]" />
+                      <span className="text-sm font-medium text-center">{room.title}</span>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
           ) : (
             <div className="w-full h-full flex flex-col items-center justify-center p-6 bg-gradient-to-br from-[#0F4C3A] to-[#082B20] text-white">
               <BedDouble className="w-10 h-10 mb-2 text-[#FDE68A]" />
@@ -272,6 +311,7 @@ export function RoomCard({
             </span>
             <button
               type="button"
+              onPointerDown={(e) => e.stopPropagation()}
               onClick={handlePrevPhoto}
               aria-label="Photo précédente"
               className="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/45 hover:bg-black/70 text-white flex items-center justify-center backdrop-blur-xs transition-colors cursor-pointer"
@@ -280,6 +320,7 @@ export function RoomCard({
             </button>
             <button
               type="button"
+              onPointerDown={(e) => e.stopPropagation()}
               onClick={handleNextPhoto}
               aria-label="Photo suivante"
               className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/45 hover:bg-black/70 text-white flex items-center justify-center backdrop-blur-xs transition-colors cursor-pointer"

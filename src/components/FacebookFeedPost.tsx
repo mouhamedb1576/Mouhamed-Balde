@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { FollowOwnerButton } from './FollowOwnerButton';
 import { getPublicPublisherName, PublisherAvatar } from './PublisherAvatar';
+import { usePhotoSwipe } from '../hooks/usePhotoSwipe';
 import { ROOM_CATEGORY_LABELS, type Room, type RoomShareChannel } from '../types';
 import { handleVerifiedAnchorShare } from '../utils/shareVerification';
 import {
@@ -123,7 +124,7 @@ export function FacebookFeedPost({
   onToggleVerified,
   onDelete,
 }: FacebookFeedPostProps) {
-  const [imgFailed, setImgFailed] = useState(false);
+  const [failedPhotoMap, setFailedPhotoMap] = useState<Record<number, boolean>>({});
   const [copied, setCopied] = useState(false);
   const [expandedText, setExpandedText] = useState(false);
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
@@ -221,8 +222,19 @@ export function FacebookFeedPost({
 
   const allPhotos = [room.imageUrl, ...(room.galleryUrls || [])].filter(Boolean);
   const safeIdx = activePhotoIdx < allPhotos.length ? activePhotoIdx : 0;
-  const currentPhoto = allPhotos[safeIdx] || room.imageUrl;
   const totalPhotos = allPhotos.length;
+
+  useEffect(() => {
+    setActivePhotoIdx(0);
+    setFailedPhotoMap({});
+  }, [room.id]);
+
+  const { dragOffsetX, isDragging, consumeDidSwipe, swipeHandlers } = usePhotoSwipe({
+    count: totalPhotos,
+    activeIndex: safeIdx,
+    onChangeIndex: setActivePhotoIdx,
+    resetKey: room.id,
+  });
 
   const shareUrl = buildRoomShareUrl(room, appUrl);
   const contactUrl = buildCoordinatorContactUrl(room, appUrl);
@@ -247,13 +259,11 @@ export function FacebookFeedPost({
 
   const handlePrevPhoto = (e: MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
-    setImgFailed(false);
     setActivePhotoIdx((prev) => (prev === 0 ? totalPhotos - 1 : prev - 1));
   };
 
   const handleNextPhoto = (e: MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
-    setImgFailed(false);
     setActivePhotoIdx((prev) => (prev + 1) % totalPhotos);
   };
 
@@ -397,23 +407,52 @@ export function FacebookFeedPost({
         </div>
       </div>
 
-      {/* Edge-to-edge Facebook Media Stage */}
-      <div className="relative aspect-[4/3] sm:aspect-[16/10] w-full bg-[#14171A] overflow-hidden border-y border-[#E4E7E5]">
+      {/* Edge-to-edge Facebook Media Stage (swipe strictly inside the photo area) */}
+      <div
+        className={`relative aspect-[4/3] sm:aspect-[16/10] w-full bg-[#14171A] overflow-hidden border-y border-[#E4E7E5] touch-pan-y select-none ${
+          totalPhotos > 1 ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : ''
+        }`}
+        {...swipeHandlers}
+      >
         <button
           type="button"
-          onClick={() => onInspect(room)}
+          onClick={() => {
+            if (consumeDidSwipe()) return;
+            onInspect(room);
+          }}
           className="block w-full h-full text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#FDE68A]"
           aria-label={`Ouvrir l'annonce ${room.title}`}
         >
-          {!imgFailed && currentPhoto ? (
-            <img
-              src={currentPhoto}
-              alt={`${room.title} à ${room.neighborhood}`}
-              loading="lazy"
-              referrerPolicy="no-referrer"
-              onError={() => setImgFailed(true)}
-              className="w-full h-full object-cover"
-            />
+          {totalPhotos > 0 ? (
+            <div
+              className={`flex w-full h-full ${
+                isDragging ? 'transition-none' : 'transition-transform duration-300 ease-out'
+              }`}
+              style={{ transform: `translateX(calc(-${safeIdx * 100}% + ${dragOffsetX}px))` }}
+            >
+              {allPhotos.map((photoUrl, idx) => (
+                <div key={`${room.id}-slide-${idx}`} className="w-full h-full shrink-0">
+                  {!failedPhotoMap[idx] && photoUrl ? (
+                    <img
+                      src={photoUrl}
+                      alt={`${room.title} à ${room.neighborhood} — photo ${idx + 1}`}
+                      loading={idx === 0 ? 'lazy' : 'eager'}
+                      draggable={false}
+                      referrerPolicy="no-referrer"
+                      onError={() =>
+                        setFailedPhotoMap((prev) => ({ ...prev, [idx]: true }))
+                      }
+                      className="w-full h-full object-cover select-none pointer-events-none"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex flex-col items-center justify-center p-6 bg-gradient-to-br from-[#0F4C3A] to-[#082B20] text-white">
+                      <BedDouble className="w-10 h-10 mb-2 text-[#FDE68A]" />
+                      <span className="text-sm font-medium text-center">{room.title}</span>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
           ) : (
             <div className="w-full h-full flex flex-col items-center justify-center p-6 bg-gradient-to-br from-[#0F4C3A] to-[#082B20] text-white">
               <BedDouble className="w-10 h-10 mb-2 text-[#FDE68A]" />
@@ -459,6 +498,7 @@ export function FacebookFeedPost({
             </span>
             <button
               type="button"
+              onPointerDown={(e) => e.stopPropagation()}
               onClick={handlePrevPhoto}
               aria-label="Photo précédente"
               className="absolute left-2.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/50 hover:bg-black/75 text-white flex items-center justify-center backdrop-blur-xs transition-colors cursor-pointer"
@@ -467,12 +507,23 @@ export function FacebookFeedPost({
             </button>
             <button
               type="button"
+              onPointerDown={(e) => e.stopPropagation()}
               onClick={handleNextPhoto}
               aria-label="Photo suivante"
               className="absolute right-2.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/50 hover:bg-black/75 text-white flex items-center justify-center backdrop-blur-xs transition-colors cursor-pointer"
             >
               <ChevronRight className="w-5 h-5" />
             </button>
+            <div className="pointer-events-none absolute bottom-1.5 inset-x-0 flex items-center justify-center gap-1">
+              {allPhotos.slice(0, 8).map((_, idx) => (
+                <span
+                  key={`${room.id}-fdot-${idx}`}
+                  className={`h-1.5 rounded-full transition-all ${
+                    idx === safeIdx ? 'w-4 bg-[#FDE68A]' : 'w-1.5 bg-white/55'
+                  }`}
+                />
+              ))}
+            </div>
           </>
         )}
 
@@ -482,6 +533,7 @@ export function FacebookFeedPost({
             <>
               <button
                 type="button"
+                onPointerDown={(e) => e.stopPropagation()}
                 onClick={(e) => {
                   e.stopPropagation();
                   setPlayingMusic((p) => !p);

@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { FollowOwnerButton } from './FollowOwnerButton';
 import { getPublicPublisherName, PublisherAvatar } from './PublisherAvatar';
+import { usePhotoSwipe } from '../hooks/usePhotoSwipe';
 import {
   COORDINATOR_WHATSAPP_DISPLAY,
   COORDINATOR_WHATSAPP_LOCAL,
@@ -102,7 +103,7 @@ export function RoomDetailModal({
   onRentRequest,
   onOpenChat,
 }: RoomDetailModalProps) {
-  const [imgFailed, setImgFailed] = useState(false);
+  const [failedPhotoMap, setFailedPhotoMap] = useState<Record<number, boolean>>({});
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
   const [copied, setCopied] = useState(false);
   const [playingMusic, setPlayingMusic] = useState(false);
@@ -141,7 +142,7 @@ export function RoomDetailModal({
 
   useEffect(() => {
     setActivePhotoIdx(0);
-    setImgFailed(false);
+    setFailedPhotoMap({});
     setPlayingMusic(false);
   }, [room?.id]);
 
@@ -178,11 +179,18 @@ export function RoomDetailModal({
     };
   }, [room?.id]);
 
+  const allPhotos = room ? [room.imageUrl, ...(room.galleryUrls || [])].filter(Boolean) : [];
+  const safePhotoIdx = activePhotoIdx < allPhotos.length ? activePhotoIdx : 0;
+  const { dragOffsetX, isDragging, swipeHandlers } = usePhotoSwipe({
+    count: allPhotos.length,
+    activeIndex: safePhotoIdx,
+    onChangeIndex: setActivePhotoIdx,
+    resetKey: room?.id,
+  });
+
   if (!room) return null;
 
-  const allPhotos = [room.imageUrl, ...(room.galleryUrls || [])].filter(Boolean);
-  const currentPhoto = allPhotos[activePhotoIdx] || room.imageUrl;
-
+  const currentPhoto = allPhotos[safePhotoIdx] || room.imageUrl;
   const shareText = buildRoomShareText(room, appUrl);
   const shareUrl = buildRoomShareUrl(room, appUrl);
   const contactUrl = buildCoordinatorContactUrl(room, appUrl);
@@ -204,12 +212,10 @@ export function RoomDetailModal({
   };
 
   const handlePrevPhoto = () => {
-    setImgFailed(false);
     setActivePhotoIdx((prev) => (prev === 0 ? allPhotos.length - 1 : prev - 1));
   };
 
   const handleNextPhoto = () => {
-    setImgFailed(false);
     setActivePhotoIdx((prev) => (prev + 1) % allPhotos.length);
   };
 
@@ -285,15 +291,41 @@ export function RoomDetailModal({
 
         <div className="grid grid-cols-1 md:grid-cols-2">
           <div className="bg-[#F1F3F2] flex flex-col">
-            <div className="relative aspect-[4/3] md:flex-1 bg-[#E4E7E5]">
-              {!imgFailed && currentPhoto ? (
-                <img
-                  src={currentPhoto}
-                  alt={`${room.title} — photo ${activePhotoIdx + 1}`}
-                  referrerPolicy="no-referrer"
-                  onError={() => setImgFailed(true)}
-                  className="w-full h-full object-cover"
-                />
+            <div
+              className={`relative aspect-[4/3] md:flex-1 bg-[#E4E7E5] overflow-hidden touch-pan-y select-none ${
+                allPhotos.length > 1 ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : ''
+              }`}
+              {...swipeHandlers}
+            >
+              {allPhotos.length > 0 ? (
+                <div
+                  className={`flex w-full h-full ${
+                    isDragging ? 'transition-none' : 'transition-transform duration-300 ease-out'
+                  }`}
+                  style={{ transform: `translateX(calc(-${safePhotoIdx * 100}% + ${dragOffsetX}px))` }}
+                >
+                  {allPhotos.map((photoUrl, idx) => (
+                    <div key={`${room.id}-dslide-${idx}`} className="w-full h-full shrink-0">
+                      {!failedPhotoMap[idx] && photoUrl ? (
+                        <img
+                          src={photoUrl}
+                          alt={`${room.title} — photo ${idx + 1}`}
+                          draggable={false}
+                          referrerPolicy="no-referrer"
+                          onError={() =>
+                            setFailedPhotoMap((prev) => ({ ...prev, [idx]: true }))
+                          }
+                          className="w-full h-full object-cover select-none pointer-events-none"
+                        />
+                      ) : (
+                        <div className="w-full h-full min-h-[240px] flex flex-col items-center justify-center p-6 text-[#525C58]">
+                          <BedDouble className="w-10 h-10 mb-2 text-[#0F4C3A]" />
+                          <span className="text-sm font-medium">{room.title}</span>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
               ) : (
                 <div className="w-full h-full min-h-[240px] flex flex-col items-center justify-center p-6 text-[#525C58]">
                   <BedDouble className="w-10 h-10 mb-2 text-[#0F4C3A]" />
@@ -305,6 +337,7 @@ export function RoomDetailModal({
                 <>
                   <button
                     type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
                     onClick={handlePrevPhoto}
                     className="absolute left-2.5 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/55 text-white flex items-center justify-center hover:bg-black/75 transition-colors cursor-pointer"
                     aria-label="Photo précédente"
@@ -313,21 +346,22 @@ export function RoomDetailModal({
                   </button>
                   <button
                     type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
                     onClick={handleNextPhoto}
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/55 text-white flex items-center justify-center hover:bg-black/75 transition-colors cursor-pointer"
                     aria-label="Photo suivante"
                   >
                     <ChevronRight className="w-5 h-5" />
                   </button>
-                  <span className="absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-full bg-black/60 backdrop-blur-sm text-white text-[11px] font-mono tabular-nums">
-                    {activePhotoIdx + 1} / {allPhotos.length}
+                  <span className="pointer-events-none absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-full bg-black/60 backdrop-blur-sm text-white text-[11px] font-mono tabular-nums">
+                    {safePhotoIdx + 1} / {allPhotos.length}
                   </span>
                   <div className="pointer-events-none absolute bottom-2.5 inset-x-0 flex items-center justify-center gap-1">
                     {allPhotos.slice(0, 8).map((_, idx) => (
                       <span
                         key={`${room.id}-mdot-${idx}`}
                         className={`h-1.5 rounded-full transition-all ${
-                          idx === activePhotoIdx ? 'w-4 bg-[#FDE68A]' : 'w-1.5 bg-white/60'
+                          idx === safePhotoIdx ? 'w-4 bg-[#FDE68A]' : 'w-1.5 bg-white/60'
                         }`}
                       />
                     ))}
@@ -421,11 +455,10 @@ export function RoomDetailModal({
                     key={`${room.id}-thumb-${idx}`}
                     type="button"
                     onClick={() => {
-                      setImgFailed(false);
                       setActivePhotoIdx(idx);
                     }}
                     className={`aspect-[4/3] rounded overflow-hidden border-2 cursor-pointer transition-opacity ${
-                      idx === activePhotoIdx
+                      idx === safePhotoIdx
                         ? 'border-[#0F4C3A] opacity-100'
                         : 'border-transparent opacity-70 hover:opacity-100'
                     }`}
@@ -443,7 +476,7 @@ export function RoomDetailModal({
               </div>
             )}
 
-            {!imgFailed && currentPhoto && (
+            {!failedPhotoMap[safePhotoIdx] && currentPhoto && (
               <div className="p-3 border-t border-[#E4E7E5] bg-[#F7F8F7] flex items-center justify-between">
                 <a
                   href={mapsUrl}
@@ -457,7 +490,7 @@ export function RoomDetailModal({
                 <button
                   type="button"
                   onClick={() =>
-                    triggerPhotoDownload(currentPhoto, `${room.title}-${activePhotoIdx + 1}.jpg`)
+                    triggerPhotoDownload(currentPhoto, `${room.title}-${safePhotoIdx + 1}.jpg`)
                   }
                   className="inline-flex items-center gap-1.5 text-xs font-medium text-[#525C58] hover:text-[#14171A] cursor-pointer"
                 >
