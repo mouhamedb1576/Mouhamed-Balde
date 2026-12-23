@@ -9,6 +9,7 @@ import {
   Download,
   Heart,
   MapPin,
+  Maximize2,
   MessageCircle,
   MessageSquare,
   MessageSquareText,
@@ -21,6 +22,8 @@ import {
   Square,
   Trash2,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import { FollowOwnerButton } from './FollowOwnerButton';
 import { getPublicPublisherName, PublisherAvatar } from './PublisherAvatar';
@@ -107,6 +110,8 @@ export function RoomDetailModal({
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
   const [copied, setCopied] = useState(false);
   const [playingMusic, setPlayingMusic] = useState(false);
+  const [fullscreenOpen, setFullscreenOpen] = useState(false);
+  const [fullscreenZoomed, setFullscreenZoomed] = useState(false);
   const ytIframeRef = useRef<HTMLIFrameElement | null>(null);
   const onDwellRef = useRef(onDwell);
 
@@ -144,7 +149,13 @@ export function RoomDetailModal({
     setActivePhotoIdx(0);
     setFailedPhotoMap({});
     setPlayingMusic(false);
+    setFullscreenOpen(false);
+    setFullscreenZoomed(false);
   }, [room?.id]);
+
+  useEffect(() => {
+    setFullscreenZoomed(false);
+  }, [activePhotoIdx, fullscreenOpen]);
 
   // Measure active inspection dwell time on the announcement page
   useEffect(() => {
@@ -181,12 +192,43 @@ export function RoomDetailModal({
 
   const allPhotos = room ? [room.imageUrl, ...(room.galleryUrls || [])].filter(Boolean) : [];
   const safePhotoIdx = activePhotoIdx < allPhotos.length ? activePhotoIdx : 0;
-  const { dragOffsetX, isDragging, swipeHandlers } = usePhotoSwipe({
+  const { dragOffsetX, isDragging, consumeDidSwipe, swipeHandlers } = usePhotoSwipe({
     count: allPhotos.length,
     activeIndex: safePhotoIdx,
     onChangeIndex: setActivePhotoIdx,
     resetKey: room?.id,
   });
+  const fsSwipe = usePhotoSwipe({
+    count: fullscreenOpen && !fullscreenZoomed ? allPhotos.length : 0,
+    activeIndex: safePhotoIdx,
+    onChangeIndex: setActivePhotoIdx,
+    resetKey: `${room?.id}-${fullscreenOpen}`,
+  });
+
+  useEffect(() => {
+    if (!room || !fullscreenOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setFullscreenOpen(false);
+      } else if (e.key === 'ArrowLeft' && allPhotos.length > 1) {
+        setActivePhotoIdx((prev) => (prev === 0 ? allPhotos.length - 1 : prev - 1));
+      } else if (e.key === 'ArrowRight' && allPhotos.length > 1) {
+        setActivePhotoIdx((prev) => (prev + 1) % allPhotos.length);
+      }
+    };
+    const handleBack = (e: Event) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setFullscreenOpen(false);
+    };
+    window.addEventListener('keydown', handleKey);
+    window.addEventListener('lk-back-press', handleBack);
+    return () => {
+      window.removeEventListener('keydown', handleKey);
+      window.removeEventListener('lk-back-press', handleBack);
+    };
+  }, [room, fullscreenOpen, allPhotos.length]);
 
   if (!room) return null;
 
@@ -293,9 +335,30 @@ export function RoomDetailModal({
           <div className="bg-[#F1F3F2] flex flex-col">
             <div
               className={`relative aspect-[4/3] md:flex-1 bg-[#E4E7E5] overflow-hidden touch-pan-y select-none ${
-                allPhotos.length > 1 ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : ''
+                allPhotos.length > 1
+                  ? isDragging
+                    ? 'cursor-grabbing'
+                    : 'cursor-zoom-in'
+                  : 'cursor-zoom-in'
               }`}
               {...swipeHandlers}
+              onClick={() => {
+                if (consumeDidSwipe()) return;
+                if (!failedPhotoMap[safePhotoIdx] && currentPhoto) {
+                  setFullscreenOpen(true);
+                }
+              }}
+              role="button"
+              tabIndex={0}
+              aria-label="Agrandir la photo en plein écran"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  if (!failedPhotoMap[safePhotoIdx] && currentPhoto) {
+                    setFullscreenOpen(true);
+                  }
+                }
+              }}
             >
               {allPhotos.length > 0 ? (
                 <div
@@ -333,12 +396,31 @@ export function RoomDetailModal({
                 </div>
               )}
 
+              {!failedPhotoMap[safePhotoIdx] && currentPhoto && (
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setFullscreenOpen(true);
+                  }}
+                  aria-label="Afficher la photo en plein écran"
+                  title="Plein écran"
+                  className="absolute top-2.5 left-2.5 w-8 h-8 rounded-full bg-black/55 hover:bg-black/80 text-white flex items-center justify-center backdrop-blur-sm transition-colors cursor-pointer"
+                >
+                  <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              )}
+
               {allPhotos.length > 1 && (
                 <>
                   <button
                     type="button"
                     onPointerDown={(e) => e.stopPropagation()}
-                    onClick={handlePrevPhoto}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handlePrevPhoto();
+                    }}
                     className="absolute left-2.5 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/55 text-white flex items-center justify-center hover:bg-black/75 transition-colors cursor-pointer"
                     aria-label="Photo précédente"
                   >
@@ -347,7 +429,10 @@ export function RoomDetailModal({
                   <button
                     type="button"
                     onPointerDown={(e) => e.stopPropagation()}
-                    onClick={handleNextPhoto}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleNextPhoto();
+                    }}
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/55 text-white flex items-center justify-center hover:bg-black/75 transition-colors cursor-pointer"
                     aria-label="Photo suivante"
                   >
@@ -779,6 +864,198 @@ export function RoomDetailModal({
           </div>
         </div>
       </div>
+
+      {/* Full-Screen Photo Lightbox Viewer */}
+      {fullscreenOpen && currentPhoto && (
+        <div
+          className="fixed inset-0 z-[80] bg-black/98 flex flex-col select-none"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Photo plein écran de ${room.title}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (fsSwipe.consumeDidSwipe()) return;
+            setFullscreenOpen(false);
+          }}
+        >
+          {/* Top Bar */}
+          <div
+            className="px-3 sm:px-5 py-3 flex items-center justify-between gap-3 bg-gradient-to-b from-black/85 to-transparent shrink-0 z-10"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="min-w-0">
+              <p className="text-xs sm:text-sm font-semibold text-white truncate">
+                {room.title}
+              </p>
+              <p className="text-[11px] text-white/70 tabular-nums">
+                {safePhotoIdx + 1} / {allPhotos.length}
+                {fullscreenZoomed ? ' · Zoomé' : ''}
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setFullscreenZoomed((z) => !z)}
+                aria-label={fullscreenZoomed ? 'Réduire' : 'Zoomer'}
+                title={fullscreenZoomed ? 'Réduire' : 'Zoomer'}
+                className="w-10 h-10 rounded-full bg-white/12 hover:bg-white/25 text-white flex items-center justify-center transition-colors cursor-pointer"
+              >
+                {fullscreenZoomed ? (
+                  <ZoomOut className="w-4 h-4" aria-hidden="true" />
+                ) : (
+                  <ZoomIn className="w-4 h-4" aria-hidden="true" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  triggerPhotoDownload(currentPhoto, `${room.title}-${safePhotoIdx + 1}.jpg`)
+                }
+                aria-label="Télécharger cette photo"
+                title="Télécharger"
+                className="w-10 h-10 rounded-full bg-white/12 hover:bg-white/25 text-white flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <Download className="w-4 h-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setFullscreenOpen(false)}
+                aria-label="Fermer le plein écran"
+                title="Fermer"
+                className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/30 text-white flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          {/* Main Full-Screen Swipeable Photo Stage */}
+          <div
+            className={`relative flex-1 min-h-0 flex items-center justify-center ${
+              fullscreenZoomed ? 'overflow-auto' : 'overflow-hidden touch-pan-y'
+            }`}
+            {...(fullscreenZoomed ? {} : fsSwipe.swipeHandlers)}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {fullscreenZoomed ? (
+              <button
+                type="button"
+                onClick={() => setFullscreenZoomed(false)}
+                className="min-w-full min-h-full flex items-center justify-center p-2 cursor-zoom-out"
+                aria-label="Dézoomer la photo"
+              >
+                <img
+                  src={currentPhoto}
+                  alt={`${room.title} — photo ${safePhotoIdx + 1}`}
+                  referrerPolicy="no-referrer"
+                  draggable={false}
+                  className="max-w-none w-[180%] sm:w-[150%] h-auto object-contain select-none"
+                />
+              </button>
+            ) : (
+              <div
+                className={`flex w-full h-full ${
+                  fsSwipe.isDragging
+                    ? 'transition-none'
+                    : 'transition-transform duration-300 ease-out'
+                }`}
+                style={{
+                  transform: `translateX(calc(-${safePhotoIdx * 100}% + ${fsSwipe.dragOffsetX}px))`,
+                }}
+              >
+                {allPhotos.map((photoUrl, idx) => (
+                  <div
+                    key={`${room.id}-fs-${idx}`}
+                    className="w-full h-full shrink-0 flex items-center justify-center p-2 sm:p-5"
+                    onClick={() => {
+                      if (fsSwipe.consumeDidSwipe()) return;
+                      if (!failedPhotoMap[idx] && photoUrl) {
+                        setFullscreenZoomed(true);
+                      }
+                    }}
+                  >
+                    {!failedPhotoMap[idx] && photoUrl ? (
+                      <img
+                        src={photoUrl}
+                        alt={`${room.title} — photo ${idx + 1}`}
+                        referrerPolicy="no-referrer"
+                        draggable={false}
+                        className="max-w-full max-h-full w-auto h-auto object-contain rounded-sm cursor-zoom-in select-none"
+                      />
+                    ) : (
+                      <div className="flex flex-col items-center justify-center p-6 text-white/70">
+                        <BedDouble className="w-12 h-12 mb-2 text-[#FDE68A]" />
+                        <span className="text-sm">{room.title}</span>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {!fullscreenZoomed && allPhotos.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handlePrevPhoto();
+                  }}
+                  aria-label="Photo précédente"
+                  className="absolute left-2.5 sm:left-5 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-black/55 hover:bg-black/80 border border-white/15 text-white flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <ChevronLeft className="w-6 h-6" />
+                </button>
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleNextPhoto();
+                  }}
+                  aria-label="Photo suivante"
+                  className="absolute right-2.5 sm:right-5 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-black/55 hover:bg-black/80 border border-white/15 text-white flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <ChevronRight className="w-6 h-6" />
+                </button>
+              </>
+            )}
+          </div>
+
+          {/* Bottom Thumbnail Strip when multiple photos exist */}
+          {allPhotos.length > 1 && (
+            <div
+              className="px-4 py-3 bg-gradient-to-t from-black/90 to-transparent flex items-center justify-center gap-2 overflow-x-auto shrink-0 z-10"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {allPhotos.map((photoUrl, idx) => (
+                <button
+                  key={`${room.id}-fsthumb-${idx}`}
+                  type="button"
+                  onClick={() => {
+                    setFullscreenZoomed(false);
+                    setActivePhotoIdx(idx);
+                  }}
+                  aria-label={`Afficher photo ${idx + 1}`}
+                  className={`w-12 h-10 sm:w-14 sm:h-11 rounded-md overflow-hidden border-2 shrink-0 transition cursor-pointer ${
+                    idx === safePhotoIdx
+                      ? 'border-[#FDE68A] scale-105 opacity-100'
+                      : 'border-white/25 opacity-60 hover:opacity-100'
+                  }`}
+                >
+                  <img
+                    src={photoUrl}
+                    alt={`Miniature ${idx + 1}`}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
