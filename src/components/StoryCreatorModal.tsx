@@ -641,7 +641,39 @@ export function StoryCreatorModal({
             {/* Live 9:16 Vertical Preview Card */}
             <div className="md:col-span-5 flex justify-center">
               <div
-                className={`relative w-full max-w-[240px] aspect-[9/16] rounded-3xl overflow-hidden shadow-xl border border-[#14171A]/15 ${currentBg.gradientClass} flex flex-col justify-between`}
+                role={storyType !== 'text' ? 'button' : undefined}
+                tabIndex={storyType !== 'text' ? 0 : undefined}
+                aria-label={
+                  storyType === 'photo'
+                    ? 'Appuyez pour choisir une photo depuis votre dossier'
+                    : storyType === 'video'
+                      ? 'Appuyez pour choisir une vidéo depuis votre dossier'
+                      : undefined
+                }
+                onClick={() => {
+                  if (processingMedia) return;
+                  if (storyType === 'photo') {
+                    photoInputRef.current?.click();
+                  } else if (storyType === 'video') {
+                    videoInputRef.current?.click();
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (storyType === 'text' || processingMedia) return;
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    if (storyType === 'photo') {
+                      photoInputRef.current?.click();
+                    } else if (storyType === 'video') {
+                      videoInputRef.current?.click();
+                    }
+                  }
+                }}
+                className={`relative w-full max-w-[240px] aspect-[9/16] rounded-3xl overflow-hidden shadow-xl border border-[#14171A]/15 ${currentBg.gradientClass} flex flex-col justify-between ${
+                  storyType !== 'text'
+                    ? 'cursor-pointer hover:ring-2 hover:ring-[#0F4C3A]/60 active:scale-[0.99] transition-all'
+                    : ''
+                }`}
               >
                 {/* Media Layer */}
                 {storyType === 'photo' && photoDataUrl ? (
@@ -687,16 +719,16 @@ export function StoryCreatorModal({
                     </p>
                   ) : (storyType === 'photo' && !photoDataUrl) ||
                     (storyType === 'video' && !activeVideoUrl) ? (
-                    <div className="text-white/80 text-xs space-y-1.5 px-2">
+                    <div className="text-white/90 text-xs space-y-2 px-2">
                       {storyType === 'photo' ? (
-                        <ImagePlus className="w-8 h-8 mx-auto text-[#FDE68A]" aria-hidden="true" />
+                        <ImagePlus className="w-9 h-9 mx-auto text-[#FDE68A]" aria-hidden="true" />
                       ) : (
-                        <Video className="w-8 h-8 mx-auto text-[#FDE68A]" aria-hidden="true" />
+                        <Video className="w-9 h-9 mx-auto text-[#FDE68A]" aria-hidden="true" />
                       )}
-                      <p className="font-medium">
+                      <p className="font-semibold leading-snug">
                         {storyType === 'photo'
-                          ? 'Sélectionnez ou prenez une photo'
-                          : 'Ajoutez une courte vidéo'}
+                          ? 'Appuyez ici pour choisir une photo dans vos dossiers'
+                          : 'Appuyez ici pour choisir une vidéo dans vos dossiers'}
                       </p>
                     </div>
                   ) : null}

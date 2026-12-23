@@ -29,6 +29,7 @@ import {
   type RoomShareChannel,
 } from '../types';
 import { triggerPhotoDownload } from '../utils/media';
+import { handleVerifiedAnchorShare } from '../utils/shareVerification';
 import {
   buildAdminToLandlordSmsUrl,
   buildAdminToLandlordWhatsappUrl,
@@ -39,6 +40,7 @@ import {
   buildTelHref,
   formatFcfa,
   formatPhoneDisplay,
+  resolvePublicShareUrl,
 } from '../utils/whatsapp';
 
 interface RoomDetailModalProps {
@@ -157,7 +159,6 @@ export function RoomDetailModal({
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(shareText);
-      onShare?.(room, 'copy');
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -600,7 +601,19 @@ export function RoomDetailModal({
                   href={shareUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  onClick={() => onShare?.(room, 'whatsapp')}
+                  onClick={(e) => {
+                    void handleVerifiedAnchorShare(
+                      e,
+                      {
+                        title: room.title,
+                        text: shareText,
+                        url: resolvePublicShareUrl(appUrl),
+                      },
+                      (channel) => {
+                        onShare?.(room, channel);
+                      }
+                    );
+                  }}
                   className="inline-flex items-center justify-center gap-2 py-2.5 px-4 bg-[#15803D] text-white text-xs font-medium rounded-lg hover:bg-[#116430] transition-colors whitespace-nowrap tabular-nums"
                 >
                   <Share2 className="w-4 h-4" aria-hidden="true" />

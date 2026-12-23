@@ -21,6 +21,7 @@ import {
 import { FollowOwnerButton } from './FollowOwnerButton';
 import { getPublicPublisherName, PublisherAvatar } from './PublisherAvatar';
 import { ROOM_CATEGORY_LABELS, type Room, type RoomShareChannel } from '../types';
+import { handleVerifiedAnchorShare } from '../utils/shareVerification';
 import {
   buildAdminToLandlordSmsUrl,
   buildAdminToLandlordWhatsappUrl,
@@ -31,6 +32,7 @@ import {
   buildTelHref,
   formatFcfa,
   formatPhoneDisplay,
+  resolvePublicShareUrl,
 } from '../utils/whatsapp';
 
 interface FacebookFeedPostProps {
@@ -197,7 +199,6 @@ export function FacebookFeedPost({
   const handleCopyShareText = async () => {
     try {
       await navigator.clipboard.writeText(buildRoomShareText(room, appUrl));
-      onShare?.(room, 'copy');
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -569,7 +570,19 @@ export function FacebookFeedPost({
           href={shareUrl}
           target="_blank"
           rel="noopener noreferrer"
-          onClick={() => onShare?.(room, 'whatsapp')}
+          onClick={(e) => {
+            void handleVerifiedAnchorShare(
+              e,
+              {
+                title: room.title,
+                text: buildRoomShareText(room, appUrl),
+                url: resolvePublicShareUrl(appUrl),
+              },
+              (channel) => {
+                onShare?.(room, channel);
+              }
+            );
+          }}
           className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl text-xs font-semibold text-[#525C58] hover:bg-[#F7F8F7] hover:text-[#14171A] transition-colors"
         >
           <Share2 className="w-4 h-4 shrink-0" aria-hidden="true" />

@@ -33,6 +33,7 @@ import {
   type Story,
   type StoryView,
 } from '../types';
+import { handleVerifiedAnchorShare } from '../utils/shareVerification';
 import { formatFcfa } from '../utils/whatsapp';
 import {
   buildYouTubeEmbedUrl,
@@ -929,26 +930,24 @@ export function StoryViewerModal({
               )}`}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={async (e) => {
+              onClick={(e) => {
                 e.stopPropagation();
-                onShareStory?.(activeStory);
                 const targetUrl =
                   appUrl || (typeof window !== 'undefined' ? window.location.origin : '');
                 const text = `Story de ${activeStory.authorName} sur Le Labyrinthe Kolda${
                   activeStory.caption ? ` : "${activeStory.caption}"` : ''
                 } — ${targetUrl}`;
-                if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-                  e.preventDefault();
-                  try {
-                    await navigator.share({
-                      title: `Story · ${activeStory.authorName}`,
-                      text,
-                      url: targetUrl,
-                    });
-                  } catch {
-                    // User cancelled native share sheet
+                void handleVerifiedAnchorShare(
+                  e,
+                  {
+                    title: `Story · ${activeStory.authorName}`,
+                    text,
+                    url: targetUrl,
+                  },
+                  () => {
+                    onShareStory?.(activeStory);
                   }
-                }
+                );
               }}
               className="flex flex-col items-center gap-1 min-w-[44px] min-h-[44px] cursor-pointer group"
               aria-label={`Partager cette story (${shareCount})`}

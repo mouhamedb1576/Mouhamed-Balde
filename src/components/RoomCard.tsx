@@ -26,6 +26,7 @@ import {
   type Room,
   type RoomShareChannel,
 } from '../types';
+import { handleVerifiedAnchorShare } from '../utils/shareVerification';
 import {
   buildAdminToLandlordSmsUrl,
   buildAdminToLandlordWhatsappUrl,
@@ -36,6 +37,7 @@ import {
   buildTelHref,
   formatFcfa,
   formatPhoneDisplay,
+  resolvePublicShareUrl,
 } from '../utils/whatsapp';
 
 interface RoomCardProps {
@@ -118,7 +120,6 @@ export function RoomCard({
   const handleCopyShareText = async () => {
     try {
       await navigator.clipboard.writeText(buildRoomShareText(room, appUrl));
-      onShare?.(room, 'copy');
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -327,7 +328,19 @@ export function RoomCard({
             href={shareUrl}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={() => onShare?.(room, 'whatsapp')}
+            onClick={(e) => {
+              void handleVerifiedAnchorShare(
+                e,
+                {
+                  title: room.title,
+                  text: buildRoomShareText(room, appUrl),
+                  url: resolvePublicShareUrl(appUrl),
+                },
+                (channel) => {
+                  onShare?.(room, channel);
+                }
+              );
+            }}
             title="Partager l'annonce"
             aria-label={`Partager ${room.title} (${shareCount} partages)`}
             className="h-9 px-2 rounded-full inline-flex items-center gap-1 text-xs font-semibold text-[#14171A] hover:bg-[#F1F3F2] transition-colors tabular-nums"
