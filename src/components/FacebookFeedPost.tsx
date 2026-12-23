@@ -273,20 +273,20 @@ export function FacebookFeedPost({
       id={isFirstPost ? 'first-feed-post' : undefined}
       className="bg-white border border-[#E4E7E5] rounded-2xl overflow-hidden shadow-[0_2px_12px_rgba(20,23,26,0.05)]"
     >
-      {/* Subtle behavioral context strip */}
-      {recommendationReason && (
-        <div className="px-4 py-1.5 bg-[#F4F8F6] border-b border-[#E8EFEA] flex items-center justify-between gap-2 text-[11px] text-[#0F4C3A]">
-          <span className="font-medium truncate">{recommendationReason}</span>
-          {isRecent && (
-            <span className="font-semibold text-[#8C3B2B] shrink-0 whitespace-nowrap">
-              Nouveau
-            </span>
-          )}
+      {/* Branded Listing Header (matches top page header with logo background) */}
+      <div className="relative overflow-hidden bg-[#0B3A2C] border-b border-[#FDE68A]/35 px-4 sm:px-5 pt-3.5 pb-3.5 flex items-center justify-between gap-3">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 overflow-hidden"
+        >
+          <img
+            src="/logo-labyrinthe-kolda.png"
+            alt=""
+            className="w-full h-full object-cover object-[50%_42%] scale-125 blur-[4px] brightness-90 saturate-125 select-none"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#062118]/84 via-[#0F4C3A]/66 to-[#062118]/84" />
         </div>
-      )}
 
-      {/* Facebook Post Header */}
-      <div className="px-4 sm:px-5 pt-4 pb-3 flex items-center justify-between gap-3">
         <button
           type="button"
           onClick={() => {
@@ -296,41 +296,45 @@ export function FacebookFeedPost({
               onInspect(room);
             }
           }}
-          className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer group/pub"
+          className="relative z-10 flex items-center gap-3 min-w-0 text-left cursor-pointer group/pub"
         >
-          <PublisherAvatar
-            name={publisherName}
-            size="md"
-            photoUrl={publisherPhotoUrl}
-          />
+          <span className="rounded-full ring-2 ring-[#FDE68A]/85 shadow-md shrink-0">
+            <PublisherAvatar
+              name={publisherName}
+              size="md"
+              photoUrl={publisherPhotoUrl}
+            />
+          </span>
           <div className="min-w-0">
-            <div className="flex items-center gap-1 min-w-0">
-              <span className="text-sm font-bold text-[#14171A] truncate group-hover/pub:text-[#0F4C3A] group-hover/pub:underline transition-colors">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="text-sm sm:text-[15px] font-bold text-white truncate drop-shadow-[0_1px_2px_rgba(0,0,0,0.5)] group-hover/pub:text-[#FDE68A] transition-colors">
                 {publisherName}
               </span>
               {room.verifiedOnSite && (
                 <BadgeCheck
-                  className="w-4 h-4 text-[#0284C7] shrink-0"
+                  className="w-4 h-4 text-[#38BDF8] shrink-0 drop-shadow-[0_1px_2px_rgba(0,0,0,0.4)]"
                   aria-hidden="true"
                 />
               )}
             </div>
-            <div className="text-xs text-[#525C58] flex flex-wrap items-center gap-1 leading-snug">
+            <div className="mt-0.5 text-xs text-white/92 font-medium flex flex-wrap items-center gap-x-1.5 gap-y-0.5 leading-snug drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]">
               <span>{relativeTime}</span>
-              <span aria-hidden="true">·</span>
-              <span className="truncate max-w-[160px]">{room.neighborhood.split(',')[0]}</span>
+              <span className="text-white/55" aria-hidden="true">·</span>
+              <span className="truncate max-w-[170px] text-white font-medium">
+                {room.neighborhood.split(',')[0]}
+              </span>
               {proximityLabel && (
                 <>
-                  <span aria-hidden="true">·</span>
-                  <span className="text-[#0F4C3A] font-medium">{proximityLabel}</span>
+                  <span className="text-white/55" aria-hidden="true">·</span>
+                  <span className="text-[#FDE68A] font-semibold">{proximityLabel}</span>
                 </>
               )}
-              <span aria-hidden="true">·</span>
+              <span className="text-white/55" aria-hidden="true">·</span>
               <span
                 className={
                   room.available
-                    ? 'text-[#0F4C3A] font-semibold'
-                    : 'text-[#8C3B2B] font-semibold'
+                    ? 'text-[#86EFAC] font-semibold'
+                    : 'text-[#FCA5A5] font-semibold'
                 }
               >
                 {room.available ? 'Disponible' : 'Occupée'}
@@ -339,7 +343,7 @@ export function FacebookFeedPost({
           </div>
         </button>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="relative z-10 flex items-center gap-2 shrink-0">
           {canFollowOwner && room.ownerUid && onToggleFollowOwner && (
             <FollowOwnerButton
               ownerUid={room.ownerUid}
@@ -347,13 +351,26 @@ export function FacebookFeedPost({
               isFollowing={isFollowingOwner}
               onToggle={onToggleFollowOwner}
               size="sm"
+              tone="dark"
             />
           )}
         </div>
       </div>
 
+      {/* Subtle behavioral context strip */}
+      {recommendationReason && (
+        <div className="px-4 sm:px-5 py-1.5 bg-[#F4F8F6] border-b border-[#E4E7E5] flex items-center justify-between gap-2 text-[11px] font-medium text-[#0F4C3A]">
+          <span className="truncate">{recommendationReason}</span>
+          {isRecent && (
+            <span className="font-semibold text-[#8C3B2B] shrink-0 whitespace-nowrap">
+              Nouveau
+            </span>
+          )}
+        </div>
+      )}
+
       {/* Facebook Post Text & Key Pricing */}
-      <div className="px-4 sm:px-5 pb-3.5 space-y-2.5">
+      <div className="px-4 sm:px-5 pt-3.5 pb-3.5 space-y-2.5">
         <button
           type="button"
           onClick={() => onInspect(room)}
@@ -364,7 +381,7 @@ export function FacebookFeedPost({
           </h3>
         </button>
 
-        <div className="text-sm sm:text-[15px] text-[#2A2F35] leading-relaxed">
+        <div className="text-sm sm:text-[15px] text-[#14171A]/90 leading-relaxed">
           <p className={expandedText ? '' : 'line-clamp-3'}>{room.description}</p>
           {hasLongDesc && (
             <button

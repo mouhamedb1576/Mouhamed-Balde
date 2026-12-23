@@ -151,8 +151,20 @@ export function RoomCard({
 
   return (
     <article className="group bg-white border border-[#E4E7E5] rounded-2xl overflow-hidden flex flex-col shadow-[0_6px_24px_rgba(20,23,26,0.05)] transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_34px_rgba(15,76,58,0.10)]">
-      {/* Instagram-style Post Header */}
-      <div className="px-3.5 py-2.5 flex items-center justify-between gap-2.5 bg-white border-b border-[#F1F3F2]">
+      {/* Branded Card Header (matches top page header with logo background) */}
+      <div className="relative overflow-hidden bg-[#0B3A2C] border-b border-[#FDE68A]/35 px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 overflow-hidden"
+        >
+          <img
+            src="/logo-labyrinthe-kolda.png"
+            alt=""
+            className="w-full h-full object-cover object-[50%_42%] scale-125 blur-[4px] brightness-90 saturate-125 select-none"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#062118]/84 via-[#0F4C3A]/66 to-[#062118]/84" />
+        </div>
+
         <button
           type="button"
           onClick={() => {
@@ -162,29 +174,33 @@ export function RoomCard({
               onInspect(room);
             }
           }}
-          className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer group/pub"
+          className="relative z-10 flex items-center gap-2.5 min-w-0 text-left cursor-pointer group/pub"
         >
-          <PublisherAvatar name={publisherName} size="sm" photoUrl={publisherPhotoUrl} />
+          <span className="rounded-full ring-2 ring-[#FDE68A]/85 shadow-md shrink-0">
+            <PublisherAvatar name={publisherName} size="sm" photoUrl={publisherPhotoUrl} />
+          </span>
           <div className="min-w-0 leading-tight">
             <div className="flex items-center gap-1">
-              <span className="text-xs font-bold text-[#14171A] truncate group-hover/pub:text-[#0F4C3A] transition-colors">
+              <span className="text-xs sm:text-[13px] font-bold text-white truncate drop-shadow-[0_1px_2px_rgba(0,0,0,0.5)] group-hover/pub:text-[#FDE68A] transition-colors">
                 {publisherName}
               </span>
               {room.verifiedOnSite && (
                 <BadgeCheck
-                  className="w-3.5 h-3.5 text-[#0284C7] shrink-0"
+                  className="w-3.5 h-3.5 text-[#38BDF8] shrink-0"
                   aria-hidden="true"
                 />
               )}
             </div>
-            <div className="text-[11px] text-[#525C58] truncate">
-              {room.neighborhood}
-              {proximityLabel ? ` · ${proximityLabel}` : ''}
+            <div className="mt-0.5 text-[11px] text-white/90 font-medium truncate drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]">
+              <span>{room.neighborhood}</span>
+              {proximityLabel ? (
+                <span className="text-[#FDE68A] font-semibold"> · {proximityLabel}</span>
+              ) : null}
             </div>
           </div>
         </button>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="relative z-10 flex items-center gap-2 shrink-0">
           {canFollowOwner && room.ownerUid && onToggleFollowOwner && (
             <FollowOwnerButton
               ownerUid={room.ownerUid}
@@ -192,11 +208,12 @@ export function RoomCard({
               isFollowing={isFollowingOwner}
               onToggle={onToggleFollowOwner}
               size="sm"
+              tone="dark"
             />
           )}
           <span
-            className={`text-[11px] font-semibold shrink-0 whitespace-nowrap ${
-              room.available ? 'text-[#0F4C3A]' : 'text-[#8C3B2B]'
+            className={`text-[11px] font-semibold shrink-0 whitespace-nowrap drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)] ${
+              room.available ? 'text-[#86EFAC]' : 'text-[#FCA5A5]'
             }`}
           >
             {room.available ? 'Disponible' : 'Occupée'}

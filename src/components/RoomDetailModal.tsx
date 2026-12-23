@@ -270,10 +270,23 @@ export function RoomDetailModal({
       onClick={onClose}
     >
       <div
-        className="bg-white border border-[#E4E7E5] rounded-xl max-w-3xl w-full max-h-[90vh] overflow-y-auto shadow-2xl"
+        className="bg-white border border-[#E4E7E5] rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-4 sm:px-6 py-3 border-b border-[#E4E7E5]">
+        {/* Branded Listing Modal Header (matches top page header with logo background) */}
+        <div className="sticky top-0 z-20 overflow-hidden bg-[#0B3A2C] border-b border-[#FDE68A]/35 flex items-center justify-between gap-3 px-4 sm:px-6 py-3.5 rounded-t-2xl">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 overflow-hidden"
+          >
+            <img
+              src="/logo-labyrinthe-kolda.png"
+              alt=""
+              className="w-full h-full object-cover object-[50%_42%] scale-125 blur-[4px] brightness-90 saturate-125 select-none"
+            />
+            <div className="absolute inset-0 bg-gradient-to-r from-[#062118]/84 via-[#0F4C3A]/66 to-[#062118]/84" />
+          </div>
+
           <button
             type="button"
             onClick={() => {
@@ -282,27 +295,29 @@ export function RoomDetailModal({
                 onOpenPublisherProfile(room.ownerUid || '', publisherName);
               }
             }}
-            className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer group/pub"
+            className="relative z-10 flex items-center gap-3 min-w-0 text-left cursor-pointer group/pub"
           >
-            <PublisherAvatar name={publisherName} size="sm" photoUrl={publisherPhotoUrl} />
+            <span className="rounded-full ring-2 ring-[#FDE68A]/85 shadow-md shrink-0">
+              <PublisherAvatar name={publisherName} size="sm" photoUrl={publisherPhotoUrl} />
+            </span>
             <div className="min-w-0">
-              <div className="flex items-center gap-1">
-                <span className="text-xs font-bold text-[#14171A] truncate group-hover/pub:text-[#0F4C3A] transition-colors">
+              <div className="flex items-center gap-1.5">
+                <span className="text-sm font-bold text-white truncate drop-shadow-[0_1px_2px_rgba(0,0,0,0.5)] group-hover/pub:text-[#FDE68A] transition-colors">
                   {publisherName}
                 </span>
                 {room.verifiedOnSite && (
-                  <BadgeCheck className="w-3.5 h-3.5 text-[#0284C7] shrink-0" aria-hidden="true" />
+                  <BadgeCheck className="w-4 h-4 text-[#38BDF8] shrink-0" aria-hidden="true" />
                 )}
               </div>
-              <div className="text-[11px] text-[#525C58] flex flex-wrap items-center gap-1.5">
+              <div className="mt-0.5 text-[11.5px] text-white/92 font-medium flex flex-wrap items-center gap-x-1.5 gap-y-0.5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]">
                 <span>{ROOM_CATEGORY_LABELS[room.category]}</span>
-                <span aria-hidden="true">·</span>
-                <span>{room.neighborhood}</span>
+                <span className="text-white/55" aria-hidden="true">·</span>
+                <span className="text-white">{room.neighborhood}</span>
                 {room.verifiedOnSite && (
                   <>
-                    <span aria-hidden="true">·</span>
-                    <span className="inline-flex items-center gap-0.5 text-[#0F4C3A] font-semibold">
-                      <ShieldCheck className="w-3 h-3" aria-hidden="true" />
+                    <span className="text-white/55" aria-hidden="true">·</span>
+                    <span className="inline-flex items-center gap-0.5 text-[#86EFAC] font-semibold">
+                      <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Vérifié</span>
                     </span>
                   </>
@@ -310,7 +325,7 @@ export function RoomDetailModal({
               </div>
             </div>
           </button>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="relative z-10 flex items-center gap-2 shrink-0">
             {canFollowOwner && room.ownerUid && onToggleFollowOwner && (
               <FollowOwnerButton
                 ownerUid={room.ownerUid}
@@ -318,12 +333,13 @@ export function RoomDetailModal({
                 isFollowing={isFollowingOwner}
                 onToggle={onToggleFollowOwner}
                 size="sm"
+                tone="dark"
               />
             )}
             <button
               type="button"
               onClick={onClose}
-              className="p-2 text-[#525C58] hover:text-[#14171A] rounded-lg hover:bg-[#F1F3F2] transition-colors cursor-pointer shrink-0"
+              className="p-2 text-white/90 hover:text-white rounded-lg bg-white/12 hover:bg-white/25 transition-colors cursor-pointer shrink-0"
               aria-label="Fermer la fiche"
             >
               <X className="w-5 h-5" />

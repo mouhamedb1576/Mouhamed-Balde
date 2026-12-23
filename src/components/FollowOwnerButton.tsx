@@ -8,6 +8,7 @@ interface FollowOwnerButtonProps {
   onToggle: (ownerUid: string, ownerName?: string) => void;
   size?: 'sm' | 'md';
   fullWidth?: boolean;
+  tone?: 'light' | 'dark';
 }
 
 /**
@@ -24,6 +25,7 @@ export function FollowOwnerButton({
   onToggle,
   size = 'sm',
   fullWidth = false,
+  tone = 'light',
 }: FollowOwnerButtonProps) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [hovered, setHovered] = useState(false);
@@ -94,11 +96,17 @@ export function FollowOwnerButton({
         className={`inline-flex items-center justify-center font-semibold transition-colors whitespace-nowrap cursor-pointer ${sizeClass} ${
           fullWidth ? 'w-full' : ''
         } ${
-          isFollowing
-            ? hovered
-              ? 'bg-[#FDF2F0] text-[#B42318] border border-[#F3C5BF]'
-              : 'bg-[#F1F3F2] text-[#14171A] border border-[#DCE2DF]'
-            : 'bg-[#0F4C3A] text-white hover:bg-[#0B3A2C]'
+          tone === 'dark'
+            ? isFollowing
+              ? hovered
+                ? 'bg-[#B42318] text-white border border-[#FCA5A5]/60'
+                : 'bg-white/18 text-white border border-white/40 hover:bg-white/25 backdrop-blur-xs'
+              : 'bg-white text-[#0F4C3A] hover:bg-[#FDE68A] shadow-sm'
+            : isFollowing
+              ? hovered
+                ? 'bg-[#FDF2F0] text-[#B42318] border border-[#F3C5BF]'
+                : 'bg-[#F1F3F2] text-[#14171A] border border-[#DCE2DF]'
+              : 'bg-[#0F4C3A] text-white hover:bg-[#0B3A2C]'
         }`}
       >
         {isFollowing ? (
@@ -109,7 +117,10 @@ export function FollowOwnerButton({
             </>
           ) : (
             <>
-              <UserCheck className="w-3.5 h-3.5 shrink-0 text-[#0F4C3A]" aria-hidden="true" />
+              <UserCheck
+                className={`w-3.5 h-3.5 shrink-0 ${tone === 'dark' ? 'text-[#86EFAC]' : 'text-[#0F4C3A]'}`}
+                aria-hidden="true"
+              />
               <span>Abonné</span>
             </>
           )
