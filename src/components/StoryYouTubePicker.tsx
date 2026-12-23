@@ -1,14 +1,31 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
+import { createPortal } from 'react-dom';
+import {
+  ArrowLeft,
+  ArrowUpLeft,
+  Check,
   Link2,
   Loader2,
   Music2,
   Play,
   Scissors,
   Search,
+  Sparkles,
   Square,
   X,
 } from 'lucide-react';
+import {
+  buildSpellingSuggestions,
+  getPopularStarterQueries,
+  normalizeMusicText,
+} from '../utils/musicSuggest';
 import { analyzeTextForSenegalPhoneNumbers } from '../utils/phoneDetector';
 import { clampToMaxDigits, MAX_ALLOWED_DIGITS } from '../utils/textGuard';
 import {
@@ -59,11 +76,31 @@ function buildWaveformBars(videoId: string, count: number): number[] {
   for (let i = 0; i < count; i++) {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     const base = 24 + ((seed >>> 16) % 68);
-    // Subtle rhythmic wave envelope
     const wave = Math.sin((i / count) * Math.PI * 5) * 14;
     bars.push(Math.max(20, Math.min(98, Math.round(base + wave))));
   }
   return bars;
+}
+
+/** Softly emphasizes typed characters inside autocomplete suggestion rows. */
+function renderHighlightedSuggestion(suggestion: string, query: string, isDark: boolean) {
+  const normQ = normalizeMusicText(query);
+  const normS = normalizeMusicText(suggestion);
+  if (!normQ || normQ.length < 2) return suggestion;
+  const idx = normS.indexOf(normQ);
+  if (idx === -1 || suggestion.length !== normS.length) {
+    return suggestion;
+  }
+  const before = suggestion.slice(0, idx);
+  const match = suggestion.slice(idx, idx + normQ.length);
+  const after = suggestion.slice(idx + normQ.length);
+  return (
+    <>
+      <span className={isDark ? 'text-white/65' : 'text-[#525C58]'}>{before}</span>
+      <span className={`font-bold ${isDark ? 'text-white' : 'text-[#0F4C3A]'}`}>{match}</span>
+      <span className={isDark ? 'text-white/85' : 'text-[#14171A]'}>{after}</span>
+    </>
+  );
 }
 
 export function StoryYouTubePicker({
@@ -75,22 +112,47 @@ export function StoryYouTubePicker({
   showDurationSelector = true,
   allowTrim = true,
 }: StoryYouTubePickerProps) {
+  // Enlarged Instagram-style modal state
+  const [modalOpen, setModalOpen] = useState(false);
+  const [modalTab, setModalTab] = useState<'search' | 'link'>('search');
+  const [modalView, setModalView] = useState<'search' | 'trim'>('search');
+
+  // Search & live spelling-aware suggestion state
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<YouTubeTrackSuggestion[]>([]);
+  const [remoteSuggestions, setRemoteSuggestions] = useState<string[]>([]);
   const [searching, setSearching] = useState(false);
+  const [suggesting, setSuggesting] = useState(false);
+  const [hasSearched, setHasSearched] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [linkLoading, setLinkLoading] = useState(false);
+
+  // Selected song preview audio state (inline card OR modal trim view)
   const [previewAudio, setPreviewAudio] = useState(false);
   const [previewReady, setPreviewReady] = useState(false);
   const [previewTimeSec, setPreviewTimeSec] = useState<number | null>(null);
   const [detectedDurationSec, setDetectedDurationSec] = useState(0);
 
-  const trackRef = useRef<HTMLDivElement | null>(null);
+  // List sample preview audio inside enlarged modal
+  const [listPreviewTrack, setListPreviewTrack] = useState<YouTubeTrackSuggestion | null>(null);
+
+  const inlineTrackRef = useRef<HTMLDivElement | null>(null);
+  const modalTrackRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const previewIframeRef = useRef<HTMLIFrameElement | null>(null);
-  const dragStateRef = useRef<{ startX: number; initialStartSec: number } | null>(null);
+  const dragStateRef = useRef<{
+    startX: number;
+    initialStartSec: number;
+    surface: 'inline' | 'modal';
+  } | null>(null);
   const latestValueRef = useRef(value);
   latestValueRef.current = value;
+  const searchSeqRef = useRef(0);
+  const suggestSeqRef = useRef(0);
+  const skipNextDebounceRef = useRef(false);
 
   const isDark = theme === 'dark';
+  const popularQueries = useMemo(() => getPopularStarterQueries(), []);
 
   const clipDurationSec = Math.max(
     10,
@@ -106,9 +168,13 @@ export function StoryYouTubePicker({
   const safeStartSec = Math.max(0, Math.min(maxStartSec, Math.round(value.startSec || 0)));
   const endSec = Math.min(effectiveTrackDurationSec, safeStartSec + clipDurationSec);
 
-  const waveformBars = useMemo(
+  const inlineWaveformBars = useMemo(
     () => buildWaveformBars(value.videoId || 'default', compact ? 38 : 48),
     [value.videoId, compact]
+  );
+  const modalWaveformBars = useMemo(
+    () => buildWaveformBars(value.videoId || 'default', 58),
+    [value.videoId]
   );
 
   const windowLeftPct =
@@ -125,6 +191,11 @@ export function StoryYouTubePicker({
     if (rel < 0 || rel > 1) return null;
     return rel * 100;
   }, [previewAudio, previewTimeSec, safeStartSec, clipDurationSec]);
+
+  const spelling = useMemo(
+    () => buildSpellingSuggestions(query, remoteSuggestions, results),
+    [query, remoteSuggestions, results]
+  );
 
   const postPreviewCommand = useCallback((func: string, args: unknown[] = []) => {
     const win = previewIframeRef.current?.contentWindow;
@@ -143,6 +214,54 @@ export function StoryYouTubePicker({
     },
     [postPreviewCommand]
   );
+
+  const closeModal = useCallback(() => {
+    setModalOpen(false);
+    setModalView('search');
+    setListPreviewTrack(null);
+    setPreviewAudio(false);
+  }, []);
+
+  const openModal = useCallback((tab: 'search' | 'link' = 'search', view: 'search' | 'trim' = 'search') => {
+    setPreviewAudio(false);
+    setListPreviewTrack(null);
+    setNotice(null);
+    setModalTab(tab);
+    setModalView(view);
+    setModalOpen(true);
+  }, []);
+
+  // Auto-focus search input when opening modal search view
+  useEffect(() => {
+    if (!modalOpen || modalView !== 'search' || modalTab !== 'search') return;
+    const timer = window.setTimeout(() => {
+      searchInputRef.current?.focus();
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [modalOpen, modalView, modalTab]);
+
+  // Intercept Escape and Android back press in capture phase so parent modals stay open
+  useEffect(() => {
+    if (!modalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        closeModal();
+      }
+    };
+    const onBackPress = (e: Event) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      closeModal();
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('lk-back-press', onBackPress, true);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('lk-back-press', onBackPress, true);
+    };
+  }, [modalOpen, closeModal]);
 
   // Reset local preview state whenever video changes
   useEffect(() => {
@@ -234,6 +353,121 @@ export function StoryYouTubePicker({
     seekPreviewTo,
   ]);
 
+  const executeSuggestions = useCallback(async (rawQuery: string) => {
+    const q = rawQuery.trim();
+    if (q.length < 2) {
+      setRemoteSuggestions([]);
+      setSuggesting(false);
+      return;
+    }
+    const seq = ++suggestSeqRef.current;
+    setSuggesting(true);
+    try {
+      const resp = await fetch(
+        `/api/youtube/search?suggest=1&q=${encodeURIComponent(q)}`
+      );
+      if (!resp.ok || seq !== suggestSeqRef.current) return;
+      const data = (await resp.json()) as { suggestions?: string[] };
+      if (seq !== suggestSeqRef.current) return;
+      setRemoteSuggestions(Array.isArray(data.suggestions) ? data.suggestions : []);
+    } catch {
+      if (seq === suggestSeqRef.current) {
+        setRemoteSuggestions([]);
+      }
+    } finally {
+      if (seq === suggestSeqRef.current) {
+        setSuggesting(false);
+      }
+    }
+  }, []);
+
+  const executeSearch = useCallback(async (rawQuery: string) => {
+    const q = rawQuery.trim();
+    if (q.length < 2) {
+      setResults([]);
+      setHasSearched(false);
+      setSearching(false);
+      return;
+    }
+    const seq = ++searchSeqRef.current;
+    setSearching(true);
+    setNotice(null);
+    setListPreviewTrack(null);
+    try {
+      const resp = await fetch(`/api/youtube/search?q=${encodeURIComponent(q)}`);
+      if (!resp.ok) {
+        throw new Error('Recherche indisponible');
+      }
+      const data = (await resp.json()) as {
+        tracks?: YouTubeTrackSuggestion[];
+        suggestions?: string[];
+      };
+      if (seq !== searchSeqRef.current) return;
+      const list = Array.isArray(data.tracks) ? data.tracks : [];
+      setResults(list.slice(0, 16));
+      if (Array.isArray(data.suggestions) && data.suggestions.length > 0) {
+        setRemoteSuggestions(data.suggestions);
+      }
+      setHasSearched(true);
+      if (list.length === 0) {
+        setNotice(
+          'Aucun résultat direct. Essayez une suggestion ci-dessus ou collez un lien YouTube.'
+        );
+      }
+    } catch {
+      if (seq === searchSeqRef.current) {
+        setHasSearched(true);
+        setNotice(
+          'Recherche momentanément indisponible — utilisez l’onglet « Lien direct ».'
+        );
+      }
+    } finally {
+      if (seq === searchSeqRef.current) {
+        setSearching(false);
+      }
+    }
+  }, []);
+
+  // Live debounced autocomplete suggestions + auto-search while typing inside the enlarged modal
+  useEffect(() => {
+    if (!modalOpen || modalTab !== 'search' || modalView !== 'search') return;
+    const trimmed = query.trim();
+    if (trimmed.length < 2) {
+      setRemoteSuggestions([]);
+      setResults([]);
+      setHasSearched(false);
+      setSearching(false);
+      setSuggesting(false);
+      setNotice(null);
+      return;
+    }
+    if (skipNextDebounceRef.current) {
+      skipNextDebounceRef.current = false;
+      return;
+    }
+
+    const suggestTimer = window.setTimeout(() => {
+      void executeSuggestions(trimmed);
+    }, 150);
+
+    const searchTimer = window.setTimeout(() => {
+      void executeSearch(trimmed);
+    }, 340);
+
+    return () => {
+      window.clearTimeout(suggestTimer);
+      window.clearTimeout(searchTimer);
+    };
+  }, [query, modalOpen, modalTab, modalView, executeSuggestions, executeSearch]);
+
+  const applySuggestion = (nextQuery: string) => {
+    skipNextDebounceRef.current = true;
+    setQuery(nextQuery);
+    setNotice(null);
+    void executeSuggestions(nextQuery);
+    void executeSearch(nextQuery);
+  };
+
   const handleSelectTrack = (track: YouTubeTrackSuggestion) => {
     const cleanTitle = sanitizeSongTitle(
       track.author && !track.title.toLowerCase().includes(track.author.toLowerCase())
@@ -252,9 +486,16 @@ export function StoryYouTubePicker({
     });
     setDetectedDurationSec(parsedDuration);
     setNotice(null);
-    setPreviewAudio(false);
-    setResults([]);
+    setListPreviewTrack(null);
     onPhoneError?.(null);
+
+    if (allowTrim && modalOpen) {
+      setModalView('trim');
+      setPreviewAudio(true);
+    } else {
+      setPreviewAudio(false);
+      closeModal();
+    }
   };
 
   const handleLinkChange = async (rawValue: string) => {
@@ -273,7 +514,7 @@ export function StoryYouTubePicker({
       return;
     }
 
-    const baseDuration = value.durationSec >= 10 ? value.durationSec : 20;
+    const baseDuration = allowTrim ? (value.durationSec >= 10 ? value.durationSec : 20) : 0;
     onChange({
       videoId: extracted,
       title: value.title || 'Musique YouTube',
@@ -283,6 +524,8 @@ export function StoryYouTubePicker({
       trackDurationSec: DEFAULT_TRACK_DURATION_SEC,
     });
     setPreviewAudio(false);
+    setListPreviewTrack(null);
+    setLinkLoading(true);
 
     try {
       const resp = await fetch(`/api/youtube/search?videoId=${encodeURIComponent(extracted)}`);
@@ -310,32 +553,8 @@ export function StoryYouTubePicker({
       }
     } catch {
       // User can still edit title manually
-    }
-  };
-
-  const handleSearch = async () => {
-    const q = query.trim();
-    if (q.length < 2) {
-      setNotice('Tapez au moins 2 caractères pour rechercher un morceau.');
-      return;
-    }
-    setSearching(true);
-    setNotice(null);
-    try {
-      const resp = await fetch(`/api/youtube/search?q=${encodeURIComponent(q)}`);
-      if (!resp.ok) {
-        throw new Error('Recherche indisponible');
-      }
-      const data = (await resp.json()) as { tracks?: YouTubeTrackSuggestion[] };
-      const list = Array.isArray(data.tracks) ? data.tracks : [];
-      setResults(list.slice(0, compact ? 4 : 6));
-      if (list.length === 0) {
-        setNotice('Aucun résultat direct. Collez un lien YouTube ci-dessous.');
-      }
-    } catch {
-      setNotice('Recherche indisponible — collez directement un lien YouTube ci-dessous.');
     } finally {
-      setSearching(false);
+      setLinkLoading(false);
     }
   };
 
@@ -376,6 +595,7 @@ export function StoryYouTubePicker({
       trackDurationSec: 0,
     });
     setPreviewAudio(false);
+    setListPreviewTrack(null);
     setDetectedDurationSec(0);
     setPreviewTimeSec(null);
     setNotice(null);
@@ -394,36 +614,44 @@ export function StoryYouTubePicker({
     }
   };
 
-  const handleWaveformPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (maxStartSec <= 0) return;
-    const container = trackRef.current;
-    if (!container) return;
-    const rect = container.getBoundingClientRect();
-    const clickRatio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
-    const clickedSec = clickRatio * effectiveTrackDurationSec;
-
-    // If user tapped outside the current clip window, center the window on their tap
-    let initialStart = safeStartSec;
-    if (clickedSec < safeStartSec || clickedSec > endSec) {
-      initialStart = Math.max(
+  const handleWaveformPointerDown =
+    (surface: 'inline' | 'modal') => (e: ReactPointerEvent<HTMLDivElement>) => {
+      if (maxStartSec <= 0) return;
+      const container = surface === 'modal' ? modalTrackRef.current : inlineTrackRef.current;
+      if (!container) return;
+      const rect = container.getBoundingClientRect();
+      const clickRatio = Math.max(
         0,
-        Math.min(maxStartSec, Math.round(clickedSec - clipDurationSec / 2))
+        Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width))
       );
-      commitStartSec(initialStart, false);
-    }
+      const clickedSec = clickRatio * effectiveTrackDurationSec;
 
-    dragStateRef.current = { startX: e.clientX, initialStartSec: initialStart };
-    e.currentTarget.setPointerCapture(e.pointerId);
-  };
+      let initialStart = safeStartSec;
+      if (clickedSec < safeStartSec || clickedSec > endSec) {
+        initialStart = Math.max(
+          0,
+          Math.min(maxStartSec, Math.round(clickedSec - clipDurationSec / 2))
+        );
+        commitStartSec(initialStart, false);
+      }
+
+      dragStateRef.current = { startX: e.clientX, initialStartSec: initialStart, surface };
+      e.currentTarget.setPointerCapture(e.pointerId);
+    };
 
   const handleWaveformPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     const drag = dragStateRef.current;
-    const container = trackRef.current;
-    if (!drag || !container || maxStartSec <= 0) return;
+    if (!drag || maxStartSec <= 0) return;
+    const container =
+      drag.surface === 'modal' ? modalTrackRef.current : inlineTrackRef.current;
+    if (!container) return;
     const rect = container.getBoundingClientRect();
     const deltaX = e.clientX - drag.startX;
     const deltaSec = (deltaX / Math.max(1, rect.width)) * effectiveTrackDurationSec;
-    const nextStart = Math.max(0, Math.min(maxStartSec, Math.round(drag.initialStartSec + deltaSec)));
+    const nextStart = Math.max(
+      0,
+      Math.min(maxStartSec, Math.round(drag.initialStartSec + deltaSec))
+    );
     onChange({
       ...value,
       startSec: nextStart,
@@ -442,130 +670,1077 @@ export function StoryYouTubePicker({
     }
   };
 
-  const inputClass = isDark
-    ? 'w-full min-h-[38px] pl-8 pr-3 py-1.5 rounded-full border border-white/15 bg-[#1F2C34] text-xs text-white placeholder-white/55 focus:outline-none focus:ring-2 focus:ring-[#25D366]'
-    : 'w-full min-h-[38px] pl-8 pr-3 py-1.5 rounded-xl border border-[#E4E7E5] bg-white text-xs text-[#14171A] placeholder-[#525C58]/70 focus:outline-none focus:border-[#0F4C3A]';
+  const renderTrimmer = (surface: 'inline' | 'modal') => {
+    const bars = surface === 'modal' ? modalWaveformBars : inlineWaveformBars;
+    const isModalSurface = surface === 'modal';
+    return (
+      <div className={isModalSurface ? 'space-y-3' : 'space-y-1.5'}>
+        <div
+          className={`flex items-center justify-between ${
+            isModalSurface ? 'text-xs' : 'text-[10.5px]'
+          }`}
+        >
+          <span
+            className={`inline-flex items-center gap-1.5 font-semibold ${
+              isDark ? 'text-white/90' : 'text-[#14171A]'
+            }`}
+          >
+            <Scissors
+              className={`${isModalSurface ? 'w-3.5 h-3.5' : 'w-3 h-3'} shrink-0 ${
+                isDark ? 'text-[#25D366]' : 'text-[#0F4C3A]'
+              }`}
+              aria-hidden="true"
+            />
+            <span>Rogner l’extrait</span>
+          </span>
+          <span
+            className={`font-semibold tabular-nums ${
+              isDark ? 'text-[#FDE68A]' : 'text-[#0F4C3A]'
+            }`}
+          >
+            {formatSecondsMmSs(safeStartSec)} → {formatSecondsMmSs(endSec)}
+            <span
+              className={`font-normal ${isDark ? 'text-white/60' : 'text-[#525C58]'}`}
+            >
+              {' '}
+              / {formatSecondsMmSs(effectiveTrackDurationSec)}
+            </span>
+          </span>
+        </div>
 
-  const searchBtnClass = isDark
-    ? 'min-h-[38px] px-3 py-1.5 rounded-full bg-[#25D366] hover:bg-[#1EBE5D] text-[#052311] text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50 shrink-0'
-    : 'min-h-[38px] px-3 py-1.5 rounded-xl bg-[#14171A] hover:bg-[#0F4C3A] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 shrink-0';
+        <div
+          ref={isModalSurface ? modalTrackRef : inlineTrackRef}
+          onPointerDown={handleWaveformPointerDown(surface)}
+          onPointerMove={handleWaveformPointerMove}
+          onPointerUp={handleWaveformPointerUp}
+          onPointerCancel={handleWaveformPointerUp}
+          className={`relative rounded-xl overflow-hidden select-none touch-none cursor-grab active:cursor-grabbing ${
+            isModalSurface ? 'h-20' : 'h-12'
+          } ${
+            isDark
+              ? 'bg-black/45 border border-white/15'
+              : 'bg-[#F1F3F2] border border-[#E4E7E5]'
+          }`}
+          role="group"
+          aria-label="Glissez pour choisir la partie de la chanson"
+        >
+          <div className="absolute inset-0 flex items-center justify-between px-2 gap-[2px] pointer-events-none">
+            {bars.map((heightPct, idx) => {
+              const barPct = ((idx + 0.5) / bars.length) * 100;
+              const inside =
+                barPct >= clampedWindowLeftPct &&
+                barPct <= clampedWindowLeftPct + windowWidthPct;
+              return (
+                <span
+                  key={idx}
+                  className={`flex-1 rounded-full transition-colors ${
+                    inside
+                      ? isDark
+                        ? 'bg-[#25D366]'
+                        : 'bg-[#0F4C3A]'
+                      : isDark
+                        ? 'bg-white/25'
+                        : 'bg-[#C4CEC8]'
+                  }`}
+                  style={{ height: `${heightPct}%` }}
+                />
+              );
+            })}
+          </div>
+
+          <div
+            className={`absolute inset-y-0 rounded-lg border-2 pointer-events-none ${
+              isDark
+                ? 'border-[#FDE68A] bg-[#25D366]/15'
+                : 'border-[#0F4C3A] bg-[#0F4C3A]/10'
+            }`}
+            style={{
+              left: `${clampedWindowLeftPct}%`,
+              width: `${windowWidthPct}%`,
+            }}
+          >
+            <span
+              className={`absolute left-0 top-1/2 -translate-y-1/2 w-1.5 h-6 rounded-r-full ${
+                isDark ? 'bg-[#FDE68A]' : 'bg-[#0F4C3A]'
+              }`}
+            />
+            <span
+              className={`absolute right-0 top-1/2 -translate-y-1/2 w-1.5 h-6 rounded-l-full ${
+                isDark ? 'bg-[#FDE68A]' : 'bg-[#0F4C3A]'
+              }`}
+            />
+            {playheadPct !== null && (
+              <span
+                className={`absolute inset-y-0 w-[2px] ${
+                  isDark ? 'bg-white' : 'bg-[#D97706]'
+                }`}
+                style={{ left: `${playheadPct}%` }}
+              />
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2.5">
+          <span
+            className={`text-[10.5px] tabular-nums shrink-0 ${
+              isDark ? 'text-white/60' : 'text-[#525C58]'
+            }`}
+          >
+            0:00
+          </span>
+          <input
+            type="range"
+            min={0}
+            max={maxStartSec}
+            step={1}
+            value={safeStartSec}
+            disabled={maxStartSec <= 0}
+            onChange={(e) => commitStartSec(Number(e.target.value), false)}
+            onPointerUp={(e) => commitStartSec(Number(e.currentTarget.value), true)}
+            onKeyUp={(e) => commitStartSec(Number(e.currentTarget.value), true)}
+            aria-label="Choisir la seconde de départ de la chanson"
+            className={`flex-1 h-1.5 rounded-full cursor-pointer disabled:opacity-40 ${
+              isDark ? 'accent-[#25D366]' : 'accent-[#0F4C3A]'
+            }`}
+          />
+          <span
+            className={`text-[10.5px] tabular-nums shrink-0 ${
+              isDark ? 'text-white/60' : 'text-[#525C58]'
+            }`}
+          >
+            {formatSecondsMmSs(effectiveTrackDurationSec)}
+          </span>
+        </div>
+      </div>
+    );
+  };
+
+  const renderPreviewPlayer = (heightClass: string) => (
+    <div className="space-y-1.5">
+      {!previewReady && (
+        <p className={`text-[11px] ${isDark ? 'text-white/65' : 'text-[#525C58]'}`}>
+          Chargement du son YouTube…
+        </p>
+      )}
+      <div className={`rounded-xl overflow-hidden border border-white/15 bg-black ${heightClass}`}>
+        <iframe
+          ref={previewIframeRef}
+          key={`preview-${value.videoId}-${allowTrim ? clipDurationSec : 'full'}-${modalOpen ? 'm' : 'i'}`}
+          title="Aperçu musique YouTube"
+          src={buildYouTubeEmbedUrl(value.videoId, {
+            autoplay: true,
+            muted: false,
+            controls: !allowTrim,
+            loop: !allowTrim,
+            startSec: allowTrim ? safeStartSec : 0,
+          })}
+          onLoad={() => {
+            const sendListening = () => {
+              try {
+                previewIframeRef.current?.contentWindow?.postMessage(
+                  JSON.stringify({ event: 'listening', id: 'story-trimmer' }),
+                  '*'
+                );
+              } catch {
+                // Ignore cross-origin frame messaging errors before load
+              }
+            };
+            sendListening();
+            window.setTimeout(sendListening, 350);
+          }}
+          allow="autoplay; encrypted-media; picture-in-picture"
+          className="w-full h-full border-0"
+        />
+      </div>
+    </div>
+  );
+
+  // Enlarged Instagram-style full-screen music search modal
+  const enlargedModal =
+    modalOpen && typeof document !== 'undefined'
+      ? createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Recherche de musique YouTube"
+            className="fixed inset-0 z-[180] flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm sm:p-5"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) closeModal();
+            }}
+          >
+            <div
+              className={`w-full h-[100dvh] sm:h-[86vh] sm:max-w-2xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl ${
+                isDark
+                  ? 'bg-[#121619] text-white sm:border sm:border-white/15'
+                  : 'bg-[#FAFBF9] text-[#14171A] sm:border sm:border-[#E4E7E5]'
+              }`}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Modal Header */}
+              <div
+                className={`px-4 sm:px-6 pt-4 pb-3 border-b shrink-0 ${
+                  isDark
+                    ? 'bg-[#161B20] border-white/10'
+                    : 'bg-[#0B3A2C] border-[#FDE68A]/30 text-white'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    {modalView === 'trim' ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPreviewAudio(false);
+                          setModalView('search');
+                        }}
+                        aria-label="Retour à la recherche"
+                        className="w-9 h-9 rounded-full flex items-center justify-center bg-white/12 hover:bg-white/22 text-white transition cursor-pointer shrink-0"
+                      >
+                        <ArrowLeft className="w-4.5 h-4.5" aria-hidden="true" />
+                      </button>
+                    ) : (
+                      <span
+                        className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
+                          isDark
+                            ? 'bg-[#25D366]/20 text-[#25D366]'
+                            : 'bg-[#FDE68A]/20 text-[#FDE68A]'
+                        }`}
+                      >
+                        <Music2 className="w-4.5 h-4.5" aria-hidden="true" />
+                      </span>
+                    )}
+                    <div className="min-w-0">
+                      <h3 className="text-base sm:text-lg font-bold leading-tight truncate text-white">
+                        {modalView === 'trim' ? 'Ajuster l’extrait' : 'Musique YouTube'}
+                      </h3>
+                      <p className="text-[11.5px] text-white/75 truncate">
+                        {modalView === 'trim'
+                          ? 'Glissez la barre pour choisir la meilleure partie'
+                          : allowTrim
+                            ? 'Recherche avec suggestions selon l’orthographe'
+                            : 'La chanson entière sera ajoutée à votre annonce'}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={closeModal}
+                    aria-label="Fermer la recherche musicale"
+                    className="w-9 h-9 rounded-full flex items-center justify-center bg-white/12 hover:bg-white/22 text-white transition cursor-pointer shrink-0"
+                  >
+                    <X className="w-5 h-5" aria-hidden="true" />
+                  </button>
+                </div>
+
+                {/* Search vs Link tabs */}
+                {modalView === 'search' && (
+                  <div className="mt-3 flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setModalTab('search');
+                        setNotice(null);
+                      }}
+                      className={`px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                        modalTab === 'search'
+                          ? isDark
+                            ? 'bg-[#25D366] text-[#052311]'
+                            : 'bg-[#FDE68A] text-[#0B3A2C]'
+                          : 'bg-white/12 text-white/85 hover:bg-white/20'
+                      }`}
+                    >
+                      <Search className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Rechercher</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setModalTab('link');
+                        setNotice(null);
+                      }}
+                      className={`px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                        modalTab === 'link'
+                          ? isDark
+                            ? 'bg-[#25D366] text-[#052311]'
+                            : 'bg-[#FDE68A] text-[#0B3A2C]'
+                          : 'bg-white/12 text-white/85 hover:bg-white/20'
+                      }`}
+                    >
+                      <Link2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Lien direct</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Modal Body */}
+              {modalView === 'search' && modalTab === 'search' && (
+                <>
+                  {/* Large Instagram-style search bar */}
+                  <div
+                    className={`px-4 sm:px-6 py-3.5 border-b shrink-0 ${
+                      isDark
+                        ? 'bg-[#161B20] border-white/10'
+                        : 'bg-white border-[#E4E7E5]'
+                    }`}
+                  >
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (query.trim().length < 2) {
+                          setNotice('Tapez au moins 2 caractères pour rechercher.');
+                          return;
+                        }
+                        skipNextDebounceRef.current = true;
+                        void executeSuggestions(query);
+                        void executeSearch(query);
+                      }}
+                      className="flex items-center gap-2"
+                    >
+                      <div className="relative flex-1 min-w-0">
+                        <Search
+                          className={`w-4.5 h-4.5 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none ${
+                            isDark ? 'text-white/55' : 'text-[#525C58]'
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <input
+                          ref={searchInputRef}
+                          type="text"
+                          value={query}
+                          onChange={(e) => {
+                            setQuery(e.target.value);
+                            setNotice(null);
+                          }}
+                          placeholder="Titre, artiste, paroles (ex: Wally Seck, Burna Boy…)"
+                          autoComplete="off"
+                          autoCorrect="off"
+                          spellCheck={false}
+                          className={`w-full min-h-[48px] pl-11 pr-11 rounded-full border text-sm font-medium focus:outline-none transition ${
+                            isDark
+                              ? 'bg-[#20272E] border-white/15 text-white placeholder-white/50 focus:border-[#25D366] focus:ring-2 focus:ring-[#25D366]/30'
+                              : 'bg-[#F4F6F5] border-[#DCE1DE] text-[#14171A] placeholder-[#525C58]/70 focus:bg-white focus:border-[#0F4C3A] focus:ring-2 focus:ring-[#0F4C3A]/15'
+                          }`}
+                        />
+                        {query && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setQuery('');
+                              setResults([]);
+                              setRemoteSuggestions([]);
+                              setHasSearched(false);
+                              setNotice(null);
+                              searchInputRef.current?.focus();
+                            }}
+                            aria-label="Effacer la recherche"
+                            className={`w-7 h-7 rounded-full flex items-center justify-center absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer ${
+                              isDark
+                                ? 'bg-white/12 hover:bg-white/25 text-white'
+                                : 'bg-[#DDE3DF] hover:bg-[#CBD4CE] text-[#14171A]'
+                            }`}
+                          >
+                            <X className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={searching}
+                        className={`min-h-[48px] px-4 sm:px-5 rounded-full text-sm font-semibold inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-60 shrink-0 ${
+                          isDark
+                            ? 'bg-[#25D366] hover:bg-[#1EBE5D] text-[#052311]'
+                            : 'bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white'
+                        }`}
+                      >
+                        {searching ? (
+                          <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <Search className="w-4 h-4" aria-hidden="true" />
+                        )}
+                        <span className="hidden sm:inline">Chercher</span>
+                      </button>
+                    </form>
+
+                    {/* Spelling Correction ("Vouliez-vous dire") */}
+                    {spelling.correction && query.trim().length >= 2 && (
+                      <button
+                        type="button"
+                        onClick={() => applySuggestion(spelling.correction!)}
+                        className={`mt-2.5 w-full flex items-center gap-2 px-3.5 py-2 rounded-2xl text-left text-xs transition cursor-pointer ${
+                          isDark
+                            ? 'bg-[#25D366]/14 hover:bg-[#25D366]/22 text-white border border-[#25D366]/35'
+                            : 'bg-[#0F4C3A]/[0.07] hover:bg-[#0F4C3A]/[0.12] text-[#14171A] border border-[#0F4C3A]/20'
+                        }`}
+                      >
+                        <Sparkles
+                          className={`w-3.5 h-3.5 shrink-0 ${
+                            isDark ? 'text-[#25D366]' : 'text-[#0F4C3A]'
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">
+                          Vouliez-vous dire :{' '}
+                          <strong
+                            className={`underline underline-offset-2 ${
+                              isDark ? 'text-[#FDE68A]' : 'text-[#0F4C3A]'
+                            }`}
+                          >
+                            {spelling.correction}
+                          </strong>
+                        </span>
+                      </button>
+                    )}
+
+                    {/* Live spelling-aware suggestion pills */}
+                    {query.trim().length >= 2 &&
+                      (spelling.suggestions.length > 0 || suggesting) && (
+                        <div className="mt-2.5 flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+                          {suggesting && spelling.suggestions.length === 0 && (
+                            <span
+                              className={`text-[11px] inline-flex items-center gap-1.5 px-2.5 py-1 ${
+                                isDark ? 'text-white/60' : 'text-[#525C58]'
+                              }`}
+                            >
+                              <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
+                              Suggestions…
+                            </span>
+                          )}
+                          {spelling.suggestions.map((sug) => (
+                            <button
+                              key={sug}
+                              type="button"
+                              onClick={() => applySuggestion(sug)}
+                              className={`px-3 py-1.5 rounded-full text-xs whitespace-nowrap inline-flex items-center gap-1.5 transition cursor-pointer shrink-0 border ${
+                                isDark
+                                  ? 'bg-white/8 hover:bg-white/16 border-white/12 text-white/90'
+                                  : 'bg-[#F4F6F5] hover:bg-[#E7ECE9] border-[#E4E7E5] text-[#14171A]'
+                              }`}
+                            >
+                              <Search className="w-3 h-3 opacity-60" aria-hidden="true" />
+                              <span>{renderHighlightedSuggestion(sug, query, isDark)}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                  </div>
+
+                  {/* Spacious scrollable list: suggestions + results */}
+                  <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-4 space-y-5">
+                    {notice && (
+                      <div
+                        className={`px-3.5 py-2.5 rounded-2xl text-xs font-medium ${
+                          isDark
+                            ? 'bg-[#FCA5A5]/15 text-[#FCA5A5] border border-[#FCA5A5]/30'
+                            : 'bg-[#8C3B2B]/8 text-[#8C3B2B] border border-[#8C3B2B]/20'
+                        }`}
+                      >
+                        {notice}
+                      </div>
+                    )}
+
+                    {/* Empty state: Popular starter suggestions like Instagram */}
+                    {query.trim().length < 2 && (
+                      <div className="space-y-3">
+                        <div className="flex items-center gap-2">
+                          <Sparkles
+                            className={`w-4 h-4 ${
+                              isDark ? 'text-[#25D366]' : 'text-[#0F4C3A]'
+                            }`}
+                            aria-hidden="true"
+                          />
+                          <h4 className="text-xs font-bold uppercase tracking-wide opacity-75">
+                            Suggestions populaires
+                          </h4>
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                          {popularQueries.map((item) => (
+                            <button
+                              key={item}
+                              type="button"
+                              onClick={() => applySuggestion(item)}
+                              className={`flex items-center gap-2.5 px-3.5 py-3 rounded-2xl border text-left transition cursor-pointer ${
+                                isDark
+                                  ? 'bg-[#1A2026] hover:bg-[#232B33] border-white/10 text-white'
+                                  : 'bg-white hover:bg-[#F1F5F3] border-[#E4E7E5] text-[#14171A] shadow-[0_1px_2px_rgba(0,0,0,0.03)]'
+                              }`}
+                            >
+                              <span
+                                className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
+                                  isDark
+                                    ? 'bg-[#25D366]/18 text-[#25D366]'
+                                    : 'bg-[#0F4C3A]/10 text-[#0F4C3A]'
+                                }`}
+                              >
+                                <Music2 className="w-4 h-4" aria-hidden="true" />
+                              </span>
+                              <span className="text-xs sm:text-[13px] font-semibold truncate">
+                                {item}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Vertical autocomplete rows when typing before results load */}
+                    {query.trim().length >= 2 &&
+                      results.length === 0 &&
+                      spelling.suggestions.length > 0 &&
+                      !hasSearched && (
+                        <div className="space-y-1">
+                          {spelling.suggestions.slice(0, 6).map((sug) => (
+                            <button
+                              key={`row-${sug}`}
+                              type="button"
+                              onClick={() => applySuggestion(sug)}
+                              className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-left text-sm transition cursor-pointer ${
+                                isDark ? 'hover:bg-white/8 text-white' : 'hover:bg-[#EEF2F0] text-[#14171A]'
+                              }`}
+                            >
+                              <span className="inline-flex items-center gap-3 min-w-0">
+                                <Search className="w-4 h-4 opacity-50 shrink-0" aria-hidden="true" />
+                                <span className="truncate">
+                                  {renderHighlightedSuggestion(sug, query, isDark)}
+                                </span>
+                              </span>
+                              <ArrowUpLeft className="w-4 h-4 opacity-45 shrink-0" aria-hidden="true" />
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                    {/* Loading skeleton */}
+                    {searching && results.length === 0 && (
+                      <div className="space-y-2.5">
+                        {Array.from({ length: 6 }).map((_, idx) => (
+                          <div
+                            key={idx}
+                            className={`flex items-center gap-3.5 p-2.5 rounded-2xl animate-pulse ${
+                              isDark ? 'bg-white/6' : 'bg-[#EEF2F0]'
+                            }`}
+                          >
+                            <div
+                              className={`w-14 h-14 rounded-xl shrink-0 ${
+                                isDark ? 'bg-white/10' : 'bg-[#DCE3DF]'
+                              }`}
+                            />
+                            <div className="flex-1 space-y-2">
+                              <div
+                                className={`h-3.5 w-3/4 rounded ${
+                                  isDark ? 'bg-white/12' : 'bg-[#DCE3DF]'
+                                }`}
+                              />
+                              <div
+                                className={`h-3 w-1/2 rounded ${
+                                  isDark ? 'bg-white/10' : 'bg-[#E2E8E5]'
+                                }`}
+                              />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Enlarged Track Results List */}
+                    {results.length > 0 && (
+                      <div className="space-y-2">
+                        <p
+                          className={`text-[11px] font-bold uppercase tracking-wide ${
+                            isDark ? 'text-white/55' : 'text-[#525C58]'
+                          }`}
+                        >
+                          {results.length} résultat{results.length > 1 ? 's' : ''} YouTube
+                        </p>
+                        <div className="space-y-2">
+                          {results.map((track) => {
+                            const isSelected = value.videoId === track.videoId;
+                            const isPreviewing = listPreviewTrack?.videoId === track.videoId;
+                            return (
+                              <div
+                                key={track.videoId}
+                                className={`flex items-center gap-3 p-2.5 rounded-2xl border transition ${
+                                  isDark
+                                    ? isSelected
+                                      ? 'border-[#25D366] bg-[#25D366]/14'
+                                      : isPreviewing
+                                        ? 'border-white/25 bg-white/12'
+                                        : 'border-white/8 bg-[#1A2026] hover:bg-[#232B33]'
+                                    : isSelected
+                                      ? 'border-[#0F4C3A] bg-[#0F4C3A]/[0.07]'
+                                      : isPreviewing
+                                        ? 'border-[#0F4C3A]/35 bg-[#EEF4F1]'
+                                        : 'border-[#E4E7E5] bg-white hover:bg-[#F3F6F4]'
+                                }`}
+                              >
+                                {/* Thumbnail with inline preview toggle */}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setListPreviewTrack((prev) =>
+                                      prev?.videoId === track.videoId ? null : track
+                                    )
+                                  }
+                                  aria-label={
+                                    isPreviewing
+                                      ? `Arrêter l’aperçu de ${track.title}`
+                                      : `Écouter un aperçu de ${track.title}`
+                                  }
+                                  className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden shrink-0 bg-black cursor-pointer group"
+                                >
+                                  <img
+                                    src={track.thumbnailUrl}
+                                    alt={track.title}
+                                    referrerPolicy="no-referrer"
+                                    className="w-full h-full object-cover"
+                                  />
+                                  <span
+                                    className={`absolute inset-0 flex items-center justify-center transition ${
+                                      isPreviewing
+                                        ? 'bg-black/55 opacity-100'
+                                        : 'bg-black/30 opacity-85 group-hover:opacity-100'
+                                    }`}
+                                  >
+                                    {isPreviewing ? (
+                                      <Square className="w-5 h-5 text-[#FDE68A] fill-current" />
+                                    ) : (
+                                      <Play className="w-5 h-5 text-white fill-current translate-x-[1px]" />
+                                    )}
+                                  </span>
+                                </button>
+
+                                {/* Track metadata — tap to select */}
+                                <button
+                                  type="button"
+                                  onClick={() => handleSelectTrack(track)}
+                                  className="flex-1 min-w-0 text-left cursor-pointer"
+                                >
+                                  <p className="text-sm font-semibold leading-snug line-clamp-2">
+                                    {track.title}
+                                  </p>
+                                  <p
+                                    className={`text-xs mt-0.5 truncate ${
+                                      isDark ? 'text-white/65' : 'text-[#525C58]'
+                                    }`}
+                                  >
+                                    {track.author}
+                                    {track.durationText ? ` · ${track.durationText}` : ''}
+                                  </p>
+                                </button>
+
+                                {/* Choose CTA */}
+                                <button
+                                  type="button"
+                                  onClick={() => handleSelectTrack(track)}
+                                  className={`px-3.5 py-2 rounded-full text-xs font-semibold shrink-0 cursor-pointer transition inline-flex items-center gap-1 ${
+                                    isDark
+                                      ? isSelected
+                                        ? 'bg-[#25D366] text-[#052311]'
+                                        : 'bg-white/14 hover:bg-[#25D366] hover:text-[#052311] text-white'
+                                      : isSelected
+                                        ? 'bg-[#0F4C3A] text-white'
+                                        : 'bg-[#0F4C3A]/10 hover:bg-[#0F4C3A] text-[#0F4C3A] hover:text-white'
+                                  }`}
+                                >
+                                  {isSelected && <Check className="w-3.5 h-3.5" aria-hidden="true" />}
+                                  <span>{isSelected ? 'Choisi' : 'Choisir'}</span>
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Sticky Mini Preview Bar inside Search Modal */}
+                  {listPreviewTrack && (
+                    <div
+                      className={`px-4 sm:px-6 py-3 border-t shrink-0 space-y-2 ${
+                        isDark
+                          ? 'bg-[#161B20] border-white/15'
+                          : 'bg-[#0B3A2C] border-[#FDE68A]/30 text-white'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <img
+                          src={listPreviewTrack.thumbnailUrl}
+                          alt={listPreviewTrack.title}
+                          referrerPolicy="no-referrer"
+                          className="w-11 h-11 rounded-xl object-cover shrink-0 bg-black"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-bold truncate text-white">
+                            {listPreviewTrack.title}
+                          </p>
+                          <p className="text-[11px] text-white/70 truncate">
+                            Aperçu en cours · {listPreviewTrack.author}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setListPreviewTrack(null)}
+                          aria-label="Arrêter l’aperçu"
+                          className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer shrink-0"
+                        >
+                          <Square className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectTrack(listPreviewTrack)}
+                          className={`px-3.5 py-2 rounded-full text-xs font-bold cursor-pointer shrink-0 ${
+                            isDark
+                              ? 'bg-[#25D366] text-[#052311]'
+                              : 'bg-[#FDE68A] text-[#0B3A2C]'
+                          }`}
+                        >
+                          Utiliser
+                        </button>
+                      </div>
+                      <div className="h-[52px] rounded-xl overflow-hidden bg-black border border-white/15">
+                        <iframe
+                          key={`list-preview-${listPreviewTrack.videoId}`}
+                          title="Écoute de l’aperçu"
+                          src={buildYouTubeEmbedUrl(listPreviewTrack.videoId, {
+                            autoplay: true,
+                            muted: false,
+                            controls: true,
+                            loop: false,
+                            startSec: 0,
+                          })}
+                          allow="autoplay; encrypted-media; picture-in-picture"
+                          className="w-full h-full border-0"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {/* Direct YouTube Link Tab */}
+              {modalView === 'search' && modalTab === 'link' && (
+                <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-6 space-y-5">
+                  <div className="space-y-2">
+                    <label
+                      htmlFor="yt-direct-link-input"
+                      className="text-sm font-bold block"
+                    >
+                      Coller un lien YouTube ou YouTube Music
+                    </label>
+                    <p
+                      className={`text-xs leading-relaxed ${
+                        isDark ? 'text-white/65' : 'text-[#525C58]'
+                      }`}
+                    >
+                      Supporte les liens youtu.be/..., youtube.com/watch?v=..., Shorts et music.youtube.com.
+                    </p>
+                    <div className="relative pt-1">
+                      <Link2
+                        className={`w-4.5 h-4.5 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none ${
+                          isDark ? 'text-white/55' : 'text-[#525C58]'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <input
+                        id="yt-direct-link-input"
+                        type="url"
+                        value={value.linkInput}
+                        onChange={(e) => void handleLinkChange(e.target.value)}
+                        placeholder="https://youtu.be/... ou https://music.youtube.com/watch?v=..."
+                        className={`w-full min-h-[48px] pl-11 pr-4 rounded-2xl border text-sm focus:outline-none ${
+                          isDark
+                            ? 'bg-[#20272E] border-white/15 text-white placeholder-white/50 focus:border-[#25D366]'
+                            : 'bg-white border-[#DCE1DE] text-[#14171A] placeholder-[#525C58]/70 focus:border-[#0F4C3A]'
+                        }`}
+                      />
+                    </div>
+                  </div>
+
+                  {linkLoading && (
+                    <div
+                      className={`flex items-center gap-2 text-xs ${
+                        isDark ? 'text-white/75' : 'text-[#525C58]'
+                      }`}
+                    >
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                      Récupération du titre de la chanson…
+                    </div>
+                  )}
+
+                  {notice && (
+                    <p
+                      className={`text-xs leading-snug ${
+                        isDark ? 'text-[#FCA5A5]' : 'text-[#8C3B2B]'
+                      }`}
+                    >
+                      {notice}
+                    </p>
+                  )}
+
+                  {value.videoId && (
+                    <div
+                      className={`p-4 rounded-2xl border space-y-4 ${
+                        isDark
+                          ? 'bg-[#1A2026] border-[#25D366]/45'
+                          : 'bg-white border-[#0F4C3A]/30'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <img
+                          src={getYouTubeThumbnailUrl(value.videoId)}
+                          alt={value.title || 'Son YouTube'}
+                          referrerPolicy="no-referrer"
+                          className="w-16 h-16 rounded-xl object-cover shrink-0 bg-black"
+                        />
+                        <div className="flex-1 min-w-0 space-y-1.5">
+                          <label className="text-[11px] font-semibold opacity-70 block">
+                            Titre affiché
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={96}
+                            value={value.title}
+                            onChange={(e) => handleTitleChange(e.target.value)}
+                            placeholder="Nom du morceau…"
+                            className={`w-full px-3 py-2 rounded-xl border text-sm font-medium focus:outline-none ${
+                              isDark
+                                ? 'bg-black/35 border-white/15 text-white focus:border-[#25D366]'
+                                : 'bg-[#F4F6F5] border-[#E4E7E5] text-[#14171A] focus:border-[#0F4C3A]'
+                            }`}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={handleClear}
+                          className={`px-4 py-2 rounded-full text-xs font-semibold cursor-pointer ${
+                            isDark
+                              ? 'bg-white/10 hover:bg-white/18 text-white'
+                              : 'bg-[#F1F3F2] hover:bg-[#E4E7E5] text-[#14171A]'
+                          }`}
+                        >
+                          Retirer
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (allowTrim) {
+                              setModalView('trim');
+                              setPreviewAudio(true);
+                            } else {
+                              closeModal();
+                            }
+                          }}
+                          className={`px-5 py-2.5 rounded-full text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 ${
+                            isDark
+                              ? 'bg-[#25D366] text-[#052311]'
+                              : 'bg-[#0F4C3A] text-white'
+                          }`}
+                        >
+                          <Check className="w-4 h-4" aria-hidden="true" />
+                          <span>{allowTrim ? 'Rogner cet extrait' : 'Utiliser cette chanson'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Instagram-style Enlarged Audio Trimmer View (Stories only) */}
+              {modalView === 'trim' && value.videoId && (
+                <>
+                  <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-6 space-y-6">
+                    <div className="flex flex-col items-center text-center gap-3">
+                      <img
+                        src={getYouTubeThumbnailUrl(value.videoId)}
+                        alt={value.title || 'Son YouTube'}
+                        referrerPolicy="no-referrer"
+                        className="w-28 h-28 sm:w-32 sm:h-32 rounded-3xl object-cover shadow-xl bg-black border border-white/15"
+                      />
+                      <div className="w-full max-w-md space-y-2">
+                        <input
+                          type="text"
+                          maxLength={96}
+                          value={value.title}
+                          onChange={(e) => handleTitleChange(e.target.value)}
+                          aria-label="Titre affiché de la chanson"
+                          placeholder="Nom du morceau…"
+                          className={`w-full px-3.5 py-2 rounded-xl border text-center text-sm font-bold focus:outline-none ${
+                            isDark
+                              ? 'bg-white/10 border-white/15 text-white focus:border-[#25D366]'
+                              : 'bg-white border-[#E4E7E5] text-[#14171A] focus:border-[#0F4C3A]'
+                          }`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPreviewAudio(false);
+                            setModalView('search');
+                          }}
+                          className={`text-xs font-semibold underline underline-offset-2 cursor-pointer ${
+                            isDark ? 'text-[#25D366]' : 'text-[#0F4C3A]'
+                          }`}
+                        >
+                          Changer de chanson
+                        </button>
+                      </div>
+                    </div>
+
+                    {showDurationSelector && (
+                      <div className="flex items-center justify-center gap-2">
+                        <span
+                          className={`text-xs mr-1 ${
+                            isDark ? 'text-white/70' : 'text-[#525C58]'
+                          }`}
+                        >
+                          Durée :
+                        </span>
+                        {STORY_MUSIC_DURATION_OPTIONS.map((sec) => {
+                          const active = clipDurationSec === sec;
+                          return (
+                            <button
+                              key={sec}
+                              type="button"
+                              onClick={() => handleDurationChange(sec)}
+                              className={`px-4 py-1.5 rounded-full text-xs font-bold tabular-nums transition cursor-pointer ${
+                                isDark
+                                  ? active
+                                    ? 'bg-[#25D366] text-[#052311]'
+                                    : 'bg-white/12 text-white/85 hover:bg-white/20'
+                                  : active
+                                    ? 'bg-[#0F4C3A] text-white'
+                                    : 'bg-[#EEF2F0] text-[#525C58] hover:text-[#14171A]'
+                              }`}
+                            >
+                              {sec} s
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    <div
+                      className={`p-4 rounded-2xl border ${
+                        isDark
+                          ? 'bg-[#1A2026] border-white/12'
+                          : 'bg-white border-[#E4E7E5]'
+                      }`}
+                    >
+                      {renderTrimmer('modal')}
+                    </div>
+
+                    <div className="flex items-center justify-center">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewAudio((p) => !p)}
+                        className={`px-5 py-2.5 rounded-full text-xs font-bold inline-flex items-center gap-2 cursor-pointer transition ${
+                          isDark
+                            ? 'bg-white/12 hover:bg-white/20 text-white'
+                            : 'bg-[#0F4C3A]/10 hover:bg-[#0F4C3A]/20 text-[#0F4C3A]'
+                        }`}
+                      >
+                        {previewAudio ? (
+                          <Square className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                        ) : (
+                          <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                        )}
+                        <span>{previewAudio ? 'Arrêter l’écoute' : 'Écouter l’extrait'}</span>
+                      </button>
+                    </div>
+
+                    {previewAudio && renderPreviewPlayer('h-[64px]')}
+                  </div>
+
+                  {/* Sticky Confirm Footer */}
+                  <div
+                    className={`px-4 sm:px-6 py-3.5 border-t shrink-0 flex items-center justify-between gap-3 ${
+                      isDark
+                        ? 'bg-[#161B20] border-white/12'
+                        : 'bg-white border-[#E4E7E5]'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleClear();
+                        setModalView('search');
+                      }}
+                      className={`px-4 py-2.5 rounded-full text-xs font-semibold cursor-pointer ${
+                        isDark
+                          ? 'bg-white/10 hover:bg-white/18 text-white/85'
+                          : 'bg-[#F1F3F2] hover:bg-[#E4E7E5] text-[#8C3B2B]'
+                      }`}
+                    >
+                      Retirer
+                    </button>
+                    <button
+                      type="button"
+                      onClick={closeModal}
+                      className={`flex-1 max-w-xs py-2.5 px-6 rounded-full text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition ${
+                        isDark
+                          ? 'bg-[#25D366] hover:bg-[#1EBE5D] text-[#052311]'
+                          : 'bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white'
+                      }`}
+                    >
+                      <Check className="w-4 h-4" aria-hidden="true" />
+                      <span>Terminé</span>
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>,
+          document.body
+        )
+      : null;
 
   return (
     <div className="space-y-2">
-      {/* Search Bar */}
+      {/* Compact Inline Search Trigger -> opens enlarged Instagram-style music search page */}
       <div className="flex items-center gap-1.5">
-        <div className="relative flex-1 min-w-0">
-          <Search
-            className={`w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${
-              isDark ? 'text-white/55' : 'text-[#525C58]'
-            }`}
-            aria-hidden="true"
-          />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                void handleSearch();
-              }
-            }}
-            placeholder="Chercher une chanson sur YouTube…"
-            className={inputClass}
-          />
-        </div>
         <button
           type="button"
-          disabled={searching}
-          onClick={() => void handleSearch()}
-          className={searchBtnClass}
+          onClick={() => openModal('search', 'search')}
+          className={`flex-1 min-w-0 min-h-[42px] px-3.5 py-2 border text-left flex items-center gap-2.5 transition cursor-pointer ${
+            isDark
+              ? 'rounded-full border-white/15 bg-[#1F2C34] hover:bg-[#26353F] text-white/80'
+              : 'rounded-xl border-[#E4E7E5] bg-white hover:bg-[#F3F6F4] text-[#525C58]'
+          }`}
         >
-          {searching ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-          ) : (
-            <Search className="w-3.5 h-3.5" aria-hidden="true" />
-          )}
-          <span className={compact ? 'hidden sm:inline' : ''}>Chercher</span>
+          <Search
+            className={`w-4 h-4 shrink-0 ${isDark ? 'text-[#25D366]' : 'text-[#0F4C3A]'}`}
+            aria-hidden="true"
+          />
+          <span className="text-xs font-medium truncate">
+            {value.videoId
+              ? 'Rechercher une autre chanson sur YouTube…'
+              : 'Chercher une chanson sur YouTube…'}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => openModal('link', 'search')}
+          aria-label="Coller un lien YouTube"
+          className={`min-h-[42px] px-3 py-2 text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0 border ${
+            isDark
+              ? 'rounded-full bg-white/10 hover:bg-white/18 border-white/15 text-white'
+              : 'rounded-xl bg-[#F4F6F5] hover:bg-[#E7ECE9] border-[#E4E7E5] text-[#14171A]'
+          }`}
+        >
+          <Link2 className="w-3.5 h-3.5" aria-hidden="true" />
+          <span className={compact ? 'hidden sm:inline' : ''}>Lien</span>
         </button>
       </div>
 
-      {/* Results List */}
-      {results.length > 0 && (
-        <div className={`${compact ? 'max-h-32' : 'max-h-44'} overflow-y-auto space-y-1.5 pr-0.5`}>
-          {results.map((track) => {
-            const isSelected = value.videoId === track.videoId;
-            return (
-              <button
-                key={track.videoId}
-                type="button"
-                onClick={() => handleSelectTrack(track)}
-                className={`w-full flex items-center gap-2 p-1.5 rounded-xl border text-left transition cursor-pointer ${
-                  isDark
-                    ? isSelected
-                      ? 'border-[#25D366] bg-[#25D366]/15 text-white'
-                      : 'border-white/10 bg-white/10 hover:bg-white/20 text-white'
-                    : isSelected
-                      ? 'border-[#0F4C3A] bg-[#0F4C3A]/[0.08] text-[#14171A]'
-                      : 'border-[#E4E7E5] bg-white hover:bg-[#EEF2F0] text-[#14171A]'
-                }`}
-              >
-                <img
-                  src={track.thumbnailUrl}
-                  alt={track.title}
-                  referrerPolicy="no-referrer"
-                  className="w-11 h-8 rounded-lg object-cover shrink-0 bg-black/20"
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="text-[11px] font-semibold truncate">{track.title}</p>
-                  <p className={`text-[10px] truncate ${isDark ? 'text-white/65' : 'text-[#525C58]'}`}>
-                    {track.author}
-                    {track.durationText ? ` · ${track.durationText}` : ''}
-                  </p>
-                </div>
-                <span
-                  className={`px-2 py-0.5 rounded-lg text-[10px] font-semibold shrink-0 ${
-                    isDark
-                      ? isSelected
-                        ? 'bg-[#25D366] text-[#052311]'
-                        : 'bg-white/15 text-white'
-                      : isSelected
-                        ? 'bg-[#0F4C3A] text-white'
-                        : 'bg-[#F1F3F2] text-[#14171A]'
-                  }`}
-                >
-                  {isSelected ? 'Choisi' : 'Ajouter'}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Direct YouTube / YouTube Music Link */}
-      <div className="relative">
-        <Link2
-          className={`w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${
-            isDark ? 'text-white/55' : 'text-[#525C58]'
-          }`}
-          aria-hidden="true"
-        />
-        <input
-          type="url"
-          value={value.linkInput}
-          onChange={(e) => void handleLinkChange(e.target.value)}
-          placeholder="Ou coller un lien YouTube / YouTube Music"
-          className={inputClass}
-        />
-      </div>
-
-      {notice && (
+      {notice && !modalOpen && (
         <p className={`text-[11px] leading-snug ${isDark ? 'text-[#FCA5A5]' : 'text-[#8C3B2B]'}`}>
           {notice}
         </p>
       )}
 
-      {/* Selected Song Card + Instagram-style Audio Trimmer */}
+      {/* Selected Song Card + Inline Trimmer / Full-song info */}
       {value.videoId && (
         <div
           className={`p-2.5 rounded-xl border space-y-2.5 ${
@@ -579,7 +1754,7 @@ export function StoryYouTubePicker({
               src={getYouTubeThumbnailUrl(value.videoId)}
               alt={value.title || 'Son YouTube'}
               referrerPolicy="no-referrer"
-              className="w-10 h-8 rounded-lg object-cover shrink-0 bg-black"
+              className="w-10 h-10 rounded-lg object-cover shrink-0 bg-black"
             />
             <div className="min-w-0 flex-1">
               <input
@@ -627,10 +1802,14 @@ export function StoryYouTubePicker({
             </button>
           </div>
 
-          {/* Duration Selector (sets the trimmer window width) */}
+          {/* Duration Selector */}
           {allowTrim && showDurationSelector && (
             <div className="flex items-center justify-between gap-2 text-[11px]">
-              <span className={`inline-flex items-center gap-1 ${isDark ? 'text-white/75' : 'text-[#525C58]'}`}>
+              <span
+                className={`inline-flex items-center gap-1 ${
+                  isDark ? 'text-white/75' : 'text-[#525C58]'
+                }`}
+              >
                 <Music2 className="w-3 h-3 shrink-0" aria-hidden="true" />
                 <span>Durée d’écoute :</span>
               </span>
@@ -662,168 +1841,37 @@ export function StoryYouTubePicker({
 
           {/* Instagram-style Draggable Song Trimmer (Stories only) */}
           {allowTrim ? (
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-[10.5px]">
-                <span className={`inline-flex items-center gap-1 font-semibold ${isDark ? 'text-white/90' : 'text-[#14171A]'}`}>
-                  <Scissors
-                    className={`w-3 h-3 shrink-0 ${isDark ? 'text-[#25D366]' : 'text-[#0F4C3A]'}`}
-                    aria-hidden="true"
-                  />
-                  <span>Rogner l’extrait</span>
-                </span>
-                <span className={`font-semibold tabular-nums ${isDark ? 'text-[#FDE68A]' : 'text-[#0F4C3A]'}`}>
-                  {formatSecondsMmSs(safeStartSec)} → {formatSecondsMmSs(endSec)}
-                  <span className={`font-normal ${isDark ? 'text-white/60' : 'text-[#525C58]'}`}>
-                    {' '}
-                    / {formatSecondsMmSs(effectiveTrackDurationSec)}
-                  </span>
-                </span>
-              </div>
-
-              {/* Waveform + sliding clip window */}
-              <div
-                ref={trackRef}
-                onPointerDown={handleWaveformPointerDown}
-                onPointerMove={handleWaveformPointerMove}
-                onPointerUp={handleWaveformPointerUp}
-                onPointerCancel={handleWaveformPointerUp}
-                className={`relative h-12 rounded-xl overflow-hidden select-none touch-none cursor-grab active:cursor-grabbing ${
-                  isDark ? 'bg-black/45 border border-white/10' : 'bg-[#F1F3F2] border border-[#E4E7E5]'
+            <>
+              {renderTrimmer('inline')}
+              <button
+                type="button"
+                onClick={() => openModal('search', 'trim')}
+                className={`w-full py-1.5 rounded-lg text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                  isDark
+                    ? 'bg-white/8 hover:bg-white/15 text-[#FDE68A]'
+                    : 'bg-[#F4F6F5] hover:bg-[#E7ECE9] text-[#0F4C3A]'
                 }`}
-                role="group"
-                aria-label="Glissez pour choisir la partie de la chanson"
               >
-                {/* Waveform bars */}
-                <div className="absolute inset-0 flex items-center justify-between px-1.5 gap-[2px] pointer-events-none">
-                  {waveformBars.map((heightPct, idx) => {
-                    const barPct = ((idx + 0.5) / waveformBars.length) * 100;
-                    const inside =
-                      barPct >= clampedWindowLeftPct &&
-                      barPct <= clampedWindowLeftPct + windowWidthPct;
-                    return (
-                      <span
-                        key={idx}
-                        className={`flex-1 rounded-full transition-colors ${
-                          inside
-                            ? isDark
-                              ? 'bg-[#25D366]'
-                              : 'bg-[#0F4C3A]'
-                            : isDark
-                              ? 'bg-white/25'
-                              : 'bg-[#C4CEC8]'
-                        }`}
-                        style={{ height: `${heightPct}%` }}
-                      />
-                    );
-                  })}
-                </div>
-
-                {/* Active Highlighted Clip Frame */}
-                <div
-                  className={`absolute inset-y-0 rounded-lg border-2 pointer-events-none ${
-                    isDark
-                      ? 'border-[#FDE68A] bg-[#25D366]/15'
-                      : 'border-[#0F4C3A] bg-[#0F4C3A]/10'
-                  }`}
-                  style={{
-                    left: `${clampedWindowLeftPct}%`,
-                    width: `${windowWidthPct}%`,
-                  }}
-                >
-                  <span
-                    className={`absolute left-0 top-1/2 -translate-y-1/2 w-1.5 h-5 rounded-r-full ${
-                      isDark ? 'bg-[#FDE68A]' : 'bg-[#0F4C3A]'
-                    }`}
-                  />
-                  <span
-                    className={`absolute right-0 top-1/2 -translate-y-1/2 w-1.5 h-5 rounded-l-full ${
-                      isDark ? 'bg-[#FDE68A]' : 'bg-[#0F4C3A]'
-                    }`}
-                  />
-                  {playheadPct !== null && (
-                    <span
-                      className={`absolute inset-y-0 w-[2px] ${
-                        isDark ? 'bg-white' : 'bg-[#D97706]'
-                      }`}
-                      style={{ left: `${playheadPct}%` }}
-                    />
-                  )}
-                </div>
-              </div>
-
-              {/* Precision accessible slider */}
-              <div className="flex items-center gap-2">
-                <span className={`text-[10px] tabular-nums shrink-0 ${isDark ? 'text-white/60' : 'text-[#525C58]'}`}>
-                  0:00
-                </span>
-                <input
-                  type="range"
-                  min={0}
-                  max={maxStartSec}
-                  step={1}
-                  value={safeStartSec}
-                  disabled={maxStartSec <= 0}
-                  onChange={(e) => commitStartSec(Number(e.target.value), false)}
-                  onPointerUp={(e) => commitStartSec(Number(e.currentTarget.value), true)}
-                  onKeyUp={(e) => commitStartSec(Number(e.currentTarget.value), true)}
-                  aria-label="Choisir la seconde de départ de la chanson"
-                  className={`flex-1 h-1.5 rounded-full cursor-pointer disabled:opacity-40 ${
-                    isDark ? 'accent-[#25D366]' : 'accent-[#0F4C3A]'
-                  }`}
-                />
-                <span className={`text-[10px] tabular-nums shrink-0 ${isDark ? 'text-white/60' : 'text-[#525C58]'}`}>
-                  {formatSecondsMmSs(effectiveTrackDurationSec)}
-                </span>
-              </div>
-            </div>
+                <Scissors className="w-3 h-3" aria-hidden="true" />
+                <span>Agrandir l’éditeur audio</span>
+              </button>
+            </>
           ) : (
-            <p className={`text-[10.5px] inline-flex items-center gap-1 ${isDark ? 'text-white/70' : 'text-[#525C58]'}`}>
+            <p
+              className={`text-[10.5px] inline-flex items-center gap-1 ${
+                isDark ? 'text-white/70' : 'text-[#525C58]'
+              }`}
+            >
               <Music2 className="w-3 h-3 shrink-0" aria-hidden="true" />
               <span>La chanson entière sera lue sur l’annonce (sans rognage).</span>
             </p>
           )}
 
-          {previewAudio && (
-            <div className="space-y-1">
-              {!previewReady && (
-                <p className={`text-[10px] ${isDark ? 'text-white/65' : 'text-[#525C58]'}`}>
-                  Chargement du son YouTube…
-                </p>
-              )}
-              <div className={`rounded-lg overflow-hidden border border-white/15 bg-black ${allowTrim ? 'h-[56px]' : 'h-[80px]'}`}>
-                <iframe
-                  ref={previewIframeRef}
-                  key={`preview-${value.videoId}-${allowTrim ? clipDurationSec : 'full'}`}
-                  title="Aperçu musique YouTube"
-                  src={buildYouTubeEmbedUrl(value.videoId, {
-                    autoplay: true,
-                    muted: false,
-                    controls: !allowTrim,
-                    loop: !allowTrim,
-                    startSec: allowTrim ? safeStartSec : 0,
-                  })}
-                  onLoad={() => {
-                    const sendListening = () => {
-                      try {
-                        previewIframeRef.current?.contentWindow?.postMessage(
-                          JSON.stringify({ event: 'listening', id: 'story-trimmer' }),
-                          '*'
-                        );
-                      } catch {
-                        // Ignore cross-origin frame messaging errors before load
-                      }
-                    };
-                    sendListening();
-                    window.setTimeout(sendListening, 350);
-                  }}
-                  allow="autoplay; encrypted-media; picture-in-picture"
-                  className="w-full h-full border-0"
-                />
-              </div>
-            </div>
-          )}
+          {previewAudio && !modalOpen && renderPreviewPlayer(allowTrim ? 'h-[56px]' : 'h-[80px]')}
         </div>
       )}
+
+      {enlargedModal}
     </div>
   );
 }

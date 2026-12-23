@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
+  fetchYouTubeSuggestions,
   lookupYouTubeTrackMeta,
   searchYouTubeTracks,
 } from '../../lib/youtubeSearch.ts';
@@ -60,8 +61,19 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
   }
 
   const q = readQueryParam(req, 'q').trim();
+  const suggestParam = readQueryParam(req, 'suggest').trim().toLowerCase();
+  if (suggestParam === '1' || suggestParam === 'true') {
+    if (!q || q.length < 2) {
+      sendJson(res, 200, { suggestions: [] });
+      return;
+    }
+    const suggestions = await fetchYouTubeSuggestions(q);
+    sendJson(res, 200, { suggestions });
+    return;
+  }
+
   if (!q || q.length < 2) {
-    sendJson(res, 200, { tracks: [], limited: false });
+    sendJson(res, 200, { tracks: [], suggestions: [], limited: false });
     return;
   }
 

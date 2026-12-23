@@ -10,6 +10,7 @@ import {
   verifyFirebaseBearerToken,
 } from './lib/storyPhoneModeration.ts';
 import {
+  fetchYouTubeSuggestions,
   lookupYouTubeTrackMeta,
   searchYouTubeTracks,
 } from './lib/youtubeSearch.ts';
@@ -62,8 +63,21 @@ async function createApp() {
     }
 
     const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    const isSuggestOnly =
+      req.query.suggest === '1' || req.query.suggest === 'true';
+
+    if (isSuggestOnly) {
+      if (!q || q.length < 2) {
+        res.status(200).json({ suggestions: [] });
+        return;
+      }
+      const suggestions = await fetchYouTubeSuggestions(q);
+      res.status(200).json({ suggestions });
+      return;
+    }
+
     if (!q || q.length < 2) {
-      res.status(200).json({ tracks: [], limited: false });
+      res.status(200).json({ tracks: [], suggestions: [], limited: false });
       return;
     }
 
