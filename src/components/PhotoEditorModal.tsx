@@ -13,6 +13,7 @@ import {
   Crop,
   FlipHorizontal2,
   Loader2,
+  Music2,
   Pencil,
   Plus,
   RotateCcw,
@@ -25,6 +26,7 @@ import {
   X,
   ZoomIn,
 } from 'lucide-react';
+import { StoryYouTubePicker, type StoryMusicValue } from './StoryYouTubePicker';
 import {
   drawStrokesAndTextOnContext,
   renderEditedPhotoDataUrl,
@@ -35,7 +37,7 @@ import {
 
 export type PhotoEditorMode = 'profile' | 'listing';
 
-type EditorTool = 'crop' | 'draw' | 'text' | 'adjust';
+type EditorTool = 'crop' | 'draw' | 'text' | 'adjust' | 'music';
 type AspectPresetId = '1:1' | '4:3' | '16:9' | 'free';
 
 interface AspectOption {
@@ -99,6 +101,10 @@ interface PhotoEditorModalProps {
   queueBadge?: string;
   canSkip?: boolean;
   onSkip?: () => void;
+  storyMusic?: {
+    value: StoryMusicValue;
+    onChange: (next: StoryMusicValue) => void;
+  };
   onConfirm: (editedDataUrl: string) => void;
   onCancel: () => void;
 }
@@ -140,6 +146,7 @@ export function PhotoEditorModal({
   queueBadge,
   canSkip = false,
   onSkip,
+  storyMusic,
   onConfirm,
   onCancel,
 }: PhotoEditorModalProps) {
@@ -872,6 +879,28 @@ export function PhotoEditorModal({
             <Type className="w-4 h-4" aria-hidden="true" />
           </button>
 
+          {storyMusic && (
+            <button
+              type="button"
+              onClick={() => setActiveTool(activeTool === 'music' ? 'crop' : 'music')}
+              aria-label="Lier une musique YouTube"
+              title="Lier une musique YouTube"
+              className={`relative w-10 h-10 rounded-full flex items-center justify-center transition cursor-pointer ${
+                activeTool === 'music'
+                  ? 'bg-[#25D366] text-[#052311]'
+                  : 'bg-white/12 text-white hover:bg-white/22'
+              }`}
+            >
+              <Music2 className="w-4 h-4" aria-hidden="true" />
+              {storyMusic.value.videoId && activeTool !== 'music' && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#25D366] ring-2 ring-black"
+                />
+              )}
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setActiveTool('adjust')}
@@ -890,6 +919,21 @@ export function PhotoEditorModal({
 
       {/* Center Full-Screen Photo Stage */}
       <div className="relative flex-1 min-h-0 flex items-center justify-center px-3 py-2 sm:p-5 overflow-hidden bg-black">
+        {/* Floating Linked Music Badge (Instagram Style) */}
+        {storyMusic?.value.videoId && loadedImg && !loadError && (
+          <button
+            type="button"
+            onClick={() => setActiveTool('music')}
+            className="absolute top-2.5 left-1/2 -translate-x-1/2 z-30 max-w-[82%] inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/70 hover:bg-black/85 border border-[#25D366]/45 text-white text-[11px] font-medium backdrop-blur-sm shadow-lg cursor-pointer"
+          >
+            <Music2 className="w-3.5 h-3.5 text-[#25D366] shrink-0" aria-hidden="true" />
+            <span className="truncate">{storyMusic.value.title || 'Son YouTube'}</span>
+            <span className="text-[10px] text-[#FDE68A] shrink-0 tabular-nums">
+              · {storyMusic.value.durationSec || 20}s
+            </span>
+          </button>
+        )}
+
         {/* WhatsApp-style Vertical Color Bar on the right for Draw & Text */}
         {showSideColorPalette && loadedImg && !loadError && (
           <div className="absolute right-3 top-1/2 -translate-y-1/2 z-30 flex flex-col items-center gap-2 py-2.5 px-1.5 rounded-full bg-black/55 backdrop-blur-xs border border-white/15">
@@ -1332,6 +1376,24 @@ export function PhotoEditorModal({
                     />
                   </label>
                 </div>
+              </div>
+            )}
+
+            {activeTool === 'music' && storyMusic && (
+              <div className="space-y-2 max-w-lg">
+                <div className="flex items-center justify-between gap-2 text-[11px] text-white/80">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-white">
+                    <Music2 className="w-3.5 h-3.5 text-[#25D366]" aria-hidden="true" />
+                    <span>Lier une musique YouTube à cette story</span>
+                  </span>
+                  <span className="text-[10.5px] text-white/60">15 s – 30 s</span>
+                </div>
+                <StoryYouTubePicker
+                  theme="dark"
+                  compact
+                  value={storyMusic.value}
+                  onChange={storyMusic.onChange}
+                />
               </div>
             )}
           </div>

@@ -83,6 +83,7 @@ interface StoryViewerModalProps {
 }
 
 const PHOTO_TEXT_DURATION_MS = 6500;
+const PHOTO_TEXT_WITH_MUSIC_DURATION_MS = 22000;
 const FALLBACK_VIDEO_DURATION_MS = 12000;
 
 function formatRelativeTime(createdAtMs: number): string {
@@ -130,12 +131,18 @@ export function StoryViewerModal({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [heartBurst, setHeartBurst] = useState(false);
+  const [pendingTransition, setPendingTransition] = useState<{
+    direction: 'next' | 'prev';
+    targetGroupIndex: number;
+  } | null>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const youtubeIframeRef = useRef<HTMLIFrameElement | null>(null);
   const progressValueRef = useRef(0);
   const holdTimerRef = useRef<number | null>(null);
   const didHoldRef = useRef(false);
+  const didSwipeRef = useRef(false);
+  const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const lastTapTimeRef = useRef<number>(0);
 
@@ -157,6 +164,9 @@ export function StoryViewerModal({
     setHoldPaused(false);
     setShowViewersSheet(false);
     setConfirmDeleteId(null);
+    setPendingTransition(null);
+    didHoldRef.current = false;
+    didSwipeRef.current = false;
   }, [open, initialAuthorUid]);
 
   // Clamp indices if groups/stories update dynamically (e.g. deletion)
@@ -180,7 +190,67 @@ export function StoryViewerModal({
     }
   }, [open, groups.length, groupIndex, activeGroup, storyIndex, onClose]);
 
-  const isPaused = manualPaused || holdPaused || showViewersSheet;
+  const pendingTargetGroup = pendingTransition
+    ? groups[pendingTransition.targetGroupIndex] ?? null
+    : null;
+
+  useEffect(() => {
+    if (!open || !pendingTransition) return;
+    if (!pendingTargetGroup) {
+      setPendingTransition(null);
+      onClose();
+    }
+  }, [open, pendingTransition, pendingTargetGroup, onClose]);
+
+  const isPaused =
+    manualPaused || holdPaused || showViewersSheet || Boolean(pendingTransition);
+
+  const requestAuthorTransition = useCallback(
+    (direction: 'next' | 'prev', targetGroupIndex: number) => {
+      if (targetGroupIndex < 0 || targetGroupIndex >= groups.length) {
+        if (direction === 'next') {
+          onClose();
+        } else {
+          progressValueRef.current = 0;
+          setProgress(0);
+        }
+        return;
+      }
+      setHoldPaused(false);
+      setShowViewersSheet(false);
+      setConfirmDeleteId(null);
+      setPendingTransition({ direction, targetGroupIndex });
+    },
+    [groups.length, onClose]
+  );
+
+  const confirmPendingTransition = useCallback(() => {
+    if (!pendingTransition) return;
+    const targetGroup = groups[pendingTransition.targetGroupIndex];
+    if (!targetGroup) {
+      setPendingTransition(null);
+      onClose();
+      return;
+    }
+    const nextIdx =
+      pendingTransition.direction === 'next'
+        ? (() => {
+            const firstUnseen = targetGroup.stories.findIndex(
+              (s) => !storyViewedByMeSet.has(s.id)
+            );
+            return firstUnseen >= 0 ? firstUnseen : 0;
+          })()
+        : Math.max(0, targetGroup.stories.length - 1);
+
+    setGroupIndex(pendingTransition.targetGroupIndex);
+    setStoryIndex(nextIdx);
+    progressValueRef.current = 0;
+    setProgress(0);
+    setManualPaused(false);
+    setHoldPaused(false);
+    setConfirmDeleteId(null);
+    setPendingTransition(null);
+  }, [pendingTransition, groups, storyViewedByMeSet, onClose]);
 
   const goNextStory = useCallback(() => {
     if (!activeGroup) {
@@ -192,13 +262,12 @@ export function StoryViewerModal({
       setStoryIndex((prev) => prev + 1);
       setProgress(0);
     } else if (groupIndex + 1 < groups.length) {
-      setGroupIndex((prev) => prev + 1);
-      setStoryIndex(0);
-      setProgress(0);
+      // Stop and ask before jumping to another user's story
+      requestAuthorTransition('next', groupIndex + 1);
     } else {
       onClose();
     }
-  }, [activeGroup, storyIndex, groupIndex, groups.length, onClose]);
+  }, [activeGroup, storyIndex, groupIndex, groups.length, onClose, requestAuthorTransition]);
 
   const goPrevStory = useCallback(() => {
     setConfirmDeleteId(null);
@@ -206,20 +275,19 @@ export function StoryViewerModal({
       setStoryIndex((prev) => prev - 1);
       setProgress(0);
     } else if (groupIndex > 0) {
-      const prevGroup = groups[groupIndex - 1];
-      setGroupIndex((prev) => prev - 1);
-      setStoryIndex(Math.max(0, prevGroup.stories.length - 1));
-      setProgress(0);
+      // Stop and ask before going back to another user's story
+      requestAuthorTransition('prev', groupIndex - 1);
     } else {
+      progressValueRef.current = 0;
       setProgress(0);
     }
-  }, [storyIndex, groupIndex, groups]);
+  }, [storyIndex, groupIndex, requestAuthorTransition]);
 
-  // Record view whenever activeStory changes
+  // Record view whenever activeStory changes (not while transition prompt is shown)
   useEffect(() => {
-    if (!open || !activeStory) return;
+    if (!open || !activeStory || pendingTransition) return;
     onRecordView(activeStory);
-  }, [open, activeStory?.id, onRecordView]);
+  }, [open, activeStory?.id, pendingTransition, onRecordView]);
 
   // Reset confirm delete on story change
   useEffect(() => {
@@ -231,6 +299,11 @@ export function StoryViewerModal({
     if (!open) return;
     const handleBack = (e: Event) => {
       e.preventDefault();
+      if (pendingTransition) {
+        setPendingTransition(null);
+        onClose();
+        return;
+      }
       if (showViewersSheet) {
         setShowViewersSheet(false);
         return;
@@ -239,9 +312,18 @@ export function StoryViewerModal({
     };
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (showViewersSheet) setShowViewersSheet(false);
-        else onClose();
-      } else if (e.key === 'ArrowRight') {
+        if (pendingTransition) {
+          setPendingTransition(null);
+          onClose();
+        } else if (showViewersSheet) {
+          setShowViewersSheet(false);
+        } else {
+          onClose();
+        }
+        return;
+      }
+      if (pendingTransition) return;
+      if (e.key === 'ArrowRight') {
         goNextStory();
       } else if (e.key === 'ArrowLeft') {
         goPrevStory();
@@ -256,7 +338,7 @@ export function StoryViewerModal({
       window.removeEventListener('lk-back-press', handleBack);
       window.removeEventListener('keydown', handleKey);
     };
-  }, [open, showViewersSheet, onClose, goNextStory, goPrevStory]);
+  }, [open, showViewersSheet, pendingTransition, onClose, goNextStory, goPrevStory]);
 
   // Keep progress ref synchronized with state resets
   useEffect(() => {
@@ -309,16 +391,22 @@ export function StoryViewerModal({
     postYouTubeCommand(muted ? 'mute' : 'unMute');
   }, [open, activeStory?.id, activeYoutubeId, isPaused, muted, postYouTubeCommand]);
 
-  // Progress timer for photo / text stories (videos use onTimeUpdate / onEnded with fallback)
+  // Progress timer for photo / text stories (videos use onTimeUpdate / onEnded with fallback).
+  // Stories with a YouTube song stay on screen longer (15s–30s, 22s default) like Instagram.
   useEffect(() => {
     if (!open || !activeStory || isPaused) return;
     const isVideoStory = activeStory.storyType === 'video';
+    const hasYouTubeSong = Boolean(activeYoutubeId);
     const durationMs = isVideoStory
       ? Math.max(
           6000,
           (activeStory.mediaDurationSec > 0 ? activeStory.mediaDurationSec : 12) * 1000
         )
-      : PHOTO_TEXT_DURATION_MS;
+      : hasYouTubeSong
+        ? activeStory.mediaDurationSec >= 10
+          ? Math.min(30, activeStory.mediaDurationSec) * 1000
+          : PHOTO_TEXT_WITH_MUSIC_DURATION_MS
+        : PHOTO_TEXT_DURATION_MS;
 
     const timer = window.setInterval(() => {
       if (isVideoStory) {
@@ -339,7 +427,15 @@ export function StoryViewerModal({
     }, 50);
 
     return () => window.clearInterval(timer);
-  }, [open, activeStory?.id, activeStory?.storyType, activeStory?.mediaDurationSec, isPaused, goNextStory]);
+  }, [
+    open,
+    activeStory?.id,
+    activeStory?.storyType,
+    activeStory?.mediaDurationSec,
+    activeYoutubeId,
+    isPaused,
+    goNextStory,
+  ]);
 
   const linkedRoom = useMemo(() => {
     if (!activeStory?.roomId) return null;
@@ -365,57 +461,85 @@ export function StoryViewerModal({
     window.setTimeout(() => setHeartBurst(false), 650);
   };
 
-  const handleStagePointerDown = () => {
-    didHoldRef.current = false;
+  const clearHoldTimer = () => {
     if (holdTimerRef.current !== null) {
       window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
     }
+  };
+
+  const handleStagePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (pendingTransition) return;
+    didHoldRef.current = false;
+    didSwipeRef.current = false;
+    pointerStartRef.current = { x: e.clientX, y: e.clientY };
+    clearHoldTimer();
     holdTimerRef.current = window.setTimeout(() => {
       didHoldRef.current = true;
       setHoldPaused(true);
     }, 180);
   };
 
-  const handleStagePointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (holdTimerRef.current !== null) {
-      window.clearTimeout(holdTimerRef.current);
-      holdTimerRef.current = null;
+  const handleStagePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const start = pointerStartRef.current;
+    if (!start) return;
+    const dx = Math.abs(e.clientX - start.x);
+    const dy = Math.abs(e.clientY - start.y);
+    if (dx > 14 || dy > 14) {
+      clearHoldTimer();
     }
+  };
+
+  const handleStagePointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    clearHoldTimer();
+    pointerStartRef.current = null;
+
+    if (pendingTransition) return;
+
     if (didHoldRef.current) {
       setHoldPaused(false);
       didHoldRef.current = false;
       return;
     }
 
+    if (didSwipeRef.current) {
+      didSwipeRef.current = false;
+      return;
+    }
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
+
+    // WhatsApp-style zones: left = previous, right = next, middle = long-press pause (double-tap = like)
+    if (relX < 0.35) {
+      lastTapTimeRef.current = 0;
+      goPrevStory();
+      return;
+    }
+    if (relX > 0.65) {
+      lastTapTimeRef.current = 0;
+      goNextStory();
+      return;
+    }
+
     const now = Date.now();
-    if (now - lastTapTimeRef.current < 260) {
-      // Double-tap anywhere -> TikTok Like heart burst!
+    if (now - lastTapTimeRef.current < 280) {
       lastTapTimeRef.current = 0;
       triggerLikeBurst();
       return;
     }
     lastTapTimeRef.current = now;
-
-    const rect = e.currentTarget.getBoundingClientRect();
-    const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
-    if (relX < 0.3) {
-      goPrevStory();
-    } else {
-      goNextStory();
-    }
   };
 
   const handleStagePointerCancel = () => {
-    if (holdTimerRef.current !== null) {
-      window.clearTimeout(holdTimerRef.current);
-      holdTimerRef.current = null;
-    }
+    clearHoldTimer();
+    pointerStartRef.current = null;
     setHoldPaused(false);
     didHoldRef.current = false;
   };
 
   const handleTouchStart = (e: ReactTouchEvent<HTMLDivElement>) => {
-    if (e.touches.length !== 1) return;
+    if (e.touches.length !== 1 || pendingTransition) return;
     touchStartRef.current = {
       x: e.touches[0].clientX,
       y: e.touches[0].clientY,
@@ -425,29 +549,29 @@ export function StoryViewerModal({
   const handleTouchEnd = (e: ReactTouchEvent<HTMLDivElement>) => {
     const start = touchStartRef.current;
     touchStartRef.current = null;
-    if (!start || e.changedTouches.length === 0) return;
+    if (!start || e.changedTouches.length === 0 || pendingTransition) return;
     const dx = e.changedTouches[0].clientX - start.x;
     const dy = e.changedTouches[0].clientY - start.y;
 
     // Swipe down to close
     if (dy > 90 && Math.abs(dy) > Math.abs(dx) * 1.4) {
+      didSwipeRef.current = true;
       onClose();
       return;
     }
-    // Horizontal swipe to jump between creators
+    // Horizontal swipe asks before jumping to another user's stories
     if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      didSwipeRef.current = true;
+      clearHoldTimer();
+      setHoldPaused(false);
       if (dx < 0) {
         if (groupIndex + 1 < groups.length) {
-          setGroupIndex((prev) => prev + 1);
-          setStoryIndex(0);
-          setProgress(0);
+          requestAuthorTransition('next', groupIndex + 1);
         } else {
           onClose();
         }
       } else if (groupIndex > 0) {
-        setGroupIndex((prev) => prev - 1);
-        setStoryIndex(0);
-        setProgress(0);
+        requestAuthorTransition('prev', groupIndex - 1);
       }
     }
   };
@@ -474,14 +598,10 @@ export function StoryViewerModal({
       aria-label={`Story de ${activeGroup.authorName}`}
     >
       {/* Desktop Creator Previous Button */}
-      {groupIndex > 0 && (
+      {groupIndex > 0 && !pendingTransition && (
         <button
           type="button"
-          onClick={() => {
-            setGroupIndex((prev) => prev - 1);
-            setStoryIndex(0);
-            setProgress(0);
-          }}
+          onClick={() => requestAuthorTransition('prev', groupIndex - 1)}
           className="hidden md:inline-flex items-center justify-center w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white mr-4 transition-colors cursor-pointer"
           aria-label="Créateur précédent"
         >
@@ -489,7 +609,81 @@ export function StoryViewerModal({
         </button>
       )}
 
-      {/* 9:16 TikTok Story Stage */}
+      {/* 9:16 Story Stage (or Closed Cross-User Transition Card) */}
+      {pendingTransition && pendingTargetGroup ? (
+        <div
+          className="relative w-full h-full sm:h-auto sm:min-h-[420px] sm:max-w-[390px] sm:rounded-3xl bg-[#0C1512] border border-white/10 shadow-2xl px-6 py-8 flex flex-col items-center justify-center text-center"
+          role="alertdialog"
+          aria-modal="true"
+          aria-label={`Continuer vers la story de ${pendingTargetGroup.authorName}`}
+        >
+          <button
+            type="button"
+            onClick={onClose}
+            className="absolute top-4 right-4 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full bg-white/10 hover:bg-white/20 text-white cursor-pointer"
+            aria-label="Fermer les stories"
+          >
+            <X className="w-5 h-5" aria-hidden="true" />
+          </button>
+
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-white/60 mb-5">
+            {pendingTransition.direction === 'next'
+              ? `Stories de ${activeGroup.authorName} terminées`
+              : `Début des stories de ${activeGroup.authorName}`}
+          </p>
+
+          <div className="mb-3.5">
+            <PublisherAvatar
+              name={pendingTargetGroup.authorName}
+              size="lg"
+              photoUrl={pendingTargetGroup.authorPhotoUrl}
+            />
+          </div>
+
+          <div className="flex items-center justify-center gap-1.5 mb-1">
+            <h2 className="text-lg font-bold text-white truncate max-w-[260px]">
+              {pendingTargetGroup.authorName}
+            </h2>
+            {pendingTargetGroup.isOfficialManager && (
+              <BadgeCheck
+                className="w-4 h-4 text-[#38BDF8] shrink-0"
+                aria-hidden="true"
+              />
+            )}
+          </div>
+
+          <p className="text-xs text-white/70 mb-7">
+            {pendingTransition.direction === 'next'
+              ? `Voulez-vous continuer vers ${
+                  pendingTargetGroup.stories.length > 1
+                    ? `ses ${pendingTargetGroup.stories.length} stories`
+                    : 'sa story'
+                } ?`
+              : `Voulez-vous voir ${
+                  pendingTargetGroup.stories.length > 1
+                    ? `ses ${pendingTargetGroup.stories.length} stories`
+                    : 'sa story'
+                } ?`}
+          </p>
+
+          <div className="w-full max-w-[260px] flex flex-col gap-2.5">
+            <button
+              type="button"
+              onClick={confirmPendingTransition}
+              className="w-full min-h-[44px] rounded-xl bg-[#0F4C3A] hover:bg-[#15803D] text-white text-sm font-semibold transition-colors cursor-pointer"
+            >
+              Continuer
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-full min-h-[44px] rounded-xl bg-white/10 hover:bg-white/20 text-white text-sm font-medium transition-colors cursor-pointer"
+            >
+              Fermer
+            </button>
+          </div>
+        </div>
+      ) : (
       <div
         className={`relative w-full h-full sm:h-[92vh] sm:max-w-[430px] sm:rounded-3xl overflow-hidden shadow-2xl ${bgPreset.gradientClass} flex flex-col justify-between`}
         onTouchStart={handleTouchStart}
@@ -501,7 +695,8 @@ export function StoryViewerModal({
             src={activeStory.mediaUrl}
             alt={activeStory.caption || `Story de ${activeGroup.authorName}`}
             referrerPolicy="no-referrer"
-            className="absolute inset-0 w-full h-full object-cover"
+            draggable={false}
+            className="absolute inset-0 w-full h-full object-cover select-none"
           />
         )}
 
@@ -552,14 +747,27 @@ export function StoryViewerModal({
         <div className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/75 via-black/30 to-transparent" />
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-black/85 via-black/35 to-transparent" />
 
-        {/* Interactive Tap & Hold Overlay (center area) */}
+        {/* Interactive Tap (left/right) & Long-Press Pause (middle) Overlay */}
         <div
-          className="absolute inset-0 z-10 cursor-pointer"
+          className="absolute inset-0 z-10 cursor-pointer touch-pan-y select-none"
           onPointerDown={handleStagePointerDown}
+          onPointerMove={handleStagePointerMove}
           onPointerUp={handleStagePointerUp}
           onPointerCancel={handleStagePointerCancel}
+          onPointerLeave={handleStagePointerCancel}
+          onContextMenu={(e) => e.preventDefault()}
           aria-hidden="true"
         />
+
+        {/* Subtle Pause Badge while holding the middle */}
+        {holdPaused && (
+          <div className="pointer-events-none absolute inset-x-0 top-5 z-20 flex justify-center">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/55 backdrop-blur-sm text-white text-xs font-medium">
+              <Pause className="w-3.5 h-3.5" aria-hidden="true" />
+              En pause
+            </span>
+          </div>
+        )}
 
         {/* Double-Tap Heart Animation */}
         {heartBurst && (
@@ -1050,16 +1258,13 @@ export function StoryViewerModal({
           </div>
         )}
       </div>
+      )}
 
       {/* Desktop Creator Next Button */}
-      {groupIndex + 1 < groups.length && (
+      {groupIndex + 1 < groups.length && !pendingTransition && (
         <button
           type="button"
-          onClick={() => {
-            setGroupIndex((prev) => prev + 1);
-            setStoryIndex(0);
-            setProgress(0);
-          }}
+          onClick={() => requestAuthorTransition('next', groupIndex + 1)}
           className="hidden md:inline-flex items-center justify-center w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white ml-4 transition-colors cursor-pointer"
           aria-label="Créateur suivant"
         >
