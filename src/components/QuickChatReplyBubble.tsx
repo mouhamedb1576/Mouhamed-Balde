@@ -165,7 +165,7 @@ export function QuickChatReplyBubble({
             maxLength={1000}
             aria-label="Répondre rapidement par SMS"
             disabled={sending}
-            className="flex-1 min-w-0 min-h-[42px] rounded-xl bg-white text-[#0B3A2C] placeholder-[#6B7280] px-3 py-2 text-xs sm:text-sm font-medium border border-[#FDE68A]/30 focus:outline-none focus:ring-2 focus:ring-[#FDE68A]"
+            className="flex-1 min-w-0 min-h-[42px] rounded-xl bg-[#FFFFFF] text-[#0B3A2C] placeholder-[#778980] px-3 py-2 text-xs sm:text-sm font-medium border border-[#FDE68A]/30 focus:outline-none focus:ring-2 focus:ring-[#FDE68A]"
           />
           <button
             type="submit"

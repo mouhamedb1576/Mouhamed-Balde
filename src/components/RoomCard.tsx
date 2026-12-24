@@ -150,7 +150,7 @@ export function RoomCard({
   };
 
   return (
-    <article className="group bg-white border border-[#E4E7E5] rounded-2xl overflow-hidden flex flex-col shadow-[0_6px_24px_rgba(20,23,26,0.05)] transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_34px_rgba(15,76,58,0.10)]">
+    <article className="group bg-[#FFFFFF] border border-[#D3E1D9] rounded-2xl overflow-hidden flex flex-col shadow-[0_6px_24px_rgba(19,32,27,0.05)] transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_34px_rgba(15,76,58,0.10)]">
       {/* Branded Card Header (matches top page header with logo background) */}
       <div className="relative overflow-hidden bg-[#0B3A2C] border-b border-[#FDE68A]/35 px-3.5 py-2.5 flex items-center justify-between gap-2.5">
         <div
@@ -221,7 +221,7 @@ export function RoomCard({
         </div>
       </div>
       {recommendationReason && (
-        <div className="px-3.5 py-1 bg-[#F4F8F6] border-b border-[#E8EFEA] text-[10.5px] font-medium text-[#0F4C3A] truncate">
+        <div className="px-3.5 py-1 bg-[#F3F8F5] border-b border-[#D3E1D9] text-[10.5px] font-medium text-[#0F4C3A] truncate">
           {recommendationReason}
         </div>
       )}
@@ -372,7 +372,7 @@ export function RoomCard({
             className={`h-9 px-2 rounded-full inline-flex items-center gap-1 text-xs font-semibold transition-colors cursor-pointer tabular-nums ${
               isLiked
                 ? 'text-[#B91C1C] bg-[#FEF2F2]'
-                : 'text-[#14171A] hover:bg-[#F1F3F2]'
+                : 'text-[#13201B] hover:bg-[#E0ECE5]'
             }`}
           >
             <Heart
@@ -401,7 +401,7 @@ export function RoomCard({
             }}
             title="Partager l'annonce"
             aria-label={`Partager ${room.title} (${shareCount} partages)`}
-            className="h-9 px-2 rounded-full inline-flex items-center gap-1 text-xs font-semibold text-[#14171A] hover:bg-[#F1F3F2] transition-colors tabular-nums"
+            className="h-9 px-2 rounded-full inline-flex items-center gap-1 text-xs font-semibold text-[#13201B] hover:bg-[#E0ECE5] transition-colors tabular-nums"
           >
             <Share2 className="w-[17px] h-[17px]" strokeWidth={1.9} aria-hidden="true" />
             <span>{shareCount}</span>
@@ -413,7 +413,7 @@ export function RoomCard({
               rel="noopener noreferrer"
               title="Voir sur la carte"
               aria-label="Voir la localisation"
-              className="w-9 h-9 rounded-full flex items-center justify-center text-[#525C58] hover:bg-[#F1F3F2] hover:text-[#0F4C3A] transition-colors"
+              className="w-9 h-9 rounded-full flex items-center justify-center text-[#4B5D55] hover:bg-[#E0ECE5] hover:text-[#0F4C3A] transition-colors"
             >
               <MapPin className="w-[18px] h-[18px]" strokeWidth={1.9} aria-hidden="true" />
             </a>
@@ -423,7 +423,7 @@ export function RoomCard({
         <button
           type="button"
           onClick={handleCopyShareText}
-          className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-[#525C58] hover:text-[#14171A] rounded-lg hover:bg-[#F1F3F2] transition-colors cursor-pointer whitespace-nowrap"
+          className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-[#4B5D55] hover:text-[#13201B] rounded-lg hover:bg-[#E0ECE5] transition-colors cursor-pointer whitespace-nowrap"
           aria-label="Copier l'annonce"
         >
           {copied ? (
@@ -447,7 +447,7 @@ export function RoomCard({
           onClick={() => onInspect(room)}
           className="text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F4C3A]"
         >
-          <p className="text-[13.5px] text-[#14171A] leading-snug line-clamp-2">
+          <p className="text-[13.5px] text-[#13201B] leading-snug line-clamp-2">
             <span className="font-bold mr-1.5">{publisherName}</span>
             <span className="font-semibold group-hover:text-[#0F4C3A] transition-colors">
               {room.title}
@@ -455,12 +455,12 @@ export function RoomCard({
           </p>
         </button>
 
-        <p className="mt-1 text-xs text-[#525C58] leading-relaxed line-clamp-2">
+        <p className="mt-1 text-xs text-[#4B5D55] leading-relaxed line-clamp-2">
           {room.description}
         </p>
 
         {/* Quiet unboxed specs line */}
-        <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-[#525C58] tabular-nums">
+        <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-[#4B5D55] tabular-nums">
           <span>{room.surfaceM2} m²</span>
           <span aria-hidden="true">·</span>
           <span>
@@ -478,11 +478,11 @@ export function RoomCard({
 
         {/* Admin-only Landlord Private Number + Send Entire Ad via Chat direct / WhatsApp / SMS / Call */}
         {isAdmin && (hasLandlordPhone || canAdminChatOwner) && (
-          <div className="mt-3 p-2.5 bg-[#F4F8F6] border border-[#DCE7E1] rounded-xl space-y-2 text-xs">
+          <div className="mt-3 p-2.5 bg-[#F3F8F5] border border-[#D3E1D9] rounded-xl space-y-2 text-xs">
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0 truncate">
-                <span className="text-[#525C58]">Propriétaire : </span>
-                <strong className="text-[#14171A] font-semibold">
+                <span className="text-[#4B5D55]">Propriétaire : </span>
+                <strong className="text-[#13201B] font-semibold">
                   {room.contactName || publisherName}
                 </strong>
               </div>
@@ -496,7 +496,7 @@ export function RoomCard({
               <button
                 type="button"
                 onClick={() => onAdminChatOwner?.(room.ownerUid!, room.contactName || publisherName, room)}
-                className="w-full inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 bg-[#14171A] hover:bg-[#2A2F35] text-white text-[11px] font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 bg-[#13201B] hover:bg-[#332E26] text-white text-[11px] font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer"
               >
                 <MessageSquare className="w-3 h-3" aria-hidden="true" />
                 <span>Chat direct publieur (envoyer la pub)</span>
@@ -522,7 +522,7 @@ export function RoomCard({
                 </a>
                 <a
                   href={buildTelHref(room.contactPhone)}
-                  className="inline-flex items-center justify-center gap-1 py-1.5 px-2 bg-white border border-[#DCE7E1] text-[#14171A] text-[11px] font-semibold rounded-lg hover:bg-[#E4ECE8] transition-colors whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1 py-1.5 px-2 bg-[#FFFFFF] border border-[#D3E1D9] text-[#13201B] text-[11px] font-semibold rounded-lg hover:bg-[#E0ECE5] transition-colors whitespace-nowrap"
                 >
                   <Phone className="w-3 h-3 text-[#0F4C3A]" aria-hidden="true" />
                   <span>Appeler</span>
@@ -568,7 +568,7 @@ export function RoomCard({
           <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px]">
             <a
               href={buildTelHref(COORDINATOR_WHATSAPP_LOCAL)}
-              className="inline-flex items-center gap-1 font-medium text-[#525C58] hover:text-[#0F4C3A] tabular-nums whitespace-nowrap"
+              className="inline-flex items-center gap-1 font-medium text-[#4B5D55] hover:text-[#0F4C3A] tabular-nums whitespace-nowrap"
             >
               <Phone className="w-3 h-3 text-[#0F4C3A]" aria-hidden="true" />
               <span>{COORDINATOR_WHATSAPP_DISPLAY}</span>
@@ -599,7 +599,7 @@ export function RoomCard({
                 <button
                   type="button"
                   onClick={() => onToggleAvailability(room)}
-                  className="font-medium text-[#525C58] hover:text-[#14171A] underline underline-offset-2 cursor-pointer whitespace-nowrap"
+                  className="font-medium text-[#4B5D55] hover:text-[#13201B] underline underline-offset-2 cursor-pointer whitespace-nowrap"
                 >
                   {room.available ? 'Occupée' : 'Libre'}
                 </button>
@@ -608,7 +608,7 @@ export function RoomCard({
                 <button
                   type="button"
                   onClick={() => onDelete(room)}
-                  className="p-1 text-[#525C58] hover:text-[#8C3B2B] cursor-pointer"
+                  className="p-1 text-[#4B5D55] hover:text-[#8C3B2B] cursor-pointer"
                   aria-label={`Supprimer ${room.title}`}
                 >
                   <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />

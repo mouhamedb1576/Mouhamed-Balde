@@ -230,7 +230,7 @@ function MessageReceiptIndicator({
   if (status === 'delivered') {
     return (
       <span
-        className="inline-flex items-center text-[#8A9490]"
+        className="inline-flex items-center text-[#6F8279]"
         title="Reçu, pas encore lu"
         aria-label="Reçu"
       >
@@ -240,7 +240,7 @@ function MessageReceiptIndicator({
   }
   return (
     <span
-      className="inline-flex items-center text-[#8A9490]"
+      className="inline-flex items-center text-[#6F8279]"
       title="Envoyé, pas encore ouvert"
       aria-label="Envoyé"
     >
@@ -442,7 +442,7 @@ function VoiceMessageBubble({
         <div className="flex-1 min-w-0 space-y-1.5">
           <div
             className={`h-1.5 w-full rounded-full overflow-hidden ${
-              isMine ? 'bg-white/25' : 'bg-[#D6DFDA]'
+              isMine ? 'bg-white/25' : 'bg-[#D3E1D9]'
             }`}
           >
             <div
@@ -454,7 +454,7 @@ function VoiceMessageBubble({
           </div>
           <div
             className={`flex items-center justify-between text-[10px] font-mono tabular-nums ${
-              isMine ? 'text-white/80' : 'text-[#525C58]'
+              isMine ? 'text-white/80' : 'text-[#4B5D55]'
             }`}
           >
             <span className="inline-flex items-center gap-1 font-sans">
@@ -476,7 +476,7 @@ function VoiceMessageBubble({
           className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
             isMine
               ? 'bg-white/15 hover:bg-white/25 text-white'
-              : 'bg-[#F1F3F2] hover:bg-[#E4E7E5] text-[#0F4C3A]'
+              : 'bg-[#E0ECE5] hover:bg-[#D3E1D9] text-[#0F4C3A]'
           }`}
         >
           <Download className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1415,13 +1415,13 @@ export function DirectChatSection({
   const showChatPaneOnMobile = !isAdmin || Boolean(selectedUserId);
 
   return (
-    <section className="fixed inset-x-0 top-16 bottom-0 z-30 flex flex-col bg-white lg:static lg:inset-auto lg:z-auto lg:max-w-6xl lg:mx-auto lg:px-6 lg:py-4 lg:bg-transparent">
+    <section className="fixed inset-x-0 top-16 bottom-0 z-30 flex flex-col bg-[#ECF3EF] lg:static lg:inset-auto lg:z-auto lg:max-w-6xl lg:mx-auto lg:px-6 lg:py-4 lg:bg-transparent">
       <div className="hidden lg:flex mb-3 flex-wrap items-end justify-between gap-3 shrink-0">
         <div>
           <p className="text-xs font-medium text-[#0F4C3A] mb-0.5">
             Messagerie privée en direct
           </p>
-          <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#14171A] tracking-[-0.02em]">
+          <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#13201B] tracking-[-0.02em]">
             {isAdmin ? (
               <>
                 Messages <em className="italic font-medium text-[#0F4C3A]">reçus</em>
@@ -1437,7 +1437,7 @@ export function DirectChatSection({
               </>
             )}
           </h1>
-          <p className="text-xs text-[#525C58] mt-0.5">
+          <p className="text-xs text-[#4B5D55] mt-0.5">
             {isAdmin
               ? 'Répondez directement aux chercheurs et propriétaires depuis l’application.'
               : `Échangez en direct avec le gestionnaire Le Labyrinthe Kolda (${COORDINATOR_WHATSAPP_DISPLAY}) pour organiser vos visites.`}
@@ -1457,7 +1457,7 @@ export function DirectChatSection({
             </a>
             <a
               href={buildTelHref(COORDINATOR_WHATSAPP_LOCAL)}
-              className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 bg-white border border-[#E4E7E5] hover:border-[#0F4C3A] text-[#14171A] text-xs font-semibold rounded-xl transition-colors whitespace-nowrap tabular-nums"
+              className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 bg-[#FFFFFF] border border-[#D3E1D9] hover:border-[#0F4C3A] text-[#13201B] text-xs font-semibold rounded-xl transition-colors whitespace-nowrap tabular-nums"
             >
               <Phone className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
               <span>{COORDINATOR_WHATSAPP_DISPLAY}</span>
@@ -1466,20 +1466,20 @@ export function DirectChatSection({
         )}
       </div>
 
-      <div className="flex-1 min-h-0 bg-white lg:border lg:border-[#E4E7E5] lg:rounded-2xl overflow-hidden lg:shadow-sm flex flex-col lg:grid lg:grid-cols-12 lg:h-[calc(100dvh-164px)] lg:min-h-[480px] lg:max-h-[760px]">
+      <div className="flex-1 min-h-0 bg-[#FFFFFF] lg:border lg:border-[#D3E1D9] lg:rounded-2xl overflow-hidden lg:shadow-sm flex flex-col lg:grid lg:grid-cols-12 lg:h-[calc(100dvh-164px)] lg:min-h-[480px] lg:max-h-[760px]">
         {/* Admin Conversations Sidebar */}
         {isAdmin && (
           <aside
-            className={`flex-1 lg:col-span-4 lg:border-r border-[#E4E7E5] flex-col min-h-0 ${
+            className={`flex-1 lg:col-span-4 lg:border-r border-[#D3E1D9] flex-col min-h-0 ${
               showConversationListOnMobile ? 'flex' : 'hidden lg:flex'
             }`}
           >
-            <div className="px-4 py-3 border-b border-[#E4E7E5] bg-[#F7F8F7] space-y-2.5">
+            <div className="px-4 py-3 border-b border-[#D3E1D9] bg-[#ECF3EF] space-y-2.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#14171A]">
+                <span className="text-xs font-semibold text-[#13201B]">
                   Discussions ({conversations.length})
                 </span>
-                <span className="text-[11px] font-mono text-[#525C58] tabular-nums">
+                <span className="text-[11px] font-mono text-[#4B5D55] tabular-nums">
                   {groupedNeighborhoods.length}{' '}
                   {groupedNeighborhoods.length > 1 ? 'quartiers' : 'quartier'}
                 </span>
@@ -1494,7 +1494,7 @@ export function DirectChatSection({
                     value={neighborhoodFilter}
                     onChange={(e) => setNeighborhoodFilter(e.target.value)}
                     aria-label="Filtrer les discussions par quartier"
-                    className="w-full h-9 pl-8 pr-3 rounded-lg border border-[#D4DDD8] bg-white text-xs font-medium text-[#14171A] focus:outline-none focus:ring-2 focus:ring-[#0F4C3A]/30 focus:border-[#0F4C3A] cursor-pointer"
+                    className="w-full h-9 pl-8 pr-3 rounded-lg border border-[#D3E1D9] bg-[#FFFFFF] text-xs font-medium text-[#13201B] focus:outline-none focus:ring-2 focus:ring-[#0F4C3A]/30 focus:border-[#0F4C3A] cursor-pointer"
                   >
                     <option value="all">
                       Tous les quartiers ({conversations.length})
@@ -1511,9 +1511,9 @@ export function DirectChatSection({
             </div>
 
             {conversations.length === 0 ? (
-              <div className="flex-1 flex flex-col items-center justify-center p-6 text-center text-[#525C58]">
-                <MessageSquare className="w-8 h-8 mb-2 text-[#8A9490]" aria-hidden="true" />
-                <p className="text-sm font-medium text-[#14171A]">
+              <div className="flex-1 flex flex-col items-center justify-center p-6 text-center text-[#4B5D55]">
+                <MessageSquare className="w-8 h-8 mb-2 text-[#6F8279]" aria-hidden="true" />
+                <p className="text-sm font-medium text-[#13201B]">
                   Aucun message pour le moment
                 </p>
                 <p className="text-xs mt-1 max-w-[240px]">
@@ -1527,7 +1527,7 @@ export function DirectChatSection({
                     neighborhoodFilter === 'all' &&
                     Boolean(collapsedNeighborhoods[group.neighborhood]);
                   return (
-                    <div key={group.neighborhood} className="border-b border-[#E4E7E5] last:border-b-0">
+                    <div key={group.neighborhood} className="border-b border-[#D3E1D9] last:border-b-0">
                       <button
                         type="button"
                         onClick={() => {
@@ -1535,9 +1535,9 @@ export function DirectChatSection({
                             toggleNeighborhoodGroup(group.neighborhood);
                           }
                         }}
-                        className={`sticky top-0 z-10 w-full px-4 py-2 bg-[#EEF3F0] border-b border-[#DCE4E0] flex items-center justify-between gap-2 text-left ${
+                        className={`sticky top-0 z-10 w-full px-4 py-2 bg-[#E0ECE5] border-b border-[#D3E1D9] flex items-center justify-between gap-2 text-left ${
                           neighborhoodFilter === 'all'
-                            ? 'hover:bg-[#E4ECE8] cursor-pointer'
+                            ? 'hover:bg-[#D3E1D9]/70 cursor-pointer'
                             : 'cursor-default'
                         }`}
                       >
@@ -1545,12 +1545,12 @@ export function DirectChatSection({
                           {neighborhoodFilter === 'all' &&
                             (isCollapsed ? (
                               <ChevronRight
-                                className="w-3.5 h-3.5 text-[#525C58] shrink-0"
+                                className="w-3.5 h-3.5 text-[#4B5D55] shrink-0"
                                 aria-hidden="true"
                               />
                             ) : (
                               <ChevronDown
-                                className="w-3.5 h-3.5 text-[#525C58] shrink-0"
+                                className="w-3.5 h-3.5 text-[#4B5D55] shrink-0"
                                 aria-hidden="true"
                               />
                             ))}
@@ -1568,14 +1568,14 @@ export function DirectChatSection({
                               {group.unreadCount}
                             </span>
                           )}
-                          <span className="text-[10px] font-mono text-[#525C58] tabular-nums">
+                          <span className="text-[10px] font-mono text-[#4B5D55] tabular-nums">
                             {group.items.length}
                           </span>
                         </div>
                       </button>
 
                       {!isCollapsed && (
-                        <div className="divide-y divide-[#F1F3F2]">
+                        <div className="divide-y divide-[#E0ECE5]">
                           {group.items.map((conv) => {
                             const isActive = conv.userUid === selectedUserId;
                             return (
@@ -1584,7 +1584,7 @@ export function DirectChatSection({
                                 className={`w-full px-4 py-3 flex items-start gap-3 transition-colors ${
                                   isActive
                                     ? 'bg-[#0F4C3A]/[0.08]'
-                                    : 'hover:bg-[#F7F8F7]'
+                                    : 'hover:bg-[#F3F8F5]'
                                 }`}
                               >
                                 <button
@@ -1616,10 +1616,10 @@ export function DirectChatSection({
                                   className="flex-1 min-w-0 text-left cursor-pointer"
                                 >
                                   <div className="flex items-center justify-between gap-2">
-                                    <span className="text-sm font-semibold text-[#14171A] truncate">
+                                    <span className="text-sm font-semibold text-[#13201B] truncate">
                                       {conv.userName}
                                     </span>
-                                    <span className="text-[10px] font-mono text-[#525C58] shrink-0 tabular-nums">
+                                    <span className="text-[10px] font-mono text-[#4B5D55] shrink-0 tabular-nums">
                                       {formatMessageTime(conv.lastMessageAtMs)}
                                     </span>
                                   </div>
@@ -1629,7 +1629,7 @@ export function DirectChatSection({
                                     </div>
                                   )}
                                   <div className="mt-0.5 flex items-center justify-between gap-2">
-                                    <span className="text-xs text-[#525C58] truncate inline-flex items-center gap-1 min-w-0">
+                                    <span className="text-xs text-[#4B5D55] truncate inline-flex items-center gap-1 min-w-0">
                                       {conv.lastSenderRole === 'admin' && (
                                         <MessageReceiptIndicator
                                           status={getConversationPreviewReceipt(conv)}
@@ -1677,9 +1677,9 @@ export function DirectChatSection({
           }`}
         >
           {!activeConversationId ? (
-            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-[#525C58] bg-[#F7F8F7]">
+            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-[#4B5D55] bg-[#ECF3EF]">
               <MessageSquare className="w-10 h-10 mb-3 text-[#0F4C3A]/60" aria-hidden="true" />
-              <p className="text-sm font-semibold text-[#14171A]">
+              <p className="text-sm font-semibold text-[#13201B]">
                 Sélectionnez une discussion
               </p>
               <p className="text-xs mt-1 max-w-xs">
@@ -1689,14 +1689,14 @@ export function DirectChatSection({
           ) : (
             <>
               {/* Pinned Thread Header */}
-              <div className="shrink-0 px-3 sm:px-4 py-2.5 sm:py-3 border-b border-[#E4E7E5] bg-[#F7F8F7] flex items-center justify-between gap-2.5">
+              <div className="shrink-0 px-3 sm:px-4 py-2.5 sm:py-3 border-b border-[#D3E1D9] bg-[#ECF3EF] flex items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2.5 min-w-0">
                   {isAdmin ? (
                     <button
                       type="button"
                       onClick={() => setSelectedUserId(null)}
                       aria-label="Retour aux discussions"
-                      className="lg:hidden p-1.5 -ml-1 rounded-lg text-[#525C58] hover:text-[#14171A] hover:bg-white cursor-pointer shrink-0"
+                      className="lg:hidden p-1.5 -ml-1 rounded-lg text-[#4B5D55] hover:text-[#13201B] hover:bg-[#E0ECE5] cursor-pointer shrink-0"
                     >
                       <ArrowLeft className="w-5 h-5" aria-hidden="true" />
                     </button>
@@ -1706,7 +1706,7 @@ export function DirectChatSection({
                         type="button"
                         onClick={onBackToHome}
                         aria-label="Retour à l’accueil"
-                        className="lg:hidden p-1.5 -ml-1 rounded-lg text-[#525C58] hover:text-[#14171A] hover:bg-white cursor-pointer shrink-0"
+                        className="lg:hidden p-1.5 -ml-1 rounded-lg text-[#4B5D55] hover:text-[#13201B] hover:bg-[#E0ECE5] cursor-pointer shrink-0"
                       >
                         <ArrowLeft className="w-5 h-5" aria-hidden="true" />
                       </button>
@@ -1745,7 +1745,7 @@ export function DirectChatSection({
                         disabled={!onOpenPublisherProfile}
                         aria-label={`Voir la page de ${correspondentName}`}
                         title={`Voir la page de ${correspondentName}`}
-                        className="flex items-center gap-2.5 min-w-0 text-left rounded-xl pr-2 py-0.5 transition-colors hover:bg-white/80 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C3A] cursor-pointer disabled:cursor-default disabled:hover:bg-transparent group"
+                        className="flex items-center gap-2.5 min-w-0 text-left rounded-xl pr-2 py-0.5 transition-colors hover:bg-[#FFFFFF]/80 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C3A] cursor-pointer disabled:cursor-default disabled:hover:bg-transparent group"
                       >
                         <div className="w-9 h-9 rounded-full overflow-hidden bg-[#0F4C3A] text-white flex items-center justify-center text-xs font-semibold shrink-0 border border-[#0F4C3A]/20 group-hover:ring-2 group-hover:ring-[#0F4C3A]/30 transition-all">
                           {!isAdmin ? (
@@ -1760,7 +1760,7 @@ export function DirectChatSection({
                         </div>
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
-                            <span className="text-sm font-semibold text-[#14171A] group-hover:text-[#0F4C3A] truncate transition-colors">
+                            <span className="text-sm font-semibold text-[#13201B] group-hover:text-[#0F4C3A] truncate transition-colors">
                               {isAdmin ? correspondentName : 'Gestionnaire · Le Labyrinthe Kolda'}
                             </span>
                             {!isAdmin && (
@@ -1770,7 +1770,7 @@ export function DirectChatSection({
                               />
                             )}
                           </div>
-                          <p className="text-[11px] text-[#525C58] truncate">{subtitle}</p>
+                          <p className="text-[11px] text-[#4B5D55] truncate">{subtitle}</p>
                         </div>
                       </button>
                     );
@@ -1818,13 +1818,13 @@ export function DirectChatSection({
                     <img
                       src={contextRoom.imageUrl}
                       alt={contextRoom.title}
-                      className="w-10 h-10 rounded-lg object-cover shrink-0 bg-[#E4E7E5]"
+                      className="w-10 h-10 rounded-lg object-cover shrink-0 bg-[#D3E1D9]"
                     />
                     <div className="min-w-0">
                       <div className="text-[11px] font-medium text-[#0F4C3A]">
                         À propos de ce logement :
                       </div>
-                      <div className="text-xs font-semibold text-[#14171A] truncate">
+                      <div className="text-xs font-semibold text-[#13201B] truncate">
                         {contextRoom.title} · {contextRoom.neighborhood} ·{' '}
                         <span className="font-mono tabular-nums">
                           {formatFcfa(contextRoom.priceMonthFcfa)}/mois
@@ -1836,7 +1836,7 @@ export function DirectChatSection({
                     type="button"
                     onClick={onClearContextRoom}
                     aria-label="Retirer ce logement du message"
-                    className="p-1 text-[#525C58] hover:text-[#14171A] cursor-pointer shrink-0"
+                    className="p-1 text-[#4B5D55] hover:text-[#13201B] cursor-pointer shrink-0"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -1844,9 +1844,9 @@ export function DirectChatSection({
               )}
 
               {/* Scrollable Messages List (header & composer stay pinned) */}
-              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 sm:px-5 py-3.5 space-y-2.5 bg-[#EFECE6]">
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 sm:px-5 py-3.5 space-y-2.5 bg-[#E6EFEA]">
                 {messagesLoading ? (
-                  <div className="py-10 text-center text-xs text-[#525C58]">
+                  <div className="py-10 text-center text-xs text-[#4B5D55]">
                     Chargement des messages...
                   </div>
                 ) : messages.length === 0 ? (
@@ -1854,10 +1854,10 @@ export function DirectChatSection({
                     <div className="w-12 h-12 rounded-2xl bg-[#0F4C3A]/10 text-[#0F4C3A] flex items-center justify-center mx-auto">
                       <MessageSquare className="w-6 h-6" aria-hidden="true" />
                     </div>
-                    <p className="text-sm font-semibold text-[#14171A]">
+                    <p className="text-sm font-semibold text-[#13201B]">
                       Démarrez la discussion
                     </p>
-                    <p className="text-xs text-[#525C58] leading-relaxed">
+                    <p className="text-xs text-[#4B5D55] leading-relaxed">
                       Posez votre question ici : le gestionnaire vous répondra en direct pour confirmer la disponibilité et organiser une visite.
                     </p>
                     {!isAdmin && (
@@ -1872,7 +1872,7 @@ export function DirectChatSection({
                             )
                           }
                           disabled={sending}
-                          className="w-full px-3.5 py-2.5 bg-white border border-[#0F4C3A]/30 hover:border-[#0F4C3A] text-[#0F4C3A] text-xs font-semibold rounded-xl transition-colors cursor-pointer"
+                          className="w-full px-3.5 py-2.5 bg-[#FFFFFF] border border-[#0F4C3A]/30 hover:border-[#0F4C3A] text-[#0F4C3A] text-xs font-semibold rounded-xl transition-colors cursor-pointer"
                         >
                           {contextRoom
                             ? 'Demander la disponibilité de ce logement'
@@ -1917,15 +1917,15 @@ export function DirectChatSection({
                                 }}
                                 className={`mb-1.5 w-full max-w-[280px] p-2 rounded-xl border text-left flex items-center gap-2.5 transition-colors cursor-pointer ${
                                   isMine
-                                    ? 'bg-white border-[#D6E4DD] hover:border-[#0F4C3A]'
-                                    : 'bg-white border-[#E4E7E5] hover:border-[#0F4C3A] shadow-xs'
+                                    ? 'bg-[#FFFFFF] border-[#D3E1D9] hover:border-[#0F4C3A]'
+                                    : 'bg-[#FFFFFF] border-[#D3E1D9] hover:border-[#0F4C3A] shadow-xs'
                                 }`}
                               >
                                 {linkedRoom.imageUrl ? (
                                   <img
                                     src={linkedRoom.imageUrl}
                                     alt={linkedRoom.title}
-                                    className="w-12 h-12 rounded-lg object-cover shrink-0 bg-[#E4E7E5]"
+                                    className="w-12 h-12 rounded-lg object-cover shrink-0 bg-[#D3E1D9]"
                                   />
                                 ) : (
                                   <div className="w-12 h-12 rounded-lg bg-[#0F4C3A]/10 text-[#0F4C3A] flex items-center justify-center shrink-0">
@@ -1933,10 +1933,10 @@ export function DirectChatSection({
                                   </div>
                                 )}
                                 <div className="flex-1 min-w-0">
-                                  <div className="text-[11px] font-bold text-[#14171A] truncate">
+                                  <div className="text-[11px] font-bold text-[#13201B] truncate">
                                     {linkedRoom.title}
                                   </div>
-                                  <div className="text-[10px] text-[#525C58] truncate">
+                                  <div className="text-[10px] text-[#4B5D55] truncate">
                                     {linkedRoom.neighborhood} ·{' '}
                                     <span className="font-mono font-semibold text-[#0F4C3A] tabular-nums">
                                       {formatFcfa(linkedRoom.priceMonthFcfa)}/mois
@@ -1956,7 +1956,7 @@ export function DirectChatSection({
                                 if (canOpen && onInspectRoom) onInspectRoom(msg.roomId);
                               }}
                               className={`mb-1 inline-flex items-center gap-1 text-[10px] font-medium hover:underline cursor-pointer ${
-                                isMine ? 'text-[#0F4C3A]' : 'text-[#525C58]'
+                                isMine ? 'text-[#0F4C3A]' : 'text-[#4B5D55]'
                               }`}
                             >
                               <Home className="w-3 h-3" aria-hidden="true" />
@@ -1982,7 +1982,7 @@ export function DirectChatSection({
                             } ${
                               isMine
                                 ? 'bg-[#0F4C3A] text-white rounded-br-sm'
-                                : 'bg-white border border-[#E4E7E5] text-[#14171A] rounded-bl-sm'
+                                : 'bg-[#FFFFFF] border border-[#D3E1D9] text-[#13201B] rounded-bl-sm'
                             }`}
                           >
                             {msgType === 'voice' && msg.mediaUrl ? (
@@ -2031,7 +2031,7 @@ export function DirectChatSection({
                                   </div>
                                   <div
                                     className={`text-[10px] font-mono tabular-nums ${
-                                      isMine ? 'text-white/75' : 'text-[#525C58]'
+                                      isMine ? 'text-white/75' : 'text-[#4B5D55]'
                                     }`}
                                   >
                                     {formatFileSize(msg.mediaSizeBytes) || 'Fichier'}
@@ -2049,7 +2049,7 @@ export function DirectChatSection({
                                   className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 cursor-pointer ${
                                     isMine
                                       ? 'bg-[#FDE68A] text-[#082B20] hover:bg-[#F6D365]'
-                                      : 'bg-[#F1F3F2] text-[#0F4C3A] hover:bg-[#E4E7E5]'
+                                      : 'bg-[#E0ECE5] text-[#0F4C3A] hover:bg-[#D3E1D9]'
                                   }`}
                                 >
                                   <Download className="w-4 h-4" aria-hidden="true" />
@@ -2089,7 +2089,7 @@ export function DirectChatSection({
                                       </div>
                                       <div
                                         className={`text-[10px] ${
-                                          isMine ? 'text-white/75' : 'text-[#525C58]'
+                                          isMine ? 'text-white/75' : 'text-[#4B5D55]'
                                         }`}
                                       >
                                         {isMissedOrDeclined
@@ -2140,7 +2140,7 @@ export function DirectChatSection({
                             )}
                           </div>
                         )}
-                        <div className="mt-1 px-1 flex items-center gap-1.5 text-[10px] font-mono text-[#6B7672] tabular-nums">
+                        <div className="mt-1 px-1 flex items-center gap-1.5 text-[10px] font-mono text-[#6F8279] tabular-nums">
                           <span>
                             {isMine ? 'Vous' : msg.senderName} ·{' '}
                             {formatMessageTime(msg.createdAtMs)}
@@ -2212,16 +2212,16 @@ export function DirectChatSection({
 
               {/* Sticker Picker Tray */}
               {showStickerPicker && (
-                <div className="p-2.5 border-t border-[#E4E7E5] bg-[#F7F8F7]">
+                <div className="p-2.5 border-t border-[#D3E1D9] bg-[#ECF3EF]">
                   <div className="flex items-center justify-between px-1 mb-2">
-                    <span className="text-[11px] font-semibold text-[#14171A]">
+                    <span className="text-[11px] font-semibold text-[#13201B]">
                       Stickers rapides
                     </span>
                     <button
                       type="button"
                       onClick={() => setShowStickerPicker(false)}
                       aria-label="Fermer les stickers"
-                      className="p-0.5 text-[#525C58] hover:text-[#14171A] cursor-pointer"
+                      className="p-0.5 text-[#4B5D55] hover:text-[#13201B] cursor-pointer"
                     >
                       <X className="w-4 h-4" aria-hidden="true" />
                     </button>
@@ -2249,7 +2249,7 @@ export function DirectChatSection({
 
               {/* Attachment Menu Tray */}
               {showAttachMenu && (
-                <div className="px-3 py-2.5 border-t border-[#E4E7E5] bg-[#F7F8F7] grid grid-cols-3 sm:grid-cols-5 gap-2">
+                <div className="px-3 py-2.5 border-t border-[#D3E1D9] bg-[#ECF3EF] grid grid-cols-3 sm:grid-cols-5 gap-2">
                   <button
                     type="button"
                     disabled={sending}
@@ -2278,7 +2278,7 @@ export function DirectChatSection({
                     type="button"
                     disabled={sending}
                     onClick={() => photoInputRef.current?.click()}
-                    className="py-2.5 px-2 bg-white border border-[#E4E7E5] hover:border-[#0F4C3A] rounded-xl flex flex-col items-center gap-1 text-[11px] font-semibold text-[#14171A] cursor-pointer"
+                    className="py-2.5 px-2 bg-[#FFFFFF] border border-[#D3E1D9] hover:border-[#0F4C3A] rounded-xl flex flex-col items-center gap-1 text-[11px] font-semibold text-[#13201B] cursor-pointer"
                   >
                     <ImageIcon className="w-5 h-5 text-[#0F4C3A]" aria-hidden="true" />
                     <span>Galerie</span>
@@ -2287,7 +2287,7 @@ export function DirectChatSection({
                     type="button"
                     disabled={sending}
                     onClick={() => docInputRef.current?.click()}
-                    className="py-2.5 px-2 bg-white border border-[#E4E7E5] hover:border-[#0F4C3A] rounded-xl flex flex-col items-center gap-1 text-[11px] font-semibold text-[#14171A] cursor-pointer"
+                    className="py-2.5 px-2 bg-[#FFFFFF] border border-[#D3E1D9] hover:border-[#0F4C3A] rounded-xl flex flex-col items-center gap-1 text-[11px] font-semibold text-[#13201B] cursor-pointer"
                   >
                     <FileText className="w-5 h-5 text-[#1E40AF]" aria-hidden="true" />
                     <span>Document</span>
@@ -2296,7 +2296,7 @@ export function DirectChatSection({
                     type="button"
                     disabled={sending}
                     onClick={() => videoInputRef.current?.click()}
-                    className="py-2.5 px-2 bg-white border border-[#E4E7E5] hover:border-[#0F4C3A] rounded-xl flex flex-col items-center gap-1 text-[11px] font-semibold text-[#14171A] cursor-pointer"
+                    className="py-2.5 px-2 bg-[#FFFFFF] border border-[#D3E1D9] hover:border-[#0F4C3A] rounded-xl flex flex-col items-center gap-1 text-[11px] font-semibold text-[#13201B] cursor-pointer"
                   >
                     <Film className="w-5 h-5 text-[#9A3412]" aria-hidden="true" />
                     <span>Vidéo fichier</span>
@@ -2306,7 +2306,7 @@ export function DirectChatSection({
 
               {/* Always-Pinned Bottom Composer */}
               {isRecording ? (
-                <div className="shrink-0 p-2.5 sm:p-3 pb-[max(0.625rem,env(safe-area-inset-bottom))] border-t border-[#E4E7E5] bg-[#FEF2F2] flex items-center justify-between gap-2">
+                <div className="shrink-0 p-2.5 sm:p-3 pb-[max(0.625rem,env(safe-area-inset-bottom))] border-t border-[#D3E1D9] bg-[#FEF2F2] flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <span className="w-2.5 h-2.5 rounded-full bg-[#DC2626] animate-pulse shrink-0" />
                     <span className="text-xs font-semibold text-[#991B1B] truncate">
@@ -2321,7 +2321,7 @@ export function DirectChatSection({
                       type="button"
                       onClick={() => stopVoiceRecording(true)}
                       aria-label="Annuler le vocal"
-                      className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-xl bg-white border border-[#FECACA] text-[#B91C1C] hover:bg-[#FEE2E2] cursor-pointer"
+                      className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-xl bg-[#FFFFFF] border border-[#FECACA] text-[#B91C1C] hover:bg-[#FEE2E2] cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" aria-hidden="true" />
                     </button>
@@ -2338,7 +2338,7 @@ export function DirectChatSection({
               ) : (
                 <form
                   onSubmit={handleSubmit}
-                  className="shrink-0 p-2 sm:p-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] border-t border-[#E4E7E5] bg-[#F7F8F7] flex items-end gap-1.5 sm:gap-2"
+                  className="shrink-0 p-2 sm:p-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] border-t border-[#D3E1D9] bg-[#ECF3EF] flex items-end gap-1.5 sm:gap-2"
                 >
                   <button
                     type="button"
@@ -2352,7 +2352,7 @@ export function DirectChatSection({
                     className={`min-w-[40px] min-h-[44px] inline-flex items-center justify-center rounded-xl border transition-colors cursor-pointer shrink-0 ${
                       showAttachMenu
                         ? 'bg-[#0F4C3A]/10 border-[#0F4C3A]/40 text-[#0F4C3A]'
-                        : 'bg-[#F7F8F7] border-[#E4E7E5] text-[#525C58] hover:text-[#14171A]'
+                        : 'bg-[#FFFFFF] border-[#D3E1D9] text-[#4B5D55] hover:text-[#13201B]'
                     }`}
                   >
                     <Paperclip className="w-4 h-4" aria-hidden="true" />
@@ -2369,7 +2369,7 @@ export function DirectChatSection({
                     className={`min-w-[40px] min-h-[44px] inline-flex items-center justify-center rounded-xl border transition-colors cursor-pointer shrink-0 ${
                       showStickerPicker
                         ? 'bg-[#0F4C3A]/10 border-[#0F4C3A]/40 text-[#0F4C3A]'
-                        : 'bg-[#F7F8F7] border-[#E4E7E5] text-[#525C58] hover:text-[#14171A]'
+                        : 'bg-[#FFFFFF] border-[#D3E1D9] text-[#4B5D55] hover:text-[#13201B]'
                     }`}
                   >
                     <Smile className="w-4 h-4" aria-hidden="true" />
@@ -2386,7 +2386,7 @@ export function DirectChatSection({
                         ? 'Écrire votre réponse...'
                         : 'Message, vocal ou photo...'
                     }
-                    className="flex-1 min-w-0 max-h-28 px-3 py-2.5 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A] resize-none"
+                    className="flex-1 min-w-0 max-h-28 px-3 py-2.5 bg-[#FFFFFF] border border-[#D3E1D9] rounded-xl text-sm text-[#13201B] placeholder:text-[#6F8279] focus:outline-none focus:border-[#0F4C3A] resize-none"
                   />
                   {draft.trim() ? (
                     <button

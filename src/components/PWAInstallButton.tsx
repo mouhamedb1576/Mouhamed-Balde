@@ -88,7 +88,7 @@ export function PWAInstallButton({
       ? 'inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 bg-gradient-to-br from-[#1C1C1E] via-[#2C2C2E] to-[#111113] text-white border border-white/15 text-xs font-semibold rounded-xl hover:brightness-110 transition-all whitespace-nowrap shrink-0 cursor-pointer shadow-sm'
       : variant === 'primary'
         ? 'inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 bg-[#0F4C3A] text-white text-sm font-medium rounded-xl hover:bg-[#0B3A2C] transition-colors whitespace-nowrap shrink-0 cursor-pointer'
-        : 'inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 bg-white border border-[#E4E7E5] text-[#14171A] text-sm font-medium rounded-xl hover:bg-[#F1F3F2] transition-colors whitespace-nowrap shrink-0 cursor-pointer';
+        : 'inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 bg-[#FFFFFF] border border-[#D3E1D9] text-[#13201B] text-sm font-medium rounded-xl hover:bg-[#E0ECE5] transition-colors whitespace-nowrap shrink-0 cursor-pointer';
   const buttonClasses = className ? `${baseButtonClasses} ${className}` : baseButtonClasses;
 
   const handleCopyUrl = async () => {
@@ -189,32 +189,32 @@ export function PWAInstallButton({
 
       {showGuideModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#14171A]/55 backdrop-blur-[2px]"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#13201B]/55 backdrop-blur-[2px]"
           role="dialog"
           aria-modal="true"
           aria-labelledby="pwa-guide-title"
           onClick={() => setShowGuideModal(false)}
         >
           <div
-            className="bg-white border border-[#E4E7E5] rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4"
+            className="bg-[#FFFFFF] border border-[#D3E1D9] rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3
                   id="pwa-guide-title"
-                  className="font-display text-lg font-semibold text-[#14171A] leading-snug"
+                  className="font-display text-lg font-semibold text-[#13201B] leading-snug"
                 >
                   Installer Le Labyrinthe Kolda
                 </h3>
-                <p className="mt-0.5 text-xs text-[#525C58]">
+                <p className="mt-0.5 text-xs text-[#4B5D55]">
                   Accès plein écran rapide sur Android et iPhone.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowGuideModal(false)}
-                className="min-w-[38px] min-h-[38px] flex items-center justify-center text-[#525C58] hover:text-[#14171A] rounded-lg hover:bg-[#F1F3F2] cursor-pointer shrink-0"
+                className="min-w-[38px] min-h-[38px] flex items-center justify-center text-[#4B5D55] hover:text-[#13201B] rounded-lg hover:bg-[#E0ECE5] cursor-pointer shrink-0"
                 aria-label="Fermer"
               >
                 <X className="w-4 h-4" />
@@ -225,7 +225,7 @@ export function PWAInstallButton({
             <div
               role="tablist"
               aria-label="Choisir le téléphone"
-              className="grid grid-cols-2 gap-1.5 p-1 bg-[#F1F3F2] rounded-xl border border-[#E4E7E5]"
+              className="grid grid-cols-2 gap-1.5 p-1 bg-[#E0ECE5] rounded-xl border border-[#D3E1D9]"
             >
               <button
                 type="button"
@@ -234,8 +234,8 @@ export function PWAInstallButton({
                 onClick={() => setGuidePlatform('android')}
                 className={`min-h-[36px] rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                   guidePlatform === 'android'
-                    ? 'bg-white text-[#0F4C3A] shadow-xs'
-                    : 'text-[#525C58] hover:text-[#14171A]'
+                    ? 'bg-[#FFFFFF] text-[#0F4C3A] shadow-xs'
+                    : 'text-[#4B5D55] hover:text-[#13201B]'
                 }`}
               >
                 Android (APK)
@@ -247,8 +247,8 @@ export function PWAInstallButton({
                 onClick={() => setGuidePlatform('ios')}
                 className={`min-h-[36px] rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                   guidePlatform === 'ios'
-                    ? 'bg-white text-[#0F4C3A] shadow-xs'
-                    : 'text-[#525C58] hover:text-[#14171A]'
+                    ? 'bg-[#FFFFFF] text-[#0F4C3A] shadow-xs'
+                    : 'text-[#4B5D55] hover:text-[#13201B]'
                 }`}
               >
                 iPhone / iPad
@@ -256,7 +256,7 @@ export function PWAInstallButton({
             </div>
 
             {isInstalled && (
-              <div className="p-3.5 rounded-xl bg-[#0F4C3A]/8 border border-[#0F4C3A]/20 text-xs text-[#14171A] leading-relaxed">
+              <div className="p-3.5 rounded-xl bg-[#0F4C3A]/8 border border-[#0F4C3A]/20 text-xs text-[#13201B] leading-relaxed">
                 L’application est déjà installée sur ce téléphone. Pour l’envoyer à un proche, copiez le lien ci-dessous et ouvrez-le dans Chrome ou Safari.
               </div>
             )}
@@ -346,7 +346,7 @@ export function PWAInstallButton({
                     <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                   </a>
                 )}
-                <ol className="space-y-2 text-xs sm:text-sm text-[#525C58] list-decimal pl-5 leading-relaxed">
+                <ol className="space-y-2 text-xs sm:text-sm text-[#4B5D55] list-decimal pl-5 leading-relaxed">
                   <li>
                     Ouvrez le lien dans <strong>Google Chrome</strong> sur Android.
                   </li>
@@ -361,11 +361,11 @@ export function PWAInstallButton({
             )}
 
             {/* 1-tap Copy Link */}
-            <div className="pt-2 border-t border-[#E4E7E5] flex items-center gap-2">
+            <div className="pt-2 border-t border-[#D3E1D9] flex items-center gap-2">
               <button
                 type="button"
                 onClick={handleCopyUrl}
-                className="flex-1 min-h-[42px] inline-flex items-center justify-center gap-2 px-3 py-2 bg-[#F1F3F2] hover:bg-[#E4E7E5] text-[#14171A] text-xs font-semibold rounded-xl transition-colors cursor-pointer"
+                className="flex-1 min-h-[42px] inline-flex items-center justify-center gap-2 px-3 py-2 bg-[#E0ECE5] hover:bg-[#D3E1D9] text-[#13201B] text-xs font-semibold rounded-xl transition-colors cursor-pointer"
               >
                 {copiedUrl ? (
                   <>

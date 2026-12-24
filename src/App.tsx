@@ -4605,12 +4605,12 @@ export default function App() {
 
   if (!authReady) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F7F8F7] text-[#14171A] p-6">
+      <div className="min-h-screen flex items-center justify-center bg-[#ECF3EF] text-[#13201B] p-6">
         <div className="text-center space-y-2">
           <div className="font-display text-2xl font-bold text-[#0F4C3A]">
             Le Labyrinthe Kolda
           </div>
-          <p className="text-xs text-[#525C58]">Chargement de votre espace...</p>
+          <p className="text-xs text-[#4B5D55]">Chargement de votre espace...</p>
         </div>
       </div>
     );
@@ -4706,7 +4706,7 @@ export default function App() {
     : getPublicDisplayEmail(user) || 'Compte vérifié';
 
   return (
-    <div className="h-[100dvh] flex flex-col overflow-hidden bg-[#F7F8F7] text-[#14171A]">
+    <div className="h-[100dvh] flex flex-col overflow-hidden bg-[#ECF3EF] text-[#13201B]">
       {/* HAUT DE PAGE FIXE : Header principal (jamais entraîné par le défilement du fil) */}
       <header className="shrink-0 relative z-40 overflow-hidden bg-[#0B3A2C] border-b border-[#FDE68A]/25 shadow-sm">
         <div
@@ -4879,7 +4879,7 @@ export default function App() {
       {activeView === 'home' && (
         <section
           aria-label="Barre d'accueil et recherche rapide"
-          className="shrink-0 relative z-30 bg-white border-b border-[#DCE2DF] shadow-[0_2px_10px_rgba(15,76,58,0.06)]"
+          className="shrink-0 relative z-30 bg-[#FFFFFF] border-b border-[#D3E1D9] shadow-[0_2px_10px_rgba(19,32,27,0.05)]"
         >
           <div className="max-w-6xl mx-auto px-3 sm:px-6 py-2">
             <div
@@ -4888,7 +4888,7 @@ export default function App() {
             >
               {/* Two-Option Search Switch */}
               <div
-                className="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-[#F1F3F2] border border-[#E4E7E5] shrink-0"
+                className="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-[#E0ECE5] border border-[#D3E1D9] shrink-0"
                 role="tablist"
                 aria-label="Type de recherche"
               >
@@ -4906,7 +4906,7 @@ export default function App() {
                   className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                     searchMode === 'users'
                       ? 'bg-[#0F4C3A] text-white shadow-xs'
-                      : 'text-[#525C58] hover:text-[#14171A]'
+                      : 'text-[#4B5D55] hover:text-[#13201B]'
                   }`}
                 >
                   <Users className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -4927,7 +4927,7 @@ export default function App() {
                   className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                     searchMode === 'rooms'
                       ? 'bg-[#0F4C3A] text-white shadow-xs'
-                      : 'text-[#525C58] hover:text-[#14171A]'
+                      : 'text-[#4B5D55] hover:text-[#13201B]'
                   }`}
                 >
                   <Home className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -4943,11 +4943,11 @@ export default function App() {
                   setHeroSearchFocused(false);
                   navigateToView('search');
                 }}
-                className="flex-1 min-w-[160px] flex items-center gap-1.5 bg-[#F7F8F7] border border-[#E4E7E5] focus-within:border-[#0F4C3A] focus-within:bg-white rounded-xl px-1.5 py-1 transition-colors"
+                className="flex-1 min-w-[160px] flex items-center gap-1.5 bg-[#ECF3EF] border border-[#D3E1D9] focus-within:border-[#0F4C3A] focus-within:bg-[#FFFFFF] rounded-xl px-1.5 py-1 transition-colors"
               >
                 <div className="relative flex-1 min-w-0">
                   <Search
-                    className="w-3.5 h-3.5 text-[#8A9490] absolute left-2.5 top-1/2 -translate-y-1/2"
+                    className="w-3.5 h-3.5 text-[#6F8279] absolute left-2.5 top-1/2 -translate-y-1/2"
                     aria-hidden="true"
                   />
                   <input
@@ -4971,7 +4971,7 @@ export default function App() {
                         ? 'Rechercher un utilisateur...'
                         : 'Chambre, quartier (Sikilo...), prix...'
                     }
-                    className="w-full pl-8 pr-7 py-1.5 bg-transparent text-xs sm:text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none"
+                    className="w-full pl-8 pr-7 py-1.5 bg-transparent text-xs sm:text-sm text-[#13201B] placeholder:text-[#6F8279] focus:outline-none"
                   />
                   {(searchMode === 'users' ? userSearchQuery : searchRoomQuery).length > 0 && (
                     <button
@@ -4981,7 +4981,7 @@ export default function App() {
                         else setSearchRoomQuery('');
                       }}
                       aria-label="Effacer la recherche"
-                      className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 text-[#8A9490] hover:text-[#14171A] rounded-full cursor-pointer"
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 text-[#6F8279] hover:text-[#13201B] rounded-full cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
@@ -5003,7 +5003,7 @@ export default function App() {
                 className={`inline-flex items-center gap-1.5 min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   showKoldaOverview
                     ? 'bg-[#0F4C3A] border-[#0F4C3A] text-white'
-                    : 'bg-[#F7F8F7] border-[#E4E7E5] hover:border-[#0F4C3A] text-[#0F4C3A]'
+                    : 'bg-[#ECF3EF] border-[#D3E1D9] hover:border-[#0F4C3A] text-[#0F4C3A]'
                 }`}
                 title="Afficher la carte et les informations de Kolda"
               >
@@ -5032,7 +5032,7 @@ export default function App() {
               {/* Floating Search Suggestions Dropdown (floats cleanly above the gliding feed) */}
               {heroSearchFocused && searchMode === 'users' && (
                 <div
-                  className="absolute left-0 right-0 top-full mt-2 z-50 bg-white border border-[#E4E7E5] rounded-2xl shadow-2xl overflow-hidden text-left max-h-[64dvh] overflow-y-auto feed-glide-scroll"
+                  className="absolute left-0 right-0 top-full mt-2 z-50 bg-[#FFFFFF] border border-[#D3E1D9] rounded-2xl shadow-2xl overflow-hidden text-left max-h-[64dvh] overflow-y-auto feed-glide-scroll"
                   role="listbox"
                   aria-label="Suggestions d'utilisateurs"
                 >
@@ -5052,7 +5052,7 @@ export default function App() {
                           true
                         );
                       }}
-                      className="w-full px-2 py-2 rounded-xl bg-white hover:bg-[#F7F8F7] border border-[#0F4C3A]/20 flex items-center gap-2.5 text-left transition-colors cursor-pointer"
+                      className="w-full px-2 py-2 rounded-xl bg-[#FFFFFF] hover:bg-[#ECF3EF] border border-[#0F4C3A]/20 flex items-center gap-2.5 text-left transition-colors cursor-pointer"
                     >
                       <PublisherAvatar
                         name={pinnedManagerUser.name}
@@ -5061,7 +5061,7 @@ export default function App() {
                       />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="text-sm font-bold text-[#14171A] truncate">
+                          <span className="text-sm font-bold text-[#13201B] truncate">
                             {pinnedManagerUser.name}
                           </span>
                           <BadgeCheck
@@ -5084,8 +5084,8 @@ export default function App() {
                   </div>
 
                   {userSearchResults.spellingSuggestions.length > 0 && (
-                    <div className="px-3 py-2 bg-[#F7F8F7] border-b border-[#E4E7E5] flex flex-wrap items-center gap-1.5">
-                      <span className="text-[10px] font-semibold uppercase tracking-[0.05em] text-[#525C58]">
+                    <div className="px-3 py-2 bg-[#F3F8F5] border-b border-[#D3E1D9] flex flex-wrap items-center gap-1.5">
+                      <span className="text-[10px] font-semibold uppercase tracking-[0.05em] text-[#4B5D55]">
                         Suggestions :
                       </span>
                       {userSearchResults.spellingSuggestions.slice(0, 4).map((sug) => (
@@ -5093,7 +5093,7 @@ export default function App() {
                           key={`hero-sug-${sug}`}
                           type="button"
                           onClick={() => setUserSearchQuery(sug)}
-                          className="px-2 py-0.5 rounded-md bg-white border border-[#0F4C3A]/25 text-[11px] font-semibold text-[#0F4C3A] hover:bg-[#0F4C3A] hover:text-white transition-colors cursor-pointer"
+                          className="px-2 py-0.5 rounded-md bg-[#FFFFFF] border border-[#0F4C3A]/25 text-[11px] font-semibold text-[#0F4C3A] hover:bg-[#0F4C3A] hover:text-white transition-colors cursor-pointer"
                         >
                           {sug}
                         </button>
@@ -5102,19 +5102,19 @@ export default function App() {
                   )}
 
                   {directoryLoading && searchableOtherUsers.length === 0 ? (
-                    <div className="px-4 py-4 text-center text-xs text-[#525C58]">
+                    <div className="px-4 py-4 text-center text-xs text-[#4B5D55]">
                       Chargement des autres membres inscrits...
                     </div>
                   ) : userSearchResults.exactMatches.length === 0 &&
                     userSearchResults.fuzzyMatches.length === 0 ? (
-                    <div className="px-4 py-4 text-center text-xs text-[#525C58]">
+                    <div className="px-4 py-4 text-center text-xs text-[#4B5D55]">
                       {userSearchQuery.trim()
                         ? `Aucun autre utilisateur trouvé pour « ${userSearchQuery.trim()} ».`
                         : 'Aucun autre membre inscrit pour le moment.'}
                     </div>
                   ) : (
                     <div className="p-2 space-y-0.5">
-                      <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-[#525C58]">
+                      <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-[#4B5D55]">
                         {userSearchQuery.trim()
                           ? `Membres trouvés (${
                               userSearchResults.exactMatches.length +
@@ -5136,7 +5136,7 @@ export default function App() {
                               setHeroSearchFocused(false);
                               handleOpenPublisherProfile(entry.uid, entry.name);
                             }}
-                            className="w-full px-2 py-2 rounded-xl hover:bg-[#F7F8F7] flex items-center gap-2.5 text-left transition-colors cursor-pointer"
+                            className="w-full px-2 py-2 rounded-xl hover:bg-[#ECF3EF] flex items-center gap-2.5 text-left transition-colors cursor-pointer"
                           >
                             <PublisherAvatar
                               name={entry.name}
@@ -5145,7 +5145,7 @@ export default function App() {
                             />
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center gap-1.5 min-w-0">
-                                <span className="text-sm font-semibold text-[#14171A] truncate">
+                                <span className="text-sm font-semibold text-[#13201B] truncate">
                                   {entry.name}
                                 </span>
                                 {entry.hasVerified && (
@@ -5160,7 +5160,7 @@ export default function App() {
                                   </span>
                                 )}
                               </div>
-                              <p className="text-[11px] text-[#525C58] truncate">
+                              <p className="text-[11px] text-[#4B5D55] truncate">
                                 {entry.roleLabel}
                                 {entry.totalRooms > 0
                                   ? ` · ${entry.totalRooms} ${entry.totalRooms > 1 ? 'logements' : 'logement'}`
@@ -5182,7 +5182,7 @@ export default function App() {
                       setSearchMode('users');
                       navigateToView('search');
                     }}
-                    className="w-full px-4 py-2.5 bg-[#F7F8F7] hover:bg-[#EEF3F0] border-t border-[#E4E7E5] text-xs font-semibold text-[#0F4C3A] text-center cursor-pointer transition-colors"
+                    className="w-full px-4 py-2.5 bg-[#F3F8F5] hover:bg-[#E0ECE5] border-t border-[#D3E1D9] text-xs font-semibold text-[#0F4C3A] text-center cursor-pointer transition-colors"
                   >
                     Ouvrir la recherche complète des utilisateurs ({searchableOtherUsers.length + 1})
                   </button>
@@ -5191,13 +5191,13 @@ export default function App() {
 
               {heroSearchFocused && searchMode === 'rooms' && (
                 <div
-                  className="absolute left-0 right-0 top-full mt-2 z-50 bg-white border border-[#E4E7E5] rounded-2xl shadow-2xl overflow-hidden text-left max-h-[62dvh] overflow-y-auto feed-glide-scroll"
+                  className="absolute left-0 right-0 top-full mt-2 z-50 bg-[#FFFFFF] border border-[#D3E1D9] rounded-2xl shadow-2xl overflow-hidden text-left max-h-[62dvh] overflow-y-auto feed-glide-scroll"
                   role="listbox"
                   aria-label="Suggestions et résultats d'annonces"
                 >
                   {searchRoomQuery.trim().length === 0 ? (
                     <div className="p-3 space-y-2.5">
-                      <p className="text-[11px] font-semibold text-[#525C58]">
+                      <p className="text-[11px] font-semibold text-[#4B5D55]">
                         Recherches rapides à Kolda :
                       </p>
                       <div className="flex flex-wrap gap-1.5">
@@ -5213,7 +5213,7 @@ export default function App() {
                             key={`quick-chip-${chip}`}
                             type="button"
                             onClick={() => setSearchRoomQuery(chip)}
-                            className="px-2.5 py-1.5 rounded-lg bg-[#F7F8F7] hover:bg-[#0F4C3A] border border-[#E4E7E5] hover:border-[#0F4C3A] text-xs font-medium text-[#14171A] hover:text-white transition-colors cursor-pointer"
+                            className="px-2.5 py-1.5 rounded-lg bg-[#ECF3EF] hover:bg-[#0F4C3A] border border-[#D3E1D9] hover:border-[#0F4C3A] text-xs font-medium text-[#13201B] hover:text-white transition-colors cursor-pointer"
                           >
                             {chip}
                           </button>
@@ -5223,8 +5223,8 @@ export default function App() {
                   ) : (
                     <>
                       {roomSearchRanking.spellingSuggestions.length > 0 && (
-                        <div className="px-3 py-2 bg-[#F7F8F7] border-b border-[#E4E7E5] flex flex-wrap items-center gap-1.5">
-                          <span className="text-[10px] font-semibold uppercase tracking-[0.05em] text-[#525C58]">
+                        <div className="px-3 py-2 bg-[#F3F8F5] border-b border-[#D3E1D9] flex flex-wrap items-center gap-1.5">
+                          <span className="text-[10px] font-semibold uppercase tracking-[0.05em] text-[#4B5D55]">
                             Suggestions selon l’orthographe :
                           </span>
                           {roomSearchRanking.spellingSuggestions.slice(0, 5).map((sug) => (
@@ -5232,7 +5232,7 @@ export default function App() {
                               key={`hero-room-sug-${sug}`}
                               type="button"
                               onClick={() => setSearchRoomQuery(sug)}
-                              className="px-2.5 py-1 rounded-lg bg-white border border-[#0F4C3A]/30 text-[11px] font-semibold text-[#0F4C3A] hover:bg-[#0F4C3A] hover:text-white transition-colors cursor-pointer"
+                              className="px-2.5 py-1 rounded-lg bg-[#FFFFFF] border border-[#0F4C3A]/30 text-[11px] font-semibold text-[#0F4C3A] hover:bg-[#0F4C3A] hover:text-white transition-colors cursor-pointer"
                             >
                               {sug}
                             </button>
@@ -5242,7 +5242,7 @@ export default function App() {
 
                       {filteredRooms.length > 0 ? (
                         <div className="p-2 space-y-0.5">
-                          <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-[#525C58]">
+                          <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-[#4B5D55]">
                             Annonces ({filteredRooms.length})
                           </p>
                           {filteredRooms.slice(0, 5).map((room) => (
@@ -5257,19 +5257,19 @@ export default function App() {
                                 setHeroSearchFocused(false);
                                 handleInspectRoom(room);
                               }}
-                              className="w-full px-2 py-2 rounded-xl hover:bg-[#F7F8F7] flex items-center gap-2.5 text-left transition-colors cursor-pointer"
+                              className="w-full px-2 py-2 rounded-xl hover:bg-[#ECF3EF] flex items-center gap-2.5 text-left transition-colors cursor-pointer"
                             >
                               <img
                                 src={room.imageUrl}
                                 alt={room.title}
                                 referrerPolicy="no-referrer"
-                                className="w-10 h-10 rounded-lg object-cover bg-[#F1F3F2] shrink-0"
+                                className="w-10 h-10 rounded-lg object-cover bg-[#E0ECE5] shrink-0"
                               />
                               <div className="flex-1 min-w-0">
-                                <p className="text-sm font-semibold text-[#14171A] truncate">
+                                <p className="text-sm font-semibold text-[#13201B] truncate">
                                   {room.title}
                                 </p>
-                                <p className="text-[11px] text-[#525C58] truncate tabular-nums">
+                                <p className="text-[11px] text-[#4B5D55] truncate tabular-nums">
                                   {room.neighborhood.split(',')[0]} ·{' '}
                                   <strong className="text-[#0F4C3A] font-semibold">
                                     {formatFcfa(room.priceMonthFcfa)}/mois
@@ -5298,18 +5298,18 @@ export default function App() {
                                 src={room.imageUrl}
                                 alt={room.title}
                                 referrerPolicy="no-referrer"
-                                className="w-10 h-10 rounded-lg object-cover bg-[#F1F3F2] shrink-0"
+                                className="w-10 h-10 rounded-lg object-cover bg-[#E0ECE5] shrink-0"
                               />
                               <div className="flex-1 min-w-0">
                                 <div className="flex items-center gap-1.5 min-w-0">
-                                  <p className="text-sm font-semibold text-[#14171A] truncate">
+                                  <p className="text-sm font-semibold text-[#13201B] truncate">
                                     {room.title}
                                   </p>
                                   <span className="px-1.5 py-0.5 rounded bg-[#FEF3C7] text-[#92400E] text-[9px] font-semibold shrink-0">
                                     Proche
                                   </span>
                                 </div>
-                                <p className="text-[11px] text-[#525C58] truncate tabular-nums">
+                                <p className="text-[11px] text-[#4B5D55] truncate tabular-nums">
                                   {room.neighborhood.split(',')[0]} ·{' '}
                                   <strong className="text-[#0F4C3A] font-semibold">
                                     {formatFcfa(room.priceMonthFcfa)}/mois
@@ -5321,7 +5321,7 @@ export default function App() {
                         </div>
                       ) : (
                         <div className="px-4 py-4 text-center space-y-2">
-                          <p className="text-xs text-[#525C58]">
+                          <p className="text-xs text-[#4B5D55]">
                             Aucune annonce trouvée pour « {searchRoomQuery.trim()} ».
                           </p>
                           <button
@@ -5348,7 +5348,7 @@ export default function App() {
                       setSearchMode('rooms');
                       navigateToView('search');
                     }}
-                    className="w-full px-4 py-2.5 bg-[#F7F8F7] hover:bg-[#EEF3F0] border-t border-[#E4E7E5] text-xs font-semibold text-[#0F4C3A] text-center cursor-pointer transition-colors"
+                    className="w-full px-4 py-2.5 bg-[#F3F8F5] hover:bg-[#E0ECE5] border-t border-[#D3E1D9] text-xs font-semibold text-[#0F4C3A] text-center cursor-pointer transition-colors"
                   >
                     Ouvrir la recherche complète ({filteredRooms.length})
                   </button>
@@ -5359,7 +5359,7 @@ export default function App() {
 
           {/* Collapsible Kolda Overview & Liaison Drawer (opens smoothly on demand without shifting feed chrome) */}
           {showKoldaOverview && (
-            <div className="border-t border-[#E4E7E5] bg-[#F7F8F7] max-h-[58dvh] overflow-y-auto feed-glide-scroll">
+            <div className="border-t border-[#D3E1D9] bg-[#ECF3EF] max-h-[58dvh] overflow-y-auto feed-glide-scroll">
               <div className="max-w-6xl mx-auto px-3 sm:px-6 py-4 space-y-3">
                 <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#082B20] via-[#0F4C3A] to-[#135E48] border border-[#1E6E56] text-white p-4 sm:p-5 shadow-sm">
                   <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
@@ -5436,27 +5436,27 @@ export default function App() {
                 </div>
 
                 {/* Tight 4-Column KPI Strip */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 border border-[#E4E7E5] rounded-2xl divide-y sm:divide-y-0 sm:divide-x divide-[#E4E7E5] bg-white overflow-hidden">
+                <div className="grid grid-cols-2 lg:grid-cols-4 border border-[#D3E1D9] rounded-2xl divide-y sm:divide-y-0 sm:divide-x divide-[#D3E1D9] bg-[#FFFFFF] overflow-hidden">
                   <div className="px-4 py-3">
-                    <div className="text-[11px] text-[#525C58]">Disponibles</div>
-                    <div className="mt-0.5 font-mono text-base font-semibold text-[#14171A] tabular-nums">
+                    <div className="text-[11px] text-[#4B5D55]">Disponibles</div>
+                    <div className="mt-0.5 font-mono text-base font-semibold text-[#13201B] tabular-nums">
                       {availableCount} / {rooms.length}
                     </div>
                   </div>
                   <div className="px-4 py-3">
-                    <div className="text-[11px] text-[#525C58]">Loyer dès</div>
-                    <div className="mt-0.5 font-mono text-base font-semibold text-[#14171A] tabular-nums">
+                    <div className="text-[11px] text-[#4B5D55]">Loyer dès</div>
+                    <div className="mt-0.5 font-mono text-base font-semibold text-[#13201B] tabular-nums">
                       {formatFcfa(minPriceFcfa)}
                     </div>
                   </div>
                   <div className="px-4 py-3">
-                    <div className="text-[11px] text-[#525C58]">Zone</div>
-                    <div className="mt-0.5 text-sm font-semibold text-[#14171A]">
+                    <div className="text-[11px] text-[#4B5D55]">Zone</div>
+                    <div className="mt-0.5 text-sm font-semibold text-[#13201B]">
                       Kolda · Casamance
                     </div>
                   </div>
                   <div className="px-4 py-3">
-                    <div className="text-[11px] text-[#525C58]">Liaison WhatsApp</div>
+                    <div className="text-[11px] text-[#4B5D55]">Liaison WhatsApp</div>
                     <a
                       href={buildCoordinatorContactUrl()}
                       target="_blank"
@@ -5523,13 +5523,13 @@ export default function App() {
                 {/* Compact Mobile Renter Liaison Strip (toujours visible au début du fil sur mobile) */}
                 <div className="lg:hidden rounded-2xl border border-[#0F4C3A]/20 bg-[#0F4C3A]/[0.06] px-3.5 py-2.5 flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold text-[#14171A] truncate">
+                    <p className="text-xs font-semibold text-[#13201B] truncate">
                       Liaison visites :{' '}
                       <span className="font-mono text-[#0F4C3A] tabular-nums">
                         {COORDINATOR_WHATSAPP_DISPLAY}
                       </span>
                     </p>
-                    <p className="text-[10.5px] text-[#525C58] truncate">
+                    <p className="text-[10.5px] text-[#4B5D55] truncate">
                       {availableCount} logements disponibles à Kolda · dès {formatFcfa(minPriceFcfa)}
                     </p>
                   </div>
@@ -5543,23 +5543,23 @@ export default function App() {
                       <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>WhatsApp</span>
                     </a>
-                    <a
-                      href={buildTelHref(COORDINATOR_WHATSAPP_LOCAL)}
-                      aria-label={`Appeler le ${COORDINATOR_WHATSAPP_DISPLAY}`}
-                      className="inline-flex items-center justify-center w-8 h-8 bg-white border border-[#E4E7E5] text-[#0F4C3A] rounded-lg"
-                    >
-                      <Phone className="w-3.5 h-3.5" aria-hidden="true" />
-                    </a>
+                      <a
+                        href={buildTelHref(COORDINATOR_WHATSAPP_LOCAL)}
+                        aria-label={`Appeler le ${COORDINATOR_WHATSAPP_DISPLAY}`}
+                        className="inline-flex items-center justify-center w-8 h-8 bg-[#FFFFFF] border border-[#D3E1D9] text-[#0F4C3A] rounded-lg"
+                      >
+                        <Phone className="w-3.5 h-3.5" aria-hidden="true" />
+                      </a>
                   </div>
                 </div>
 
                 {/* Feed Header & Manual Refresh */}
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#14171A] tracking-[-0.02em]">
+                    <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#13201B] tracking-[-0.02em]">
                       Fil <em className="italic font-medium text-[#0F4C3A]">d’actualité</em>
                     </h2>
-                    <p className="text-xs text-[#525C58] mt-0.5">
+                    <p className="text-xs text-[#4B5D55] mt-0.5">
                       {feedMode === 'for_you'
                         ? 'Classé selon vos recherches, le temps passé sur chaque pub, votre secteur et vos suivis.'
                         : feedMode === 'following'
@@ -5578,7 +5578,7 @@ export default function App() {
                       type="button"
                       onClick={() => void handleRefreshHomeFeed()}
                       disabled={isRefreshingFeed}
-                      className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 bg-white border border-[#E4E7E5] hover:border-[#0F4C3A] text-[#14171A] text-xs font-semibold rounded-xl transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
+                      className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 bg-[#FFFFFF] border border-[#D3E1D9] hover:border-[#0F4C3A] text-[#13201B] text-xs font-semibold rounded-xl transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
                       title="Actualiser le fil d'actualité"
                     >
                       <RefreshCw
@@ -5594,7 +5594,7 @@ export default function App() {
                         handleLocateUser();
                       }}
                       disabled={locatingUser}
-                      className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 bg-white border border-[#0F4C3A]/35 hover:border-[#0F4C3A] text-[#0F4C3A] text-xs font-semibold rounded-xl transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
+                      className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 bg-[#FFFFFF] border border-[#0F4C3A]/35 hover:border-[#0F4C3A] text-[#0F4C3A] text-xs font-semibold rounded-xl transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
                     >
                       <Navigation className="w-3.5 h-3.5" aria-hidden="true" />
                       <span className="hidden sm:inline">
@@ -5607,12 +5607,12 @@ export default function App() {
                   {/* TikTok-style Stories Tray */}
                   <section
                     aria-label="Stories des membres"
-                    className="bg-white border border-[#E4E7E5] rounded-2xl p-3 shadow-[0_2px_10px_rgba(20,23,26,0.04)]"
+                    className="bg-[#FFFFFF] border border-[#D3E1D9] rounded-2xl p-3 shadow-[0_2px_10px_rgba(19,32,27,0.04)]"
                   >
                     <div className="flex items-center justify-between gap-2 mb-2.5 px-0.5">
                       <div className="flex items-center gap-1.5">
                         <Film className="w-4 h-4 text-[#0F4C3A]" aria-hidden="true" />
-                        <h3 className="text-xs font-bold text-[#14171A] uppercase tracking-[0.06em]">
+                        <h3 className="text-xs font-bold text-[#13201B] uppercase tracking-[0.06em]">
                           Stories 24 h
                         </h3>
                         {storyGroups.length > 0 && (
@@ -5672,12 +5672,12 @@ export default function App() {
                             type="button"
                             onClick={handleOpenCreateStory}
                             aria-label="Publier une nouvelle story"
-                            className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white border-2 border-white flex items-center justify-center shadow cursor-pointer"
+                            className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white border-2 border-[#FFFFFF] flex items-center justify-center shadow cursor-pointer"
                           >
                             <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                           </button>
                         </div>
-                        <span className="text-[11px] font-medium text-[#14171A] truncate w-full text-center">
+                        <span className="text-[11px] font-medium text-[#13201B] truncate w-full text-center">
                           {myActiveStories.length > 0 ? 'Ma story' : 'Créer'}
                         </span>
                       </div>
@@ -5712,8 +5712,8 @@ export default function App() {
                             <span
                               className={`text-[11px] truncate w-full text-center ${
                                 group.hasUnseen
-                                  ? 'font-semibold text-[#14171A]'
-                                  : 'font-normal text-[#525C58]'
+                                  ? 'font-semibold text-[#13201B]'
+                                  : 'font-normal text-[#4B5D55]'
                               }`}
                             >
                               {group.authorName.split(/\s+/)[0] || group.authorName}
@@ -5724,7 +5724,7 @@ export default function App() {
                   </section>
 
                   {/* Facebook-style Composer Card */}
-                  <div className="bg-white border border-[#E4E7E5] rounded-2xl p-3.5 shadow-[0_2px_10px_rgba(20,23,26,0.04)] space-y-3">
+                  <div className="bg-[#FFFFFF] border border-[#D3E1D9] rounded-2xl p-3.5 shadow-[0_2px_10px_rgba(19,32,27,0.04)] space-y-3">
                     <div className="flex items-center gap-2.5">
                       <button
                         type="button"
@@ -5744,16 +5744,16 @@ export default function App() {
                           setSearchMode('rooms');
                           navigateToView('search');
                         }}
-                        className="flex-1 min-h-[42px] px-4 py-2 rounded-full bg-[#F7F8F7] hover:bg-[#EEF2F0] border border-[#E4E7E5] text-left text-xs sm:text-sm text-[#525C58] transition-colors cursor-pointer truncate"
+                        className="flex-1 min-h-[42px] px-4 py-2 rounded-full bg-[#ECF3EF] hover:bg-[#E0ECE5] border border-[#D3E1D9] text-left text-xs sm:text-sm text-[#4B5D55] transition-colors cursor-pointer truncate"
                       >
                         Que recherchez-vous à Kolda, {userProfile?.firstName || 'membre'} ?
                       </button>
                     </div>
-                    <div className="grid grid-cols-4 gap-1 pt-2 border-t border-[#F1F3F2]">
+                    <div className="grid grid-cols-4 gap-1 pt-2 border-t border-[#E0ECE5]">
                       <button
                         type="button"
                         onClick={openPublishModal}
-                        className="min-h-[40px] inline-flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-xl hover:bg-[#F7F8F7] text-[11.5px] sm:text-xs font-semibold text-[#0F4C3A] transition-colors cursor-pointer"
+                        className="min-h-[40px] inline-flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-xl hover:bg-[#ECF3EF] text-[11.5px] sm:text-xs font-semibold text-[#0F4C3A] transition-colors cursor-pointer"
                       >
                         <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
                         <span className="truncate">Publier</span>
@@ -5761,7 +5761,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={handleOpenCreateStory}
-                        className="min-h-[40px] inline-flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-xl hover:bg-[#F7F8F7] text-[11.5px] sm:text-xs font-semibold text-[#B45309] transition-colors cursor-pointer"
+                        className="min-h-[40px] inline-flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-xl hover:bg-[#ECF3EF] text-[11.5px] sm:text-xs font-semibold text-[#B45309] transition-colors cursor-pointer"
                       >
                         <Film className="w-4 h-4 shrink-0" aria-hidden="true" />
                         <span className="truncate">Story</span>
@@ -5772,7 +5772,7 @@ export default function App() {
                           setSearchMode('users');
                           navigateToView('search');
                         }}
-                        className="min-h-[40px] inline-flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-xl hover:bg-[#F7F8F7] text-[11.5px] sm:text-xs font-semibold text-[#14171A] transition-colors cursor-pointer"
+                        className="min-h-[40px] inline-flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-xl hover:bg-[#ECF3EF] text-[11.5px] sm:text-xs font-semibold text-[#13201B] transition-colors cursor-pointer"
                       >
                         <Users className="w-4 h-4 shrink-0 text-[#0284C7]" aria-hidden="true" />
                         <span className="truncate">Membres</span>
@@ -5780,7 +5780,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => openDirectChat()}
-                        className="min-h-[40px] inline-flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-xl hover:bg-[#F7F8F7] text-[11.5px] sm:text-xs font-semibold text-[#14171A] transition-colors cursor-pointer"
+                        className="min-h-[40px] inline-flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-xl hover:bg-[#ECF3EF] text-[11.5px] sm:text-xs font-semibold text-[#13201B] transition-colors cursor-pointer"
                       >
                         <MessageSquare className="w-4 h-4 shrink-0 text-[#15803D]" aria-hidden="true" />
                         <span className="truncate">Chat</span>
@@ -5790,7 +5790,7 @@ export default function App() {
 
                   {/* Feed Mode Switcher */}
                   <div
-                    className="flex items-center gap-1 p-1 bg-[#F1F3F2] rounded-xl overflow-x-auto"
+                    className="flex items-center gap-1 p-1 bg-[#E0ECE5] border border-[#D3E1D9] rounded-xl overflow-x-auto"
                     role="tablist"
                     aria-label="Filtrer le fil d’actualité"
                   >
@@ -5805,8 +5805,8 @@ export default function App() {
                       }}
                       className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                         feedMode === 'for_you'
-                          ? 'bg-white text-[#0F4C3A] shadow-sm'
-                          : 'text-[#525C58] hover:text-[#14171A]'
+                          ? 'bg-[#FFFFFF] text-[#0F4C3A] shadow-sm'
+                          : 'text-[#4B5D55] hover:text-[#13201B]'
                       }`}
                     >
                       <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
@@ -5823,8 +5823,8 @@ export default function App() {
                       }}
                       className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                         feedMode === 'following'
-                          ? 'bg-white text-[#0F4C3A] shadow-sm'
-                          : 'text-[#525C58] hover:text-[#14171A]'
+                          ? 'bg-[#FFFFFF] text-[#0F4C3A] shadow-sm'
+                          : 'text-[#4B5D55] hover:text-[#13201B]'
                       }`}
                     >
                       <Users className="w-3.5 h-3.5" aria-hidden="true" />
@@ -5844,8 +5844,8 @@ export default function App() {
                       }}
                       className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                         feedMode === 'nearby'
-                          ? 'bg-white text-[#0F4C3A] shadow-sm'
-                          : 'text-[#525C58] hover:text-[#14171A]'
+                          ? 'bg-[#FFFFFF] text-[#0F4C3A] shadow-sm'
+                          : 'text-[#4B5D55] hover:text-[#13201B]'
                       }`}
                     >
                       <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
@@ -5862,8 +5862,8 @@ export default function App() {
                       }}
                       className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                         feedMode === 'recent'
-                          ? 'bg-white text-[#0F4C3A] shadow-sm'
-                          : 'text-[#525C58] hover:text-[#14171A]'
+                          ? 'bg-[#FFFFFF] text-[#0F4C3A] shadow-sm'
+                          : 'text-[#4B5D55] hover:text-[#13201B]'
                       }`}
                     >
                       <Clock className="w-3.5 h-3.5" aria-hidden="true" />
@@ -5876,15 +5876,15 @@ export default function App() {
                     <div className="px-3.5 py-2.5 bg-[#0F4C3A]/[0.05] border border-[#0F4C3A]/15 rounded-xl flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-start sm:items-center gap-2 min-w-0">
                         <Sparkles className="w-3.5 h-3.5 text-[#0F4C3A] shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
-                        <p className="text-[11px] sm:text-xs text-[#14171A] leading-snug">
+                        <p className="text-[11px] sm:text-xs text-[#13201B] leading-snug">
                           <span className="font-semibold text-[#0F4C3A]">Analyse active :</span>{' '}
-                          <span className="text-[#525C58]">{habitInsightParts.join(' · ')}</span>
+                          <span className="text-[#4B5D55]">{habitInsightParts.join(' · ')}</span>
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={handleResetHabits}
-                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-[#525C58] hover:text-[#0F4C3A] rounded-lg hover:bg-white/70 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-[#4B5D55] hover:text-[#0F4C3A] rounded-lg hover:bg-[#FFFFFF]/80 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                         title="Réinitialiser les préférences apprises sur cet appareil"
                       >
                         <RotateCcw className="w-3 h-3" aria-hidden="true" />
@@ -5900,7 +5900,7 @@ export default function App() {
                   )}
 
                   {/* Pull-Down Hint Right Above 1st Feed Post */}
-                  <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-white border border-dashed border-[#DCE7E1] text-[11px] text-[#525C58]">
+                  <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-[#FFFFFF] border border-dashed border-[#C2D4CA] text-[11px] text-[#4B5D55]">
                     <span className="inline-flex items-center gap-1.5">
                       <ArrowDown className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
                       <span>
@@ -5918,15 +5918,15 @@ export default function App() {
 
                   {/* Facebook News Feed Stream */}
                   {feedMode === 'following' && activeHomeFeedEntries.length === 0 ? (
-                    <div className="p-8 text-center bg-white border border-[#E4E7E5] rounded-2xl">
+                    <div className="p-8 text-center bg-[#FFFFFF] border border-[#D3E1D9] rounded-2xl">
                       <div className="w-11 h-11 mx-auto mb-3 rounded-xl bg-[#0F4C3A]/10 text-[#0F4C3A] flex items-center justify-center">
                         <Users className="w-5 h-5" aria-hidden="true" />
                       </div>
-                      <p className="text-sm font-semibold text-[#14171A]">
+                      <p className="text-sm font-semibold text-[#13201B]">
                         Aucune publication de vos suivis pour le moment
                       </p>
-                      <p className="text-xs text-[#525C58] mt-1 max-w-md mx-auto">
-                        Appuyez sur <span className="font-semibold text-[#14171A]">Suivre</span> sur un membre ou un propriétaire pour voir ses publications et activités ici.
+                      <p className="text-xs text-[#4B5D55] mt-1 max-w-md mx-auto">
+                        Appuyez sur <span className="font-semibold text-[#13201B]">Suivre</span> sur un membre ou un propriétaire pour voir ses publications et activités ici.
                       </p>
                       <button
                         type="button"
@@ -5984,11 +5984,11 @@ export default function App() {
 
                             {/* Mobile inline Smart Suggestions right after the 1st feed post */}
                             {idx === 0 && (
-                              <div className="lg:hidden bg-white border border-[#E4E7E5] rounded-2xl p-4 space-y-3 shadow-[0_2px_10px_rgba(20,23,26,0.04)]">
+                              <div className="lg:hidden bg-[#FFFFFF] border border-[#D3E1D9] rounded-2xl p-4 space-y-3 shadow-[0_2px_10px_rgba(19,32,27,0.04)]">
                                 <div className="flex items-center justify-between gap-2">
                                   <div className="flex items-center gap-2 min-w-0">
                                     <Compass className="w-4 h-4 text-[#0F4C3A] shrink-0" aria-hidden="true" />
-                                    <h3 className="text-sm font-bold text-[#14171A] truncate">
+                                    <h3 className="text-sm font-bold text-[#13201B] truncate">
                                       Suggestions intelligentes
                                     </h3>
                                   </div>
@@ -5998,7 +5998,7 @@ export default function App() {
                                     className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer transition-colors ${
                                       userHabits.smartSuggestionsEnabled
                                         ? 'bg-[#0F4C3A] text-white'
-                                        : 'bg-[#F1F3F2] text-[#525C58]'
+                                        : 'bg-[#E0ECE5] text-[#4B5D55]'
                                     }`}
                                   >
                                     {userHabits.smartSuggestionsEnabled ? 'Activées' : 'Activer'}
@@ -6024,7 +6024,7 @@ export default function App() {
                                           className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
                                             suggestionTrack === t.id
                                               ? 'bg-[#0F4C3A]/12 text-[#0F4C3A]'
-                                              : 'text-[#525C58] hover:bg-[#F7F8F7]'
+                                              : 'text-[#4B5D55] hover:bg-[#ECF3EF]'
                                           }`}
                                         >
                                           {t.label}
@@ -6039,7 +6039,7 @@ export default function App() {
                                             key={`mob-sug-room-${sugRoom.id}`}
                                             type="button"
                                             onClick={() => handleInspectRoom(sugRoom)}
-                                            className="w-56 shrink-0 rounded-xl border border-[#E4E7E5] bg-[#F7F8F7] hover:bg-white overflow-hidden text-left transition-colors cursor-pointer"
+                                            className="w-56 shrink-0 rounded-xl border border-[#D3E1D9] bg-[#F3F8F5] hover:bg-[#FFFFFF] overflow-hidden text-left transition-colors cursor-pointer"
                                           >
                                             <img
                                               src={sugRoom.imageUrl}
@@ -6048,13 +6048,13 @@ export default function App() {
                                               className="w-full h-28 object-cover"
                                             />
                                             <div className="p-2.5 space-y-1">
-                                              <p className="text-xs font-bold text-[#14171A] truncate">
+                                              <p className="text-xs font-bold text-[#13201B] truncate">
                                                 {sugRoom.title}
                                               </p>
                                               <p className="text-[11px] font-mono font-semibold text-[#0F4C3A] tabular-nums">
                                                 {formatFcfa(sugRoom.priceMonthFcfa)}/mois
                                               </p>
-                                              <p className="text-[10px] text-[#525C58] truncate">
+                                              <p className="text-[10px] text-[#4B5D55] truncate">
                                                 {sugReason || sugRoom.neighborhood}
                                               </p>
                                             </div>
@@ -6062,21 +6062,21 @@ export default function App() {
                                         ))}
                                       </div>
                                     ) : (
-                                      <p className="text-xs text-[#525C58]">
+                                      <p className="text-xs text-[#4B5D55]">
                                         Suivez des membres ou parcourez quelques annonces pour enrichir cet onglet.
                                       </p>
                                     )}
 
                                     {smartSuggestions.suggestedUsers.length > 0 && (
-                                      <div className="pt-2 border-t border-[#F1F3F2] space-y-2">
-                                        <p className="text-[11px] font-semibold text-[#525C58]">
+                                      <div className="pt-2 border-t border-[#E0ECE5] space-y-2">
+                                        <p className="text-[11px] font-semibold text-[#4B5D55]">
                                           Amis & membres dans votre secteur
                                         </p>
                                         <div className="flex gap-2.5 overflow-x-auto pb-1">
                                           {smartSuggestions.suggestedUsers.slice(0, 5).map(({ user: sugUser, reason: uReason }) => (
                                             <div
                                               key={`mob-sug-user-${sugUser.uid}`}
-                                              className="w-44 shrink-0 p-2.5 rounded-xl border border-[#E4E7E5] bg-[#F7F8F7] flex flex-col gap-2"
+                                              className="w-44 shrink-0 p-2.5 rounded-xl border border-[#D3E1D9] bg-[#F3F8F5] flex flex-col gap-2"
                                             >
                                               <button
                                                 type="button"
@@ -6089,10 +6089,10 @@ export default function App() {
                                                   photoUrl={sugUser.photoUrl}
                                                 />
                                                 <div className="min-w-0">
-                                                  <p className="text-xs font-bold text-[#14171A] truncate">
+                                                  <p className="text-xs font-bold text-[#13201B] truncate">
                                                     {sugUser.name}
                                                   </p>
-                                                  <p className="text-[10px] text-[#525C58] truncate">
+                                                  <p className="text-[10px] text-[#4B5D55] truncate">
                                                     {uReason}
                                                   </p>
                                                 </div>
@@ -6136,7 +6136,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => navigateToView('search')}
-                      className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 bg-white border border-[#E4E7E5] hover:border-[#0F4C3A] text-[#14171A] text-xs font-semibold rounded-xl transition-colors cursor-pointer"
+                      className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 bg-[#FFFFFF] border border-[#D3E1D9] hover:border-[#0F4C3A] text-[#13201B] text-xs font-semibold rounded-xl transition-colors cursor-pointer"
                     >
                       <Search className="w-4 h-4 text-[#0F4C3A]" aria-hidden="true" />
                       <span>Rechercher utilisateurs & annonces</span>
@@ -6207,7 +6207,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => openDirectChat()}
-                      className="min-h-[36px] px-2 py-1.5 rounded-xl bg-white text-[#0F4C3A] hover:bg-[#F7F8F7] text-[11px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer"
+                      className="min-h-[36px] px-2 py-1.5 rounded-xl bg-[#FFFFFF] text-[#0F4C3A] hover:bg-[#ECF3EF] text-[11px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer"
                     >
                       <MessageSquare className="w-3 h-3" aria-hidden="true" />
                       <span>Chat</span>
@@ -6231,14 +6231,14 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="bg-white border border-[#E4E7E5] rounded-2xl p-4 space-y-3.5 shadow-[0_2px_12px_rgba(20,23,26,0.04)]">
+                <div className="bg-[#FFFFFF] border border-[#D3E1D9] rounded-2xl p-4 space-y-3.5 shadow-[0_2px_12px_rgba(19,32,27,0.04)]">
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <h3 className="text-sm font-bold text-[#14171A] flex items-center gap-1.5">
+                        <h3 className="text-sm font-bold text-[#13201B] flex items-center gap-1.5">
                           <Compass className="w-4 h-4 text-[#0F4C3A]" aria-hidden="true" />
                           <span>Suggestions intelligentes</span>
                         </h3>
-                        <p className="text-[11px] text-[#525C58] mt-0.5 leading-snug">
+                        <p className="text-[11px] text-[#4B5D55] mt-0.5 leading-snug">
                           Analyse en temps réel de vos recherches, temps d’attention, secteur, activité APK et amis suivis.
                         </p>
                       </div>
@@ -6248,7 +6248,7 @@ export default function App() {
                         className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold shrink-0 cursor-pointer transition-colors ${
                           userHabits.smartSuggestionsEnabled
                             ? 'bg-[#0F4C3A] text-white'
-                            : 'bg-[#F1F3F2] text-[#525C58] hover:text-[#14171A]'
+                            : 'bg-[#E0ECE5] text-[#4B5D55] hover:text-[#13201B]'
                         }`}
                       >
                         {userHabits.smartSuggestionsEnabled ? 'Activées' : 'Activer'}
@@ -6258,7 +6258,7 @@ export default function App() {
                     {userHabits.smartSuggestionsEnabled ? (
                       <>
                         {/* Multi-criteria Recommendation Track Selector */}
-                        <div className="flex flex-wrap gap-1 p-1 bg-[#F7F8F7] rounded-xl border border-[#E4E7E5]">
+                        <div className="flex flex-wrap gap-1 p-1 bg-[#E0ECE5] rounded-xl border border-[#D3E1D9]">
                           {(
                             [
                               { id: 'all', label: 'Tout' },
@@ -6274,8 +6274,8 @@ export default function App() {
                               onClick={() => setSuggestionTrack(t.id)}
                               className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
                                 suggestionTrack === t.id
-                                  ? 'bg-white text-[#0F4C3A] shadow-xs'
-                                  : 'text-[#525C58] hover:text-[#14171A]'
+                                  ? 'bg-[#FFFFFF] text-[#0F4C3A] shadow-xs'
+                                  : 'text-[#4B5D55] hover:text-[#13201B]'
                               }`}
                             >
                               {t.label}
@@ -6286,7 +6286,7 @@ export default function App() {
                         {/* Recommended Announcements */}
                         <div className="space-y-2">
                           {activeSuggestionRooms.length === 0 ? (
-                            <p className="text-xs text-[#525C58] py-3 text-center">
+                            <p className="text-xs text-[#4B5D55] py-3 text-center">
                               Consultez des annonces ou suivez des membres pour affiner cet onglet.
                             </p>
                           ) : (
@@ -6295,22 +6295,22 @@ export default function App() {
                                 key={`desk-sug-room-${sugRoom.id}`}
                                 type="button"
                                 onClick={() => handleInspectRoom(sugRoom)}
-                                className="w-full p-2 rounded-xl border border-[#E4E7E5] hover:border-[#0F4C3A]/45 bg-[#F7F8F7] hover:bg-white flex items-center gap-2.5 text-left transition-all cursor-pointer"
+                                className="w-full p-2 rounded-xl border border-[#D3E1D9] hover:border-[#0F4C3A]/45 bg-[#F3F8F5] hover:bg-[#FFFFFF] flex items-center gap-2.5 text-left transition-all cursor-pointer"
                               >
                                 <img
                                   src={sugRoom.imageUrl}
                                   alt={sugRoom.title}
                                   referrerPolicy="no-referrer"
-                                  className="w-12 h-12 rounded-lg object-cover shrink-0 bg-[#E4E7E5]"
+                                  className="w-12 h-12 rounded-lg object-cover shrink-0 bg-[#E0ECE5]"
                                 />
                                 <div className="flex-1 min-w-0">
-                                  <p className="text-xs font-bold text-[#14171A] truncate">
+                                  <p className="text-xs font-bold text-[#13201B] truncate">
                                     {sugRoom.title}
                                   </p>
                                   <p className="text-[11px] font-mono font-semibold text-[#0F4C3A] tabular-nums">
                                     {formatFcfa(sugRoom.priceMonthFcfa)}/mois · {sugRoom.neighborhood.split(',')[0]}
                                   </p>
-                                  <p className="text-[10.5px] text-[#525C58] truncate">
+                                  <p className="text-[10.5px] text-[#4B5D55] truncate">
                                     {sugReason || 'Sélection pour vous'}
                                   </p>
                                 </div>
@@ -6321,9 +6321,9 @@ export default function App() {
 
                         {/* Suggested Friends & Members to Follow in Sector */}
                         {smartSuggestions.suggestedUsers.length > 0 && (
-                          <div className="pt-3 border-t border-[#E4E7E5] space-y-2.5">
+                          <div className="pt-3 border-t border-[#D3E1D9] space-y-2.5">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-xs font-bold text-[#14171A]">
+                              <span className="text-xs font-bold text-[#13201B]">
                                 Personnes & amis à suivre
                               </span>
                               <button
@@ -6354,10 +6354,10 @@ export default function App() {
                                       photoUrl={sugUser.photoUrl}
                                     />
                                     <div className="min-w-0">
-                                      <p className="text-xs font-semibold text-[#14171A] group-hover/su:text-[#0F4C3A] truncate">
+                                      <p className="text-xs font-semibold text-[#13201B] group-hover/su:text-[#0F4C3A] truncate">
                                         {sugUser.name}
                                       </p>
-                                      <p className="text-[10.5px] text-[#525C58] truncate">
+                                      <p className="text-[10.5px] text-[#4B5D55] truncate">
                                         {uReason}
                                       </p>
                                     </div>
@@ -6376,7 +6376,7 @@ export default function App() {
                         )}
                       </>
                     ) : (
-                      <p className="text-xs text-[#525C58] py-2">
+                      <p className="text-xs text-[#4B5D55] py-2">
                         Les suggestions intelligentes sont en pause. Appuyez sur « Activer » pour recevoir des recommandations selon vos recherches et votre secteur.
                       </p>
                     )}
@@ -6387,43 +6387,43 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => navigateToView('demandes')}
-                      className="w-full p-4 bg-white border border-[#E4E7E5] hover:border-[#0F4C3A]/45 rounded-2xl text-left flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                      className="w-full p-4 bg-[#FFFFFF] border border-[#D3E1D9] hover:border-[#0F4C3A]/45 rounded-2xl text-left flex items-center justify-between gap-3 transition-colors cursor-pointer"
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <div className="w-9 h-9 rounded-xl bg-[#0F4C3A]/10 text-[#0F4C3A] flex items-center justify-center shrink-0">
                           <MessageCircle className="w-4 h-4" aria-hidden="true" />
                         </div>
                         <div className="min-w-0">
-                          <div className="text-xs font-semibold text-[#14171A]">
+                          <div className="text-xs font-semibold text-[#13201B]">
                             Faire une demande de visite
                           </div>
-                          <div className="text-[11px] text-[#525C58] truncate">
+                          <div className="text-[11px] text-[#4B5D55] truncate">
                             Laissez votre numéro ou suivez vos demandes
                           </div>
                         </div>
                       </div>
-                      <ArrowRight className="w-4 h-4 text-[#8A9490] shrink-0" aria-hidden="true" />
+                      <ArrowRight className="w-4 h-4 text-[#6F8279] shrink-0" aria-hidden="true" />
                     </button>
 
                     <button
                       type="button"
                       onClick={() => navigateToView('share')}
-                      className="w-full p-4 bg-white border border-[#E4E7E5] hover:border-[#0F4C3A]/45 rounded-2xl text-left flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                      className="w-full p-4 bg-[#FFFFFF] border border-[#D3E1D9] hover:border-[#0F4C3A]/45 rounded-2xl text-left flex items-center justify-between gap-3 transition-colors cursor-pointer"
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <div className="w-9 h-9 rounded-xl bg-[#0F4C3A]/10 text-[#0F4C3A] flex items-center justify-center shrink-0">
                           <Share2 className="w-4 h-4" aria-hidden="true" />
                         </div>
                         <div className="min-w-0">
-                          <div className="text-xs font-semibold text-[#14171A]">
+                          <div className="text-xs font-semibold text-[#13201B]">
                             Télécharger & Partager l’appli
                           </div>
-                          <div className="text-[11px] text-[#525C58] truncate">
+                          <div className="text-[11px] text-[#4B5D55] truncate">
                             WhatsApp, Facebook, TikTok, Instagram
                           </div>
                         </div>
                       </div>
-                      <ArrowRight className="w-4 h-4 text-[#8A9490] shrink-0" aria-hidden="true" />
+                      <ArrowRight className="w-4 h-4 text-[#6F8279] shrink-0" aria-hidden="true" />
                     </button>
                   </div>
               </aside>
@@ -6436,14 +6436,14 @@ export default function App() {
             className="flex-1 min-h-0 overflow-y-auto feed-glide-scroll"
           >
         {activeView === 'search' && (
-          <section id="chambres" className="py-6 sm:py-10 bg-white min-h-[60vh]">
+          <section id="chambres" className="py-6 sm:py-10 bg-[#ECF3EF] min-h-[60vh]">
             <div className="max-w-6xl mx-auto px-4 sm:px-6">
               <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
                 <div>
                   <p className="text-xs font-medium text-[#0F4C3A] mb-1">
                     Recherche complète · Le Labyrinthe Kolda
                   </p>
-                  <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#14171A] tracking-[-0.02em]">
+                  <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#13201B] tracking-[-0.02em]">
                     {searchMode === 'users' ? (
                       <>
                         Rechercher un <em className="italic font-medium text-[#0F4C3A]">utilisateur</em>
@@ -6476,7 +6476,7 @@ export default function App() {
               <div
                 role="tablist"
                 aria-label="Options de recherche"
-                className="mt-5 grid grid-cols-2 gap-2 p-1.5 bg-[#F1F3F2] rounded-2xl border border-[#E4E7E5]"
+                className="mt-5 grid grid-cols-2 gap-2 p-1.5 bg-[#E0ECE5] rounded-2xl border border-[#D3E1D9]"
               >
                 <button
                   type="button"
@@ -6485,8 +6485,8 @@ export default function App() {
                   onClick={() => setSearchMode('users')}
                   className={`min-h-[46px] px-3 sm:px-4 py-2.5 rounded-xl flex items-center justify-center gap-2 text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
                     searchMode === 'users'
-                      ? 'bg-white text-[#0F4C3A] shadow-sm border border-[#0F4C3A]/20'
-                      : 'text-[#525C58] hover:text-[#14171A]'
+                      ? 'bg-[#FFFFFF] text-[#0F4C3A] shadow-sm border border-[#0F4C3A]/20'
+                      : 'text-[#4B5D55] hover:text-[#13201B]'
                   }`}
                 >
                   <Users className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -6503,8 +6503,8 @@ export default function App() {
                   onClick={() => setSearchMode('rooms')}
                   className={`min-h-[46px] px-3 sm:px-4 py-2.5 rounded-xl flex items-center justify-center gap-2 text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
                     searchMode === 'rooms'
-                      ? 'bg-white text-[#0F4C3A] shadow-sm border border-[#0F4C3A]/20'
-                      : 'text-[#525C58] hover:text-[#14171A]'
+                      ? 'bg-[#FFFFFF] text-[#0F4C3A] shadow-sm border border-[#0F4C3A]/20'
+                      : 'text-[#4B5D55] hover:text-[#13201B]'
                   }`}
                 >
                   <Home className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -6519,7 +6519,7 @@ export default function App() {
               {searchMode === 'users' ? (
                 <div className="mt-5 space-y-4">
                   {/* Pinned Official Manager Card (medzaa98@gmail.com) */}
-                  <div className="rounded-2xl border border-[#0F4C3A]/30 bg-gradient-to-r from-[#0F4C3A]/[0.07] via-white to-[#FDE68A]/20 p-4 shadow-xs">
+                  <div className="rounded-2xl border border-[#0F4C3A]/30 bg-gradient-to-r from-[#0F4C3A]/[0.07] via-[#FFFFFF] to-[#FDE68A]/25 p-4 shadow-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0F4C3A] text-[#FDE68A] text-[11px] font-semibold tracking-[0.02em]">
                         <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -6549,7 +6549,7 @@ export default function App() {
                         />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5 min-w-0">
-                            <span className="text-sm sm:text-base font-bold text-[#14171A] group-hover:text-[#0F4C3A] truncate transition-colors">
+                            <span className="text-sm sm:text-base font-bold text-[#13201B] group-hover:text-[#0F4C3A] truncate transition-colors">
                               {pinnedManagerUser.name}
                             </span>
                             <BadgeCheck
@@ -6557,7 +6557,7 @@ export default function App() {
                               aria-hidden="true"
                             />
                           </div>
-                          <p className="text-xs text-[#525C58] truncate">
+                          <p className="text-xs text-[#4B5D55] truncate">
                             Gestionnaire officiel · {ADMIN_EMAIL}
                             {pinnedManagerUser.totalRooms > 0
                               ? ` · ${pinnedManagerUser.totalRooms} ${pinnedManagerUser.totalRooms > 1 ? 'logements' : 'logement'}`
@@ -6581,7 +6581,7 @@ export default function App() {
                               true
                             )
                           }
-                          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white border border-[#0F4C3A]/30 hover:border-[#0F4C3A] text-xs font-semibold text-[#0F4C3A] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FFFFFF] border border-[#0F4C3A]/30 hover:border-[#0F4C3A] text-xs font-semibold text-[#0F4C3A] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                         >
                           <span>Voir le profil</span>
                           <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -6600,10 +6600,10 @@ export default function App() {
                     </div>
                   </div>
 
-                  <div className="rounded-2xl border border-[#E4E7E5] bg-[#F7F8F7] p-4 space-y-3">
+                  <div className="rounded-2xl border border-[#D3E1D9] bg-[#FFFFFF] p-4 space-y-3 shadow-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-xs text-[#525C58]">
-                        Tous les utilisateurs inscrits (<strong className="text-[#14171A]">{searchableOtherUsers.length}</strong> membres + gestionnaire épinglé), avec suggestions d’orthographe.
+                      <p className="text-xs text-[#4B5D55]">
+                        Tous les utilisateurs inscrits (<strong className="text-[#13201B]">{searchableOtherUsers.length}</strong> membres + gestionnaire épinglé), avec suggestions d’orthographe.
                       </p>
                       <div className="flex flex-wrap items-center gap-2">
                         {isAdmin && missingPublicDirectoryCount > 0 && (
@@ -6628,7 +6628,7 @@ export default function App() {
                           type="button"
                           onClick={() => void loadFullUserDirectory(true)}
                           disabled={directoryLoading}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#E4E7E5] hover:border-[#0F4C3A] text-xs font-medium text-[#14171A] transition-colors cursor-pointer disabled:opacity-60"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F3F8F5] border border-[#D3E1D9] hover:border-[#0F4C3A] text-xs font-medium text-[#13201B] transition-colors cursor-pointer disabled:opacity-60"
                         >
                           <RefreshCw
                             className={`w-3.5 h-3.5 text-[#0F4C3A] ${directoryLoading ? 'animate-spin' : ''}`}
@@ -6642,7 +6642,7 @@ export default function App() {
                     <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
                       <div className="relative flex-1">
                         <Search
-                          className="w-4 h-4 text-[#8A9490] absolute left-3 top-1/2 -translate-y-1/2"
+                          className="w-4 h-4 text-[#6F8279] absolute left-3 top-1/2 -translate-y-1/2"
                           aria-hidden="true"
                         />
                         <input
@@ -6650,14 +6650,14 @@ export default function App() {
                           value={userSearchQuery}
                           onChange={(e) => setUserSearchQuery(e.target.value)}
                           placeholder="Tapez un nom ou prénom (ex: Mamadou, Diallo, Sidi...)..."
-                          className="w-full pl-9 pr-9 py-2.5 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+                          className="w-full pl-9 pr-9 py-2.5 bg-[#ECF3EF] border border-[#D3E1D9] rounded-xl text-sm text-[#13201B] placeholder:text-[#6F8279] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#0F4C3A]"
                         />
                         {userSearchQuery.length > 0 && (
                           <button
                             type="button"
                             onClick={() => setUserSearchQuery('')}
                             aria-label="Effacer le nom"
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#8A9490] hover:text-[#14171A] cursor-pointer"
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#6F8279] hover:text-[#13201B] cursor-pointer"
                           >
                             <X className="w-4 h-4" aria-hidden="true" />
                           </button>
@@ -6670,7 +6670,7 @@ export default function App() {
                         onChange={(e) =>
                           setUserRoleFilter(e.target.value as 'all' | 'bailleur' | 'locataire')
                         }
-                        className="px-3.5 py-2.5 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] focus:outline-none focus:border-[#0F4C3A]"
+                        className="px-3.5 py-2.5 bg-[#ECF3EF] border border-[#D3E1D9] rounded-xl text-sm text-[#13201B] focus:outline-none focus:border-[#0F4C3A]"
                       >
                         <option value="all">Tous les profils</option>
                         <option value="bailleur">Bailleurs</option>
@@ -6682,7 +6682,7 @@ export default function App() {
                           aria-label="Filtrer par quartier"
                           value={userNeighborhoodFilter}
                           onChange={(e) => setUserNeighborhoodFilter(e.target.value)}
-                          className="px-3.5 py-2.5 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] focus:outline-none focus:border-[#0F4C3A]"
+                          className="px-3.5 py-2.5 bg-[#ECF3EF] border border-[#D3E1D9] rounded-xl text-sm text-[#13201B] focus:outline-none focus:border-[#0F4C3A]"
                         >
                           <option value="all">Tous les quartiers</option>
                           {userDirectoryNeighborhoods.map((area) => (
@@ -6697,7 +6697,7 @@ export default function App() {
                     {userSearchQuery.trim().length > 0 &&
                       userSearchResults.spellingSuggestions.length > 0 && (
                         <div className="flex flex-wrap items-center gap-2 pt-1">
-                          <span className="text-xs font-medium text-[#525C58]">
+                          <span className="text-xs font-medium text-[#4B5D55]">
                             Suggestions selon l’orthographe :
                           </span>
                           {userSearchResults.spellingSuggestions.map((sug) => (
@@ -6705,7 +6705,7 @@ export default function App() {
                               key={`page-sug-${sug}`}
                               type="button"
                               onClick={() => setUserSearchQuery(sug)}
-                              className="px-2.5 py-1 rounded-lg bg-white border border-[#0F4C3A]/30 text-xs font-semibold text-[#0F4C3A] hover:bg-[#0F4C3A] hover:text-white transition-colors cursor-pointer"
+                              className="px-2.5 py-1 rounded-lg bg-[#FFFFFF] border border-[#0F4C3A]/30 text-xs font-semibold text-[#0F4C3A] hover:bg-[#0F4C3A] hover:text-white transition-colors cursor-pointer"
                             >
                               {sug}
                             </button>
@@ -6715,13 +6715,13 @@ export default function App() {
                   </div>
 
                   {directoryLoading && searchableOtherUsers.length === 0 ? (
-                    <div className="p-10 text-center border border-[#E4E7E5] rounded-2xl bg-[#F7F8F7] text-xs text-[#525C58]">
+                    <div className="p-10 text-center border border-[#D3E1D9] rounded-2xl bg-[#FFFFFF] text-xs text-[#4B5D55]">
                       Chargement de tous les utilisateurs de la base de données...
                     </div>
                   ) : userSearchResults.exactMatches.length === 0 &&
                     userSearchResults.fuzzyMatches.length === 0 ? (
-                    <div className="p-10 text-center border border-[#E4E7E5] rounded-2xl bg-[#F7F8F7]">
-                      <p className="text-sm font-medium text-[#14171A]">
+                    <div className="p-10 text-center border border-[#D3E1D9] rounded-2xl bg-[#FFFFFF]">
+                      <p className="text-sm font-medium text-[#13201B]">
                         Aucun autre utilisateur ne correspond à cette recherche.
                       </p>
                       <button
@@ -6731,7 +6731,7 @@ export default function App() {
                           setUserRoleFilter('all');
                           setUserNeighborhoodFilter('all');
                         }}
-                        className="mt-3 px-4 py-2 bg-white border border-[#E4E7E5] text-xs font-medium rounded-lg hover:bg-[#F1F3F2] cursor-pointer"
+                        className="mt-3 px-4 py-2 bg-[#F3F8F5] border border-[#D3E1D9] text-xs font-medium rounded-lg hover:bg-[#E0ECE5] cursor-pointer"
                       >
                         Afficher tous les utilisateurs
                       </button>
@@ -6754,7 +6754,7 @@ export default function App() {
                                 key={`user-exact-${entry.key}`}
                                 type="button"
                                 onClick={() => handleOpenPublisherProfile(entry.uid, entry.name)}
-                                className="w-full p-3.5 rounded-2xl border border-[#E4E7E5] hover:border-[#0F4C3A]/45 bg-[#F7F8F7] hover:bg-white flex items-center gap-3 text-left transition-all cursor-pointer shadow-xs"
+                                className="w-full p-3.5 rounded-2xl border border-[#D3E1D9] hover:border-[#0F4C3A]/45 bg-[#FFFFFF] hover:bg-[#F3F8F5] flex items-center gap-3 text-left transition-all cursor-pointer shadow-xs"
                               >
                                 <PublisherAvatar
                                   name={entry.name}
@@ -6763,7 +6763,7 @@ export default function App() {
                                 />
                                 <div className="flex-1 min-w-0">
                                   <div className="flex items-center gap-1.5 min-w-0">
-                                    <span className="text-sm font-semibold text-[#14171A] truncate">
+                                    <span className="text-sm font-semibold text-[#13201B] truncate">
                                       {entry.name}
                                     </span>
                                     {entry.hasVerified && (
@@ -6773,7 +6773,7 @@ export default function App() {
                                       />
                                     )}
                                   </div>
-                                  <p className="text-xs text-[#525C58] truncate">
+                                  <p className="text-xs text-[#4B5D55] truncate">
                                     {entry.roleLabel}
                                     {entry.totalRooms > 0
                                       ? ` · ${entry.totalRooms} ${entry.totalRooms > 1 ? 'logements' : 'logement'}`
@@ -6786,7 +6786,7 @@ export default function App() {
                                   )}
                                 </div>
                                 <ArrowRight
-                                  className="w-4 h-4 text-[#8A9490] shrink-0"
+                                  className="w-4 h-4 text-[#6F8279] shrink-0"
                                   aria-hidden="true"
                                 />
                               </button>
@@ -6809,7 +6809,7 @@ export default function App() {
                                 key={`user-fuzzy-${entry.key}`}
                                 type="button"
                                 onClick={() => handleOpenPublisherProfile(entry.uid, entry.name)}
-                                className="w-full p-3.5 rounded-2xl border border-[#FDE68A] hover:border-[#0F4C3A]/45 bg-[#FFFBEB]/60 hover:bg-white flex items-center gap-3 text-left transition-all cursor-pointer shadow-xs"
+                                className="w-full p-3.5 rounded-2xl border border-[#FDE68A] hover:border-[#0F4C3A]/45 bg-[#FFFBEB]/60 hover:bg-[#FFFFFF] flex items-center gap-3 text-left transition-all cursor-pointer shadow-xs"
                               >
                                 <PublisherAvatar
                                   name={entry.name}
@@ -6818,14 +6818,14 @@ export default function App() {
                                 />
                                 <div className="flex-1 min-w-0">
                                   <div className="flex items-center gap-1.5 min-w-0">
-                                    <span className="text-sm font-semibold text-[#14171A] truncate">
+                                    <span className="text-sm font-semibold text-[#13201B] truncate">
                                       {entry.name}
                                     </span>
                                     <span className="px-1.5 py-0.5 rounded bg-[#FEF3C7] text-[#92400E] text-[9px] font-semibold shrink-0">
                                       Proche
                                     </span>
                                   </div>
-                                  <p className="text-xs text-[#525C58] truncate">
+                                  <p className="text-xs text-[#4B5D55] truncate">
                                     {entry.roleLabel}
                                     {entry.totalRooms > 0
                                       ? ` · ${entry.totalRooms} ${entry.totalRooms > 1 ? 'logements' : 'logement'}`
@@ -6838,7 +6838,7 @@ export default function App() {
                                   )}
                                 </div>
                                 <ArrowRight
-                                  className="w-4 h-4 text-[#8A9490] shrink-0"
+                                  className="w-4 h-4 text-[#6F8279] shrink-0"
                                   aria-hidden="true"
                                 />
                               </button>
@@ -6857,7 +6857,7 @@ export default function App() {
                     <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
                       <div className="relative flex-1">
                         <Search
-                          className="w-4 h-4 text-[#8A9490] absolute left-3 top-1/2 -translate-y-1/2"
+                          className="w-4 h-4 text-[#6F8279] absolute left-3 top-1/2 -translate-y-1/2"
                           aria-hidden="true"
                         />
                         <input
@@ -6865,14 +6865,14 @@ export default function App() {
                           value={searchRoomQuery}
                           onChange={(e) => setSearchRoomQuery(e.target.value)}
                           placeholder="Ex: Sikilo, climatisée, studio, 25000..."
-                          className="w-full min-h-[44px] pl-9 pr-9 py-2.5 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+                          className="w-full min-h-[44px] pl-9 pr-9 py-2.5 bg-[#FFFFFF] border border-[#D3E1D9] rounded-xl text-sm text-[#13201B] placeholder:text-[#6F8279] focus:outline-none focus:border-[#0F4C3A]"
                         />
                         {searchRoomQuery.length > 0 && (
                           <button
                             type="button"
                             onClick={() => setSearchRoomQuery('')}
                             aria-label="Effacer le texte"
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#8A9490] hover:text-[#14171A] cursor-pointer"
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#6F8279] hover:text-[#13201B] cursor-pointer"
                           >
                             <X className="w-4 h-4" aria-hidden="true" />
                           </button>
@@ -6887,7 +6887,7 @@ export default function App() {
                           className={`flex-1 sm:flex-none min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 border text-xs font-semibold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 ${
                             priceSort === 'nearby' || userCoords
                               ? 'bg-[#0F4C3A] border-[#0F4C3A] text-white'
-                              : 'bg-white border-[#E4E7E5] text-[#0F4C3A] hover:border-[#0F4C3A]'
+                              : 'bg-[#FFFFFF] border-[#D3E1D9] text-[#0F4C3A] hover:border-[#0F4C3A]'
                           }`}
                         >
                           <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
@@ -6902,7 +6902,7 @@ export default function App() {
                               e.target.value as 'recent' | 'nearby' | 'price_asc' | 'price_desc'
                             )
                           }
-                          className="flex-1 sm:flex-none min-h-[44px] px-3.5 py-2.5 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] focus:outline-none focus:border-[#0F4C3A]"
+                          className="flex-1 sm:flex-none min-h-[44px] px-3.5 py-2.5 bg-[#FFFFFF] border border-[#D3E1D9] rounded-xl text-sm text-[#13201B] focus:outline-none focus:border-[#0F4C3A]"
                         >
                           <option value="recent">Plus récentes</option>
                           <option value="nearby">Près de moi</option>
@@ -6915,8 +6915,8 @@ export default function App() {
                     {/* Real-time Orthographic / Phonetic Spelling Suggestions */}
                     {searchRoomQuery.trim().length > 0 &&
                       roomSearchRanking.spellingSuggestions.length > 0 && (
-                        <div className="px-3 py-2 rounded-xl bg-[#F7F8F7] border border-[#E4E7E5] flex flex-wrap items-center gap-1.5">
-                          <span className="text-xs font-medium text-[#525C58]">
+                        <div className="px-3 py-2 rounded-xl bg-[#F3F8F5] border border-[#D3E1D9] flex flex-wrap items-center gap-1.5">
+                          <span className="text-xs font-medium text-[#4B5D55]">
                             Suggestions selon l’orthographe :
                           </span>
                           {roomSearchRanking.spellingSuggestions.map((sug) => (
@@ -6924,7 +6924,7 @@ export default function App() {
                               key={`room-page-sug-${sug}`}
                               type="button"
                               onClick={() => setSearchRoomQuery(sug)}
-                              className="min-h-[34px] px-2.5 py-1 rounded-lg bg-white border border-[#0F4C3A]/30 text-xs font-semibold text-[#0F4C3A] hover:bg-[#0F4C3A] hover:text-white transition-colors cursor-pointer"
+                              className="min-h-[34px] px-2.5 py-1 rounded-lg bg-[#FFFFFF] border border-[#0F4C3A]/30 text-xs font-semibold text-[#0F4C3A] hover:bg-[#0F4C3A] hover:text-white transition-colors cursor-pointer"
                             >
                               {sug}
                             </button>
@@ -6933,14 +6933,14 @@ export default function App() {
                       )}
 
                     {/* Category Filter */}
-                    <div className="flex items-center gap-1 p-1 bg-[#F1F3F2] rounded-xl overflow-x-auto">
+                    <div className="flex items-center gap-1 p-1 bg-[#E0ECE5] border border-[#D3E1D9] rounded-xl overflow-x-auto">
                       <button
                         type="button"
                         onClick={() => handleSelectCategoryFilter('all')}
                         className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                           categoryFilter === 'all'
-                            ? 'bg-white text-[#14171A] shadow-sm'
-                            : 'text-[#525C58] hover:text-[#14171A]'
+                            ? 'bg-[#FFFFFF] text-[#13201B] shadow-sm'
+                            : 'text-[#4B5D55] hover:text-[#13201B]'
                         }`}
                       >
                         Toutes ({rooms.length})
@@ -6952,8 +6952,8 @@ export default function App() {
                           onClick={() => handleSelectCategoryFilter(cat)}
                           className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                             categoryFilter === cat
-                              ? 'bg-white text-[#14171A] shadow-sm'
-                              : 'text-[#525C58] hover:text-[#14171A]'
+                              ? 'bg-[#FFFFFF] text-[#13201B] shadow-sm'
+                              : 'text-[#4B5D55] hover:text-[#13201B]'
                           }`}
                         >
                           {ROOM_CATEGORY_LABELS[cat]}
@@ -6962,7 +6962,7 @@ export default function App() {
                     </div>
 
                     {/* Essential Criteria Bar: Neighborhood + Quick Budget + Expandable Advanced Options */}
-                    <div className="rounded-2xl border border-[#E4E7E5] bg-[#F7F8F7] p-3.5 space-y-2.5">
+                    <div className="rounded-2xl border border-[#D3E1D9] bg-[#FFFFFF] p-3.5 space-y-2.5 shadow-xs">
                       <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
                         <div className="sm:w-52 shrink-0">
                           <label htmlFor="filter-room-neighborhood" className="sr-only">
@@ -6972,7 +6972,7 @@ export default function App() {
                             id="filter-room-neighborhood"
                             value={roomNeighborhoodFilter}
                             onChange={(e) => setRoomNeighborhoodFilter(e.target.value)}
-                            className="w-full min-h-[40px] px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-xs sm:text-sm text-[#14171A] focus:outline-none focus:border-[#0F4C3A]"
+                            className="w-full min-h-[40px] px-3 py-2 bg-[#ECF3EF] border border-[#D3E1D9] rounded-xl text-xs sm:text-sm text-[#13201B] focus:outline-none focus:border-[#0F4C3A]"
                           >
                             <option value="all">Tous les quartiers</option>
                             {availableRoomNeighborhoods.map((area) => (
@@ -6984,7 +6984,7 @@ export default function App() {
                         </div>
 
                         <div className="flex-1 flex flex-wrap items-center gap-1.5">
-                          <span className="text-[11px] font-medium text-[#525C58] mr-0.5">
+                          <span className="text-[11px] font-medium text-[#4B5D55] mr-0.5">
                             Budget :
                           </span>
                           {[
@@ -7007,7 +7007,7 @@ export default function App() {
                                 className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer tabular-nums ${
                                   active
                                     ? 'bg-[#0F4C3A] border-[#0F4C3A] text-white'
-                                    : 'bg-white border-[#E4E7E5] text-[#14171A] hover:border-[#0F4C3A]'
+                                    : 'bg-[#F3F8F5] border-[#D3E1D9] text-[#13201B] hover:border-[#0F4C3A]'
                                 }`}
                               >
                                 {preset.label}
@@ -7026,7 +7026,7 @@ export default function App() {
                               roomMinPrice.trim().length > 0 ||
                               roomMaxPrice.trim().length > 0
                                 ? 'bg-[#0F4C3A]/10 border-[#0F4C3A]/40 text-[#0F4C3A]'
-                                : 'bg-white border-[#E4E7E5] text-[#14171A] hover:border-[#0F4C3A]'
+                                : 'bg-[#F3F8F5] border-[#D3E1D9] text-[#13201B] hover:border-[#0F4C3A]'
                             }`}
                           >
                             <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
@@ -7042,7 +7042,7 @@ export default function App() {
                             <button
                               type="button"
                               onClick={handleResetAllRoomFilters}
-                              className="min-h-[40px] inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-[#E4E7E5] hover:border-[#8C3B2B] text-xs font-medium text-[#8C3B2B] cursor-pointer"
+                              className="min-h-[40px] inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#FFFFFF] border border-[#D3E1D9] hover:border-[#8C3B2B] text-xs font-medium text-[#8C3B2B] cursor-pointer"
                             >
                               <RotateCcw className="w-3 h-3" aria-hidden="true" />
                               <span>Réinitialiser</span>
@@ -7053,12 +7053,12 @@ export default function App() {
 
                       {/* Expandable Extra Criteria (including manual min/max price) */}
                       {showMoreRoomFilters && (
-                        <div className="pt-3 border-t border-[#E4E7E5] space-y-3">
+                        <div className="pt-3 border-t border-[#D3E1D9] space-y-3">
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                             <div>
                               <label
                                 htmlFor="filter-room-min-price"
-                                className="block text-[11px] font-semibold text-[#525C58] mb-1"
+                                className="block text-[11px] font-semibold text-[#4B5D55] mb-1"
                               >
                                 Prix minimum (FCFA / mois)
                               </label>
@@ -7071,14 +7071,14 @@ export default function App() {
                                 value={roomMinPrice}
                                 onChange={(e) => setRoomMinPrice(e.target.value)}
                                 placeholder="Ex: 15000"
-                                className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A] tabular-nums"
+                                className="w-full px-3 py-2 bg-[#ECF3EF] border border-[#D3E1D9] rounded-xl text-sm text-[#13201B] placeholder:text-[#6F8279] focus:outline-none focus:border-[#0F4C3A] tabular-nums"
                               />
                             </div>
 
                             <div>
                               <label
                                 htmlFor="filter-room-max-price"
-                                className="block text-[11px] font-semibold text-[#525C58] mb-1"
+                                className="block text-[11px] font-semibold text-[#4B5D55] mb-1"
                               >
                                 Prix maximum (FCFA / mois)
                               </label>
@@ -7091,13 +7091,13 @@ export default function App() {
                                 value={roomMaxPrice}
                                 onChange={(e) => setRoomMaxPrice(e.target.value)}
                                 placeholder="Ex: 75000"
-                                className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A] tabular-nums"
+                                className="w-full px-3 py-2 bg-[#ECF3EF] border border-[#D3E1D9] rounded-xl text-sm text-[#13201B] placeholder:text-[#6F8279] focus:outline-none focus:border-[#0F4C3A] tabular-nums"
                               />
                             </div>
                           </div>
 
                           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-                            <label className="inline-flex items-center gap-2 text-xs font-medium text-[#14171A] cursor-pointer select-none">
+                            <label className="inline-flex items-center gap-2 text-xs font-medium text-[#13201B] cursor-pointer select-none">
                               <input
                                 type="checkbox"
                                 checked={onlyAvailable}
@@ -7106,7 +7106,7 @@ export default function App() {
                               />
                               <span>Disponibles uniquement</span>
                             </label>
-                            <label className="inline-flex items-center gap-2 text-xs font-medium text-[#14171A] cursor-pointer select-none">
+                            <label className="inline-flex items-center gap-2 text-xs font-medium text-[#13201B] cursor-pointer select-none">
                               <input
                                 type="checkbox"
                                 checked={roomOnlyVerified}
@@ -7115,7 +7115,7 @@ export default function App() {
                               />
                               <span>Vérifiés sur place</span>
                             </label>
-                            <label className="inline-flex items-center gap-2 text-xs font-medium text-[#14171A] cursor-pointer select-none">
+                            <label className="inline-flex items-center gap-2 text-xs font-medium text-[#13201B] cursor-pointer select-none">
                               <input
                                 type="checkbox"
                                 checked={roomDailyOnly}
@@ -7124,7 +7124,7 @@ export default function App() {
                               />
                               <span>Tarif journalier possible</span>
                             </label>
-                            <label className="inline-flex items-center gap-2 text-xs font-medium text-[#14171A] cursor-pointer select-none">
+                            <label className="inline-flex items-center gap-2 text-xs font-medium text-[#13201B] cursor-pointer select-none">
                               <input
                                 type="checkbox"
                                 checked={roomVideoOnly}
@@ -7139,7 +7139,7 @@ export default function App() {
                             <div>
                               <label
                                 htmlFor="filter-room-capacity"
-                                className="block text-[11px] font-semibold text-[#525C58] mb-1"
+                                className="block text-[11px] font-semibold text-[#4B5D55] mb-1"
                               >
                                 Capacité minimum
                               </label>
@@ -7147,7 +7147,7 @@ export default function App() {
                                 id="filter-room-capacity"
                                 value={roomMinCapacity}
                                 onChange={(e) => setRoomMinCapacity(Number(e.target.value))}
-                                className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-xs text-[#14171A] focus:outline-none focus:border-[#0F4C3A]"
+                                className="w-full px-3 py-2 bg-[#ECF3EF] border border-[#D3E1D9] rounded-xl text-xs text-[#13201B] focus:outline-none focus:border-[#0F4C3A]"
                               >
                                 <option value={0}>Indifférente</option>
                                 <option value={1}>1+ personne</option>
@@ -7160,7 +7160,7 @@ export default function App() {
                             <div>
                               <label
                                 htmlFor="filter-room-surface"
-                                className="block text-[11px] font-semibold text-[#525C58] mb-1"
+                                className="block text-[11px] font-semibold text-[#4B5D55] mb-1"
                               >
                                 Surface minimum
                               </label>
@@ -7168,7 +7168,7 @@ export default function App() {
                                 id="filter-room-surface"
                                 value={roomMinSurface}
                                 onChange={(e) => setRoomMinSurface(Number(e.target.value))}
-                                className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-xs text-[#14171A] focus:outline-none focus:border-[#0F4C3A]"
+                                className="w-full px-3 py-2 bg-[#ECF3EF] border border-[#D3E1D9] rounded-xl text-xs text-[#13201B] focus:outline-none focus:border-[#0F4C3A]"
                               >
                                 <option value={0}>Indifférente</option>
                                 <option value={12}>12 m² et plus</option>
@@ -7181,7 +7181,7 @@ export default function App() {
 
                           {availableAmenitiesList.length > 0 && (
                             <div>
-                              <p className="text-[11px] font-semibold text-[#525C58] mb-1.5">
+                              <p className="text-[11px] font-semibold text-[#4B5D55] mb-1.5">
                                 Équipements souhaités
                               </p>
                               <div className="flex flex-wrap gap-1.5">
@@ -7201,7 +7201,7 @@ export default function App() {
                                       className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${
                                         selected
                                           ? 'bg-[#0F4C3A] border-[#0F4C3A] text-white'
-                                          : 'bg-white border-[#E4E7E5] text-[#14171A] hover:border-[#0F4C3A]'
+                                          : 'bg-[#F3F8F5] border-[#D3E1D9] text-[#13201B] hover:border-[#0F4C3A]'
                                       }`}
                                     >
                                       {am}
@@ -7222,7 +7222,7 @@ export default function App() {
                     )}
 
                     <div className="rounded-xl border border-[#0F4C3A]/20 bg-[#0F4C3A]/[0.05] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className="text-[#14171A]">
+                      <span className="text-[#13201B]">
                         Si un logement vous arrange, contactez uniquement le{' '}
                         <strong className="font-mono text-[#0F4C3A] tabular-nums">
                           {COORDINATOR_WHATSAPP_DISPLAY}
@@ -7257,19 +7257,19 @@ export default function App() {
 
                   {filteredRooms.length === 0 ? (
                     <div className="mt-7 space-y-6">
-                      <div className="p-6 sm:p-8 text-center border border-[#E4E7E5] rounded-2xl bg-[#F7F8F7] space-y-3">
-                        <p className="text-sm font-medium text-[#14171A]">
+                      <div className="p-6 sm:p-8 text-center border border-[#D3E1D9] rounded-2xl bg-[#FFFFFF] space-y-3">
+                        <p className="text-sm font-medium text-[#13201B]">
                           Aucune annonce exacte ne correspond à « {searchRoomQuery.trim() || 'vos critères'} ».
                         </p>
                         {roomSearchRanking.spellingSuggestions.length > 0 && (
                           <div className="flex flex-wrap items-center justify-center gap-1.5">
-                            <span className="text-xs text-[#525C58]">Essayez plutôt :</span>
+                            <span className="text-xs text-[#4B5D55]">Essayez plutôt :</span>
                             {roomSearchRanking.spellingSuggestions.map((sug) => (
                               <button
                                 key={`empty-sug-${sug}`}
                                 type="button"
                                 onClick={() => setSearchRoomQuery(sug)}
-                                className="px-2.5 py-1 rounded-lg bg-white border border-[#0F4C3A]/30 text-xs font-semibold text-[#0F4C3A] hover:bg-[#0F4C3A] hover:text-white transition-colors cursor-pointer"
+                                className="px-2.5 py-1 rounded-lg bg-[#F3F8F5] border border-[#0F4C3A]/30 text-xs font-semibold text-[#0F4C3A] hover:bg-[#0F4C3A] hover:text-white transition-colors cursor-pointer"
                               >
                                 {sug}
                               </button>
@@ -7280,7 +7280,7 @@ export default function App() {
                           <button
                             type="button"
                             onClick={handleResetAllRoomFilters}
-                            className="px-4 py-2 bg-white border border-[#E4E7E5] text-xs font-semibold rounded-lg hover:bg-[#F1F3F2] cursor-pointer"
+                            className="px-4 py-2 bg-[#F3F8F5] border border-[#D3E1D9] text-xs font-semibold rounded-lg hover:bg-[#E0ECE5] cursor-pointer"
                           >
                             Réinitialiser tous les critères
                           </button>
@@ -7343,7 +7343,7 @@ export default function App() {
                     </div>
                   ) : (
                     <div className="mt-7">
-                      <h2 className="text-xs font-semibold uppercase tracking-[0.06em] text-[#525C58] mb-3 flex items-center gap-1.5">
+                      <h2 className="text-xs font-semibold uppercase tracking-[0.06em] text-[#4B5D55] mb-3 flex items-center gap-1.5">
                         <Home className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
                         <span>
                           {filteredRooms.length}{' '}
@@ -7404,7 +7404,7 @@ export default function App() {
         {activeView === 'demandes' && (
           <Suspense
             fallback={
-              <div className="max-w-4xl mx-auto px-4 py-12 text-center text-xs text-[#525C58]">
+              <div className="max-w-4xl mx-auto px-4 py-12 text-center text-xs text-[#4B5D55]">
                 Chargement de l’espace demandes...
               </div>
             }
@@ -7437,12 +7437,12 @@ export default function App() {
         {activeView === 'share' && (
           <Suspense
             fallback={
-              <div className="max-w-4xl mx-auto px-4 py-12 text-center text-xs text-[#525C58]">
+              <div className="max-w-4xl mx-auto px-4 py-12 text-center text-xs text-[#4B5D55]">
                 Chargement du module de partage...
               </div>
             }
           >
-            <div className="min-h-[60vh] bg-white">
+            <div className="min-h-[60vh] bg-[#ECF3EF]">
               <ShareAppSection appUrl={appUrl} availableCount={availableCount} />
             </div>
           </Suspense>
@@ -7454,7 +7454,7 @@ export default function App() {
           <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
             <Suspense
               fallback={
-                <div className="max-w-4xl mx-auto px-4 py-12 text-center text-xs text-[#525C58]">
+                <div className="max-w-4xl mx-auto px-4 py-12 text-center text-xs text-[#4B5D55]">
                   Chargement du chat direct...
                 </div>
               }
@@ -7794,17 +7794,17 @@ export default function App() {
           <div
             role="region"
             aria-label="Activation des notifications"
-            className="fixed bottom-[68px] md:bottom-5 inset-x-3 md:inset-x-auto md:right-5 md:max-w-sm z-40 rounded-2xl bg-white border border-[#0F4C3A]/25 shadow-[0_12px_32px_rgba(8,43,32,0.18)] p-3.5 flex items-start gap-3"
+            className="fixed bottom-[68px] md:bottom-5 inset-x-3 md:inset-x-auto md:right-5 md:max-w-sm z-40 rounded-2xl bg-[#FFFFFF] border border-[#0F4C3A]/25 shadow-[0_12px_32px_rgba(8,43,32,0.18)] p-3.5 flex items-start gap-3"
           >
             <div className="w-9 h-9 rounded-xl bg-[#0F4C3A]/10 text-[#0F4C3A] flex items-center justify-center shrink-0 mt-0.5">
               <Bell className="w-4 h-4" aria-hidden="true" />
             </div>
             <div className="flex-1 min-w-0 space-y-2">
               <div>
-                <div className="text-xs font-semibold text-[#14171A]">
+                <div className="text-xs font-semibold text-[#13201B]">
                   Activez les notifications pour ne rien manquer
                 </div>
-                <p className="text-[11px] text-[#525C58] leading-snug mt-0.5">
+                <p className="text-[11px] text-[#4B5D55] leading-snug mt-0.5">
                   Recevez sur votre téléphone les nouveaux messages, nouvelles publications et mises à jour de l’APK.
                 </p>
               </div>
@@ -7819,7 +7819,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleDismissNotifPrompt}
-                  className="px-2.5 py-1.5 text-xs font-medium text-[#525C58] hover:text-[#14171A] cursor-pointer whitespace-nowrap"
+                  className="px-2.5 py-1.5 text-xs font-medium text-[#4B5D55] hover:text-[#13201B] cursor-pointer whitespace-nowrap"
                 >
                   Plus tard
                 </button>

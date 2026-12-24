@@ -368,9 +368,9 @@ export function UserSpaceModal({
         aria-label="Mon Espace Personnel Le Labyrinthe Kolda"
         className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 sm:p-5 overflow-y-auto"
       >
-      <div className="bg-white border border-[#E4E7E5] rounded-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden shadow-[0_24px_60px_rgba(20,23,26,0.2)]">
+      <div className="bg-[#FFFFFF] border border-[#D3E1D9] rounded-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden shadow-[0_24px_60px_rgba(19,32,27,0.2)]">
         {/* Header with Unique Identity Summary */}
-        <div className="px-5 py-4 sm:px-6 border-b border-[#E4E7E5] bg-[#F7F8F7] flex items-center justify-between gap-4">
+        <div className="px-5 py-4 sm:px-6 border-b border-[#D3E1D9] bg-[#ECF3EF] flex items-center justify-between gap-4">
           <div className="flex items-center gap-3.5 min-w-0">
             <button
               type="button"
@@ -397,14 +397,14 @@ export function UserSpaceModal({
             </button>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                <h2 className="font-display text-lg font-semibold text-[#14171A] truncate">
+                <h2 className="font-display text-lg font-semibold text-[#13201B] truncate">
                   {displayName}
                 </h2>
                 <span className="text-xs text-[#0F4C3A] font-medium">
                   · {isAdmin ? 'Gestionnaire' : role === 'bailleur' ? 'Propriétaire' : 'Locataire'}
                 </span>
               </div>
-              <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-[#525C58] font-mono tabular-nums">
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-[#4B5D55] font-mono tabular-nums">
                 <span>ID #{user.uid.slice(0, 8).toUpperCase()}</span>
                 <span aria-hidden="true">·</span>
                 <span>
@@ -426,7 +426,7 @@ export function UserSpaceModal({
             type="button"
             onClick={onClose}
             aria-label="Fermer mon espace"
-            className="p-2 text-[#525C58] hover:text-[#14171A] rounded-lg hover:bg-white cursor-pointer shrink-0"
+            className="p-2 text-[#4B5D55] hover:text-[#13201B] rounded-lg hover:bg-[#E0ECE5] cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -434,16 +434,16 @@ export function UserSpaceModal({
 
         {/* Sub-view Back Header when inside a detail section */}
         {activeTab !== 'menu' && (
-          <div className="px-4 sm:px-6 py-2.5 border-b border-[#E4E7E5] bg-white flex items-center justify-between gap-2">
+          <div className="px-4 sm:px-6 py-2.5 border-b border-[#D3E1D9] bg-[#FFFFFF] flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => setActiveTab('menu')}
-              className="inline-flex items-center gap-1.5 min-h-[38px] px-2 text-xs font-semibold text-[#0F4C3A] hover:bg-[#F7F8F7] rounded-lg transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 min-h-[38px] px-2 text-xs font-semibold text-[#0F4C3A] hover:bg-[#ECF3EF] rounded-lg transition-colors cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" aria-hidden="true" />
               <span>Retour au profil</span>
             </button>
-            <span className="text-xs font-medium text-[#525C58]">
+            <span className="text-xs font-medium text-[#4B5D55]">
               {activeTab === 'profile'
                 ? 'Mon Profil & Photo'
                 : activeTab === 'messages'
@@ -458,38 +458,38 @@ export function UserSpaceModal({
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6">
           {activeTab === 'menu' ? (
-            <div className="divide-y divide-[#F1F3F2] border border-[#E4E7E5] rounded-2xl bg-white overflow-hidden">
+            <div className="divide-y divide-[#E0ECE5] border border-[#D3E1D9] rounded-2xl bg-[#FFFFFF] overflow-hidden">
               <button
                 type="button"
                 onClick={() => setActiveTab('profile')}
-                className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F7F8F7] transition-colors cursor-pointer"
+                className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F3F8F5] transition-colors cursor-pointer"
               >
                 <div className="flex items-center gap-3.5 min-w-0">
                   <div className="w-10 h-10 rounded-xl bg-[#0F4C3A]/10 text-[#0F4C3A] flex items-center justify-center shrink-0">
                     <UserIcon className="w-4 h-4" aria-hidden="true" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-sm font-semibold text-[#14171A]">Mon Profil & Photo</div>
-                    <div className="text-xs text-[#525C58] truncate">
+                    <div className="text-sm font-semibold text-[#13201B]">Mon Profil & Photo</div>
+                    <div className="text-xs text-[#4B5D55] truncate">
                       Modifier identité, quartier, photo et WhatsApp
                     </div>
                   </div>
                 </div>
-                <ChevronRight className="w-4 h-4 text-[#8A9490] shrink-0" aria-hidden="true" />
+                <ChevronRight className="w-4 h-4 text-[#6F8279] shrink-0" aria-hidden="true" />
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab('publications')}
-                className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F7F8F7] transition-colors cursor-pointer"
+                className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F3F8F5] transition-colors cursor-pointer"
               >
                 <div className="flex items-center gap-3.5 min-w-0">
                   <div className="w-10 h-10 rounded-xl bg-[#ECFDF5] text-[#15803D] flex items-center justify-center shrink-0">
                     <Home className="w-4 h-4" aria-hidden="true" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-sm font-semibold text-[#14171A]">Alertes publications dispos</div>
-                    <div className="text-xs text-[#525C58] truncate">
+                    <div className="text-sm font-semibold text-[#13201B]">Alertes publications dispos</div>
+                    <div className="text-xs text-[#4B5D55] truncate">
                       Nouvelles chambres et maisons libres à Kolda
                     </div>
                   </div>
@@ -500,26 +500,26 @@ export function UserSpaceModal({
                       +{unseenPublicationsCount}
                     </span>
                   ) : (
-                    <span className="font-mono text-xs text-[#525C58] tabular-nums">
+                    <span className="font-mono text-xs text-[#4B5D55] tabular-nums">
                       {availableRooms.length}
                     </span>
                   )}
-                  <ChevronRight className="w-4 h-4 text-[#8A9490]" aria-hidden="true" />
+                  <ChevronRight className="w-4 h-4 text-[#6F8279]" aria-hidden="true" />
                 </div>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab('messages')}
-                className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F7F8F7] transition-colors cursor-pointer"
+                className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F3F8F5] transition-colors cursor-pointer"
               >
                 <div className="flex items-center gap-3.5 min-w-0">
                   <div className="w-10 h-10 rounded-xl bg-[#0F4C3A]/10 text-[#0F4C3A] flex items-center justify-center shrink-0">
                     <MessageSquare className="w-4 h-4" aria-hidden="true" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-sm font-semibold text-[#14171A]">Messages & Suivis</div>
-                    <div className="text-xs text-[#525C58] truncate">
+                    <div className="text-sm font-semibold text-[#13201B]">Messages & Suivis</div>
+                    <div className="text-xs text-[#4B5D55] truncate">
                       Chat direct, demandes et notifications perso
                     </div>
                   </div>
@@ -530,35 +530,35 @@ export function UserSpaceModal({
                       {totalMessagesUnread}
                     </span>
                   ) : (
-                    <span className="font-mono text-xs text-[#525C58] tabular-nums">
+                    <span className="font-mono text-xs text-[#4B5D55] tabular-nums">
                       {notifications.length}
                     </span>
                   )}
-                  <ChevronRight className="w-4 h-4 text-[#8A9490]" aria-hidden="true" />
+                  <ChevronRight className="w-4 h-4 text-[#6F8279]" aria-hidden="true" />
                 </div>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab('listings')}
-                className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F7F8F7] transition-colors cursor-pointer"
+                className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F3F8F5] transition-colors cursor-pointer"
               >
                 <div className="flex items-center gap-3.5 min-w-0">
                   <div className="w-10 h-10 rounded-xl bg-[#0F4C3A]/10 text-[#0F4C3A] flex items-center justify-center shrink-0">
                     <Building2 className="w-4 h-4" aria-hidden="true" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-sm font-semibold text-[#14171A]">Mes Publications</div>
-                    <div className="text-xs text-[#525C58] truncate">
+                    <div className="text-sm font-semibold text-[#13201B]">Mes Publications</div>
+                    <div className="text-xs text-[#4B5D55] truncate">
                       Gérer mes chambres et maisons publiées
                     </div>
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <span className="font-mono text-xs font-medium text-[#525C58] tabular-nums">
+                  <span className="font-mono text-xs font-medium text-[#4B5D55] tabular-nums">
                     {myRooms.length}
                   </span>
-                  <ChevronRight className="w-4 h-4 text-[#8A9490]" aria-hidden="true" />
+                  <ChevronRight className="w-4 h-4 text-[#6F8279]" aria-hidden="true" />
                 </div>
               </button>
 
@@ -568,20 +568,20 @@ export function UserSpaceModal({
                   onClose();
                   onOpenPublishRoom();
                 }}
-                className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F7F8F7] transition-colors cursor-pointer"
+                className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F3F8F5] transition-colors cursor-pointer"
               >
                 <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-[#F1F3F2] text-[#0F4C3A] flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 rounded-xl bg-[#E0ECE5] text-[#0F4C3A] flex items-center justify-center shrink-0">
                     <Plus className="w-4 h-4" aria-hidden="true" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-sm font-semibold text-[#14171A]">Publier un logement</div>
-                    <div className="text-xs text-[#525C58] truncate">
+                    <div className="text-sm font-semibold text-[#13201B]">Publier un logement</div>
+                    <div className="text-xs text-[#4B5D55] truncate">
                       Ajouter une chambre ou maison gratuitement
                     </div>
                   </div>
                 </div>
-                <ChevronRight className="w-4 h-4 text-[#8A9490] shrink-0" aria-hidden="true" />
+                <ChevronRight className="w-4 h-4 text-[#6F8279] shrink-0" aria-hidden="true" />
               </button>
 
               {onOpenShare && (
@@ -591,22 +591,22 @@ export function UserSpaceModal({
                     onClose();
                     onOpenShare();
                   }}
-                  className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F7F8F7] transition-colors cursor-pointer"
+                  className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F3F8F5] transition-colors cursor-pointer"
                 >
                   <div className="flex items-center gap-3.5 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-[#F1F3F2] text-[#0F4C3A] flex items-center justify-center shrink-0">
+                    <div className="w-10 h-10 rounded-xl bg-[#E0ECE5] text-[#0F4C3A] flex items-center justify-center shrink-0">
                       <Share2 className="w-4 h-4" aria-hidden="true" />
                     </div>
                     <div className="min-w-0">
-                      <div className="text-sm font-semibold text-[#14171A]">
+                      <div className="text-sm font-semibold text-[#13201B]">
                         Télécharger & Partager l’appli
                       </div>
-                      <div className="text-xs text-[#525C58] truncate">
+                      <div className="text-xs text-[#4B5D55] truncate">
                         WhatsApp, Facebook, TikTok, Instagram
                       </div>
                     </div>
                   </div>
-                  <ChevronRight className="w-4 h-4 text-[#8A9490] shrink-0" aria-hidden="true" />
+                  <ChevronRight className="w-4 h-4 text-[#6F8279] shrink-0" aria-hidden="true" />
                 </button>
               )}
 
@@ -614,22 +614,22 @@ export function UserSpaceModal({
                 href={buildCoordinatorContactUrl()}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F7F8F7] transition-colors"
+                className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F3F8F5] transition-colors"
               >
                 <div className="flex items-center gap-3.5 min-w-0">
                   <div className="w-10 h-10 rounded-xl bg-[#15803D]/12 text-[#15803D] flex items-center justify-center shrink-0">
                     <MessageCircle className="w-4 h-4" aria-hidden="true" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-sm font-semibold text-[#14171A]">
+                    <div className="text-sm font-semibold text-[#13201B]">
                       Liaison WhatsApp ({COORDINATOR_WHATSAPP_DISPLAY})
                     </div>
-                    <div className="text-xs text-[#525C58] truncate">
+                    <div className="text-xs text-[#4B5D55] truncate">
                       Assistance visites et mise en relation
                     </div>
                   </div>
                 </div>
-                <ChevronRight className="w-4 h-4 text-[#8A9490] shrink-0" aria-hidden="true" />
+                <ChevronRight className="w-4 h-4 text-[#6F8279] shrink-0" aria-hidden="true" />
               </a>
 
               {onOpenPrivacy && (
@@ -639,30 +639,30 @@ export function UserSpaceModal({
                     onClose();
                     onOpenPrivacy();
                   }}
-                  className="w-full min-h-[58px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F7F8F7] transition-colors cursor-pointer"
+                  className="w-full min-h-[58px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F3F8F5] transition-colors cursor-pointer"
                 >
                   <div className="flex items-center gap-3.5 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-[#F1F3F2] text-[#525C58] flex items-center justify-center shrink-0">
+                    <div className="w-10 h-10 rounded-xl bg-[#E0ECE5] text-[#4B5D55] flex items-center justify-center shrink-0">
                       <ShieldCheck className="w-4 h-4" aria-hidden="true" />
                     </div>
                     <div className="min-w-0">
-                      <div className="text-sm font-semibold text-[#14171A]">
+                      <div className="text-sm font-semibold text-[#13201B]">
                         Confidentialité & Conditions
                       </div>
-                      <div className="text-xs text-[#525C58] truncate">
+                      <div className="text-xs text-[#4B5D55] truncate">
                         Protection des contacts et règles
                       </div>
                     </div>
                   </div>
-                  <ChevronRight className="w-4 h-4 text-[#8A9490] shrink-0" aria-hidden="true" />
+                  <ChevronRight className="w-4 h-4 text-[#6F8279] shrink-0" aria-hidden="true" />
                 </button>
               )}
             </div>
           ) : activeTab === 'profile' ? (
             <form onSubmit={handleSaveProfile} className="space-y-5">
               {/* Photo Editor */}
-              <div className="p-4 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl flex flex-col sm:flex-row sm:items-center gap-4">
-                <div className="w-20 h-20 rounded-full overflow-hidden border-2 border-white shadow-sm bg-[#0F4C3A] text-white flex items-center justify-center shrink-0">
+              <div className="p-4 bg-[#ECF3EF] border border-[#D3E1D9] rounded-xl flex flex-col sm:flex-row sm:items-center gap-4">
+                <div className="w-20 h-20 rounded-full overflow-hidden border-2 border-[#FFFFFF] shadow-sm bg-[#0F4C3A] text-white flex items-center justify-center shrink-0">
                   {photoUrl ? (
                     <img
                       src={photoUrl}
@@ -677,10 +677,10 @@ export function UserSpaceModal({
 
                 <div className="flex-1 space-y-2">
                   <div>
-                    <h3 className="text-sm font-semibold text-[#14171A]">
+                    <h3 className="text-sm font-semibold text-[#13201B]">
                       Photo de profil personnelle
                     </h3>
-                    <p className="text-xs text-[#525C58]">
+                    <p className="text-xs text-[#4B5D55]">
                       Ajoutez ou modifiez votre portrait depuis la caméra ou votre galerie.
                     </p>
                   </div>
@@ -697,7 +697,7 @@ export function UserSpaceModal({
                       type="button"
                       disabled={processingPhoto}
                       onClick={() => fileInputRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-[#E4E7E5] text-[#14171A] text-xs font-medium rounded-lg hover:bg-[#F1F3F2] cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#FFFFFF] border border-[#D3E1D9] text-[#13201B] text-xs font-medium rounded-lg hover:bg-[#E0ECE5] cursor-pointer"
                     >
                       <ImagePlus className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
                       <span>{processingPhoto ? 'Traitement...' : 'Choisir dans la galerie'}</span>
@@ -706,7 +706,7 @@ export function UserSpaceModal({
                     <button
                       type="button"
                       onClick={cameraOpen ? stopCamera : handleOpenCamera}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-[#E4E7E5] text-[#14171A] text-xs font-medium rounded-lg hover:bg-[#F1F3F2] cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#FFFFFF] border border-[#D3E1D9] text-[#13201B] text-xs font-medium rounded-lg hover:bg-[#E0ECE5] cursor-pointer"
                     >
                       <Camera className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
                       <span>{cameraOpen ? 'Fermer caméra' : 'Prendre un selfie'}</span>
@@ -717,7 +717,7 @@ export function UserSpaceModal({
                         <button
                           type="button"
                           onClick={() => setEditingProfilePhoto(photoUrl)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-[#E4E7E5] text-[#0F4C3A] text-xs font-medium rounded-lg hover:bg-[#F1F3F2] cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#FFFFFF] border border-[#D3E1D9] text-[#0F4C3A] text-xs font-medium rounded-lg hover:bg-[#E0ECE5] cursor-pointer"
                         >
                           <Crop className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>Rogner / Modifier</span>
@@ -765,7 +765,7 @@ export function UserSpaceModal({
 
               <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5">
                 <div className="min-w-0">
-                  <label htmlFor="sp-first" className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1 truncate">
+                  <label htmlFor="sp-first" className="block text-[11px] sm:text-xs font-medium text-[#13201B] mb-1 truncate">
                     Prénom
                   </label>
                   <input
@@ -777,11 +777,11 @@ export function UserSpaceModal({
                       const remaining = Math.max(0, MAX_ALLOWED_DIGITS - countDigits(lastName));
                       setFirstName(clampToMaxDigits(e.target.value, remaining));
                     }}
-                    className="w-full min-w-0 px-2.5 sm:px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-[13px] sm:text-sm text-[#14171A]"
+                    className="w-full min-w-0 px-2.5 sm:px-3 py-2 bg-[#ECF3EF] border border-[#D3E1D9] focus:bg-[#FFFFFF] rounded-xl text-[13px] sm:text-sm text-[#13201B]"
                   />
                 </div>
                 <div className="min-w-0">
-                  <label htmlFor="sp-last" className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1 truncate">
+                  <label htmlFor="sp-last" className="block text-[11px] sm:text-xs font-medium text-[#13201B] mb-1 truncate">
                     Nom
                   </label>
                   <input
@@ -793,19 +793,19 @@ export function UserSpaceModal({
                       const remaining = Math.max(0, MAX_ALLOWED_DIGITS - countDigits(firstName));
                       setLastName(clampToMaxDigits(e.target.value, remaining));
                     }}
-                    className="w-full min-w-0 px-2.5 sm:px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-[13px] sm:text-sm text-[#14171A]"
+                    className="w-full min-w-0 px-2.5 sm:px-3 py-2 bg-[#ECF3EF] border border-[#D3E1D9] focus:bg-[#FFFFFF] rounded-xl text-[13px] sm:text-sm text-[#13201B]"
                   />
                 </div>
 
                 <div className="min-w-0">
-                  <label htmlFor="sp-region" className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1 truncate">
+                  <label htmlFor="sp-region" className="block text-[11px] sm:text-xs font-medium text-[#13201B] mb-1 truncate">
                     Région
                   </label>
                   <select
                     id="sp-region"
                     value={region}
                     onChange={(e) => setRegion(e.target.value)}
-                    className="w-full min-w-0 px-2 sm:px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-[13px] sm:text-sm text-[#14171A]"
+                    className="w-full min-w-0 px-2 sm:px-3 py-2 bg-[#ECF3EF] border border-[#D3E1D9] focus:bg-[#FFFFFF] rounded-xl text-[13px] sm:text-sm text-[#13201B]"
                   >
                     {SENEGAL_REGIONS.map((r) => (
                       <option key={r} value={r}>
@@ -816,7 +816,7 @@ export function UserSpaceModal({
                 </div>
 
                 <div className="min-w-0">
-                  <label htmlFor="sp-quartier" className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1 truncate">
+                  <label htmlFor="sp-quartier" className="block text-[11px] sm:text-xs font-medium text-[#13201B] mb-1 truncate">
                     Quartier
                   </label>
                   {region === 'Kolda' ? (
@@ -824,7 +824,7 @@ export function UserSpaceModal({
                       id="sp-quartier"
                       value={neighborhoodSelect}
                       onChange={(e) => setNeighborhoodSelect(e.target.value)}
-                      className="w-full min-w-0 px-2 sm:px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-[13px] sm:text-sm text-[#14171A]"
+                      className="w-full min-w-0 px-2 sm:px-3 py-2 bg-[#ECF3EF] border border-[#D3E1D9] focus:bg-[#FFFFFF] rounded-xl text-[13px] sm:text-sm text-[#13201B]"
                     >
                       {KOLDA_QUARTIERS.map((q) => (
                         <option key={q} value={q}>
@@ -839,14 +839,14 @@ export function UserSpaceModal({
                       required
                       value={customNeighborhood}
                       onChange={(e) => setCustomNeighborhood(e.target.value)}
-                      className="w-full min-w-0 px-2.5 sm:px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-[13px] sm:text-sm text-[#14171A]"
+                      className="w-full min-w-0 px-2.5 sm:px-3 py-2 bg-[#ECF3EF] border border-[#D3E1D9] focus:bg-[#FFFFFF] rounded-xl text-[13px] sm:text-sm text-[#13201B]"
                     />
                   )}
                 </div>
 
                 {region === 'Kolda' && neighborhoodSelect === 'Autre quartier' && (
                   <div className="col-span-2">
-                    <label htmlFor="sp-custom-quartier" className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1">
+                    <label htmlFor="sp-custom-quartier" className="block text-[11px] sm:text-xs font-medium text-[#13201B] mb-1">
                       Précisez votre quartier
                     </label>
                     <input
@@ -855,13 +855,13 @@ export function UserSpaceModal({
                       required
                       value={customNeighborhood}
                       onChange={(e) => setCustomNeighborhood(e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A]"
+                      className="w-full px-3 py-2 bg-[#ECF3EF] border border-[#D3E1D9] focus:bg-[#FFFFFF] rounded-xl text-sm text-[#13201B]"
                     />
                   </div>
                 )}
 
                 <div className="min-w-0">
-                  <label htmlFor="sp-birthdate" className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1 truncate">
+                  <label htmlFor="sp-birthdate" className="block text-[11px] sm:text-xs font-medium text-[#13201B] mb-1 truncate">
                     Date de naissance
                   </label>
                   <input
@@ -870,11 +870,11 @@ export function UserSpaceModal({
                     required
                     value={birthDate}
                     onChange={(e) => setBirthDate(e.target.value)}
-                    className="w-full min-w-0 px-2 sm:px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-[12px] sm:text-sm font-mono tabular-nums text-[#14171A]"
+                    className="w-full min-w-0 px-2 sm:px-3 py-2 bg-[#ECF3EF] border border-[#D3E1D9] focus:bg-[#FFFFFF] rounded-xl text-[12px] sm:text-sm font-mono tabular-nums text-[#13201B]"
                   />
                 </div>
                 <div className="min-w-0">
-                  <label htmlFor="sp-birthplace" className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1 truncate">
+                  <label htmlFor="sp-birthplace" className="block text-[11px] sm:text-xs font-medium text-[#13201B] mb-1 truncate">
                     Lieu de naissance
                   </label>
                   <input
@@ -883,19 +883,19 @@ export function UserSpaceModal({
                     required
                     value={birthPlace}
                     onChange={(e) => setBirthPlace(e.target.value)}
-                    className="w-full min-w-0 px-2.5 sm:px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-[13px] sm:text-sm text-[#14171A]"
+                    className="w-full min-w-0 px-2.5 sm:px-3 py-2 bg-[#ECF3EF] border border-[#D3E1D9] focus:bg-[#FFFFFF] rounded-xl text-[13px] sm:text-sm text-[#13201B]"
                   />
                 </div>
 
                 <div className="col-span-2 sm:col-span-1 min-w-0">
-                  <label htmlFor="sp-role" className="block text-xs font-medium text-[#14171A] mb-1">
+                  <label htmlFor="sp-role" className="block text-xs font-medium text-[#13201B] mb-1">
                     Profil sur la plateforme
                   </label>
                   <select
                     id="sp-role"
                     value={role}
                     onChange={(e) => setRole(e.target.value as UserRole)}
-                    className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A]"
+                    className="w-full px-3 py-2 bg-[#ECF3EF] border border-[#D3E1D9] focus:bg-[#FFFFFF] rounded-xl text-sm text-[#13201B]"
                   >
                     <option value="locataire">Locataire (recherche de chambre)</option>
                     <option value="bailleur">Propriétaire bailleur (mise en location)</option>
@@ -903,7 +903,7 @@ export function UserSpaceModal({
                 </div>
 
                 <div className="col-span-2 sm:col-span-1 min-w-0">
-                  <label htmlFor="sp-email" className="block text-xs font-medium text-[#14171A] mb-1">
+                  <label htmlFor="sp-email" className="block text-xs font-medium text-[#13201B] mb-1">
                     Adresse Gmail / e-mail de contact
                   </label>
                   <input
@@ -912,16 +912,16 @@ export function UserSpaceModal({
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="exemple@gmail.com"
-                    className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A]"
+                    className="w-full px-3 py-2 bg-[#ECF3EF] border border-[#D3E1D9] focus:bg-[#FFFFFF] rounded-xl text-sm text-[#13201B]"
                   />
                 </div>
               </div>
 
               {/* WhatsApp Number Declaration (Official verification badge is admin-controlled) */}
-              <div className="p-4 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl space-y-2">
-                <label htmlFor="sp-phone" className="block text-xs font-medium text-[#14171A]">
+              <div className="p-4 bg-[#ECF3EF] border border-[#D3E1D9] rounded-xl space-y-2">
+                <label htmlFor="sp-phone" className="block text-xs font-medium text-[#13201B]">
                   Votre numéro WhatsApp personnel{' '}
-                  <span className={phoneVerified ? 'text-[#15803D]' : 'text-[#525C58]'}>
+                  <span className={phoneVerified ? 'text-[#15803D]' : 'text-[#4B5D55]'}>
                     {phoneVerified ? '· Vérifié par l’administration' : '· Déclaré'}
                   </span>
                 </label>
@@ -940,10 +940,10 @@ export function UserSpaceModal({
                     }
                   }}
                   placeholder="Ex : 77 123 45 67"
-                  className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm font-mono tabular-nums text-[#14171A]"
+                  className="w-full px-3 py-2 bg-[#FFFFFF] border border-[#D3E1D9] rounded-xl text-sm font-mono tabular-nums text-[#13201B]"
                 />
                 {!phoneVerified && phone.trim().length >= 8 && (
-                  <p className="text-[11px] text-[#525C58] leading-relaxed">
+                  <p className="text-[11px] text-[#4B5D55] leading-relaxed">
                     Ce numéro reste confidentiel. La mention « Vérifié » est accordée uniquement par l’administration après contact via la liaison {COORDINATOR_WHATSAPP_DISPLAY}.
                   </p>
                 )}
@@ -977,7 +977,7 @@ export function UserSpaceModal({
               <div
                 role="tablist"
                 aria-label="Filtrer les notifications"
-                className="grid grid-cols-2 gap-1.5 p-1 bg-[#F1F3F2] rounded-xl border border-[#E4E7E5]"
+                className="grid grid-cols-2 gap-1.5 p-1 bg-[#E0ECE5] rounded-xl border border-[#D3E1D9]"
               >
                 <button
                   type="button"
@@ -986,8 +986,8 @@ export function UserSpaceModal({
                   onClick={() => setActiveTab('messages')}
                   className={`min-h-[40px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                     activeTab === 'messages'
-                      ? 'bg-white text-[#0F4C3A] shadow-xs'
-                      : 'text-[#525C58] hover:text-[#14171A]'
+                      ? 'bg-[#FFFFFF] text-[#0F4C3A] shadow-xs'
+                      : 'text-[#4B5D55] hover:text-[#13201B]'
                   }`}
                 >
                   <MessageSquare className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -1005,8 +1005,8 @@ export function UserSpaceModal({
                   onClick={() => setActiveTab('publications')}
                   className={`min-h-[40px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                     activeTab === 'publications'
-                      ? 'bg-white text-[#15803D] shadow-xs'
-                      : 'text-[#525C58] hover:text-[#14171A]'
+                      ? 'bg-[#FFFFFF] text-[#15803D] shadow-xs'
+                      : 'text-[#4B5D55] hover:text-[#13201B]'
                   }`}
                 >
                   <Home className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -1016,7 +1016,7 @@ export function UserSpaceModal({
                       +{unseenPublicationsCount > 99 ? '99+' : unseenPublicationsCount}
                     </span>
                   ) : (
-                    <span className="text-[11px] font-mono text-[#6B7672] tabular-nums">
+                    <span className="text-[11px] font-mono text-[#6F8279] tabular-nums">
                       ({availableRooms.length})
                     </span>
                   )}
@@ -1053,7 +1053,7 @@ export function UserSpaceModal({
                       </span>
                     )}
                     {notifPermission === 'denied' && (
-                      <span className="text-[11px] text-[#525C58]">
+                      <span className="text-[11px] text-[#4B5D55]">
                         Alertes bloquées : autorisez-les dans les réglages du navigateur.
                       </span>
                     )}
@@ -1071,7 +1071,7 @@ export function UserSpaceModal({
                           setMarkingAllRead(false);
                         }
                       }}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#F1F3F2] hover:bg-[#E4E7E5] text-[#14171A] text-xs font-medium rounded-lg transition-colors disabled:opacity-60 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#E0ECE5] hover:bg-[#D3E1D9] text-[#13201B] text-xs font-medium rounded-lg transition-colors disabled:opacity-60 cursor-pointer"
                     >
                       <CheckCheck className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
                       <span>{markingAllRead ? 'Mise à jour...' : 'Tout marquer comme lu'}</span>
@@ -1108,12 +1108,12 @@ export function UserSpaceModal({
                   </div>
 
                   {availableRooms.length === 0 ? (
-                    <div className="p-8 text-center border border-[#E4E7E5] rounded-xl bg-white">
-                      <Home className="w-6 h-6 text-[#8A9490] mx-auto mb-2" aria-hidden="true" />
-                      <p className="text-sm font-medium text-[#14171A]">
+                    <div className="p-8 text-center border border-[#D3E1D9] rounded-xl bg-[#FFFFFF]">
+                      <Home className="w-6 h-6 text-[#6F8279] mx-auto mb-2" aria-hidden="true" />
+                      <p className="text-sm font-medium text-[#13201B]">
                         Aucune publication disponible pour le moment
                       </p>
-                      <p className="mt-1 text-xs text-[#525C58]">
+                      <p className="mt-1 text-xs text-[#4B5D55]">
                         Dès qu’une nouvelle chambre ou maison est publiée, elle apparaîtra ici et sur votre téléphone.
                       </p>
                     </div>
@@ -1137,18 +1137,18 @@ export function UserSpaceModal({
                             className={`w-full p-3 border rounded-xl text-left flex items-center gap-3 transition-colors cursor-pointer ${
                               isNewPub
                                 ? 'bg-[#ECFDF5]/60 border-[#15803D]/45 hover:bg-[#ECFDF5]'
-                                : 'bg-white border-[#E4E7E5] hover:border-[#0F4C3A]/40 hover:bg-[#F7F8F7]'
+                                : 'bg-[#FFFFFF] border-[#D3E1D9] hover:border-[#0F4C3A]/40 hover:bg-[#ECF3EF]'
                             }`}
                           >
                             <img
                               src={room.imageUrl}
                               alt={room.title}
                               referrerPolicy="no-referrer"
-                              className="w-16 h-16 rounded-lg object-cover bg-[#F1F3F2] shrink-0"
+                              className="w-16 h-16 rounded-lg object-cover bg-[#E0ECE5] shrink-0"
                             />
                             <div className="flex-1 min-w-0 space-y-0.5">
                               <div className="flex items-center gap-1.5 min-w-0">
-                                <span className="text-sm font-semibold text-[#14171A] truncate">
+                                <span className="text-sm font-semibold text-[#13201B] truncate">
                                   {room.title}
                                 </span>
                                 {isNewPub && (
@@ -1157,7 +1157,7 @@ export function UserSpaceModal({
                                   </span>
                                 )}
                               </div>
-                              <div className="flex items-center gap-1 text-xs text-[#525C58] truncate">
+                              <div className="flex items-center gap-1 text-xs text-[#4B5D55] truncate">
                                 <MapPin className="w-3 h-3 text-[#0F4C3A] shrink-0" aria-hidden="true" />
                                 <span className="truncate">{room.neighborhood}</span>
                                 <span aria-hidden="true">·</span>
@@ -1173,7 +1173,7 @@ export function UserSpaceModal({
                                   </span>
                                 )}
                                 {room.createdAtMs && room.createdAtMs > 0 && (
-                                  <span className="text-[11px] text-[#8A9490] tabular-nums">
+                                  <span className="text-[11px] text-[#6F8279] tabular-nums">
                                     ·{' '}
                                     {new Date(room.createdAtMs).toLocaleDateString('fr-FR', {
                                       day: '2-digit',
@@ -1183,7 +1183,7 @@ export function UserSpaceModal({
                                 )}
                               </div>
                             </div>
-                            <ChevronRight className="w-4 h-4 text-[#8A9490] shrink-0" aria-hidden="true" />
+                            <ChevronRight className="w-4 h-4 text-[#6F8279] shrink-0" aria-hidden="true" />
                           </button>
                         );
                       })}
@@ -1202,7 +1202,7 @@ export function UserSpaceModal({
                       className={`w-full p-3.5 rounded-xl flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
                         chatUnreadCount > 0
                           ? 'bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white'
-                          : 'bg-white border border-[#E4E7E5] hover:border-[#0F4C3A]/40 text-[#14171A]'
+                          : 'bg-[#FFFFFF] border border-[#D3E1D9] hover:border-[#0F4C3A]/40 text-[#13201B]'
                       }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
@@ -1220,7 +1220,7 @@ export function UserSpaceModal({
                           </div>
                           <div
                             className={`text-[11px] truncate ${
-                              chatUnreadCount > 0 ? 'text-white/80' : 'text-[#525C58]'
+                              chatUnreadCount > 0 ? 'text-white/80' : 'text-[#4B5D55]'
                             }`}
                           >
                             SMS, vocaux, photos, vidéos et documents
@@ -1237,18 +1237,18 @@ export function UserSpaceModal({
                     </button>
                   )}
 
-                  <div className="p-3.5 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl text-xs text-[#525C58] leading-relaxed">
-                    <strong className="text-[#14171A]">Mise en relation sécurisée :</strong> lorsqu’un locataire s’intéresse à l’une de vos chambres, vous recevez ici son prénom et son besoin sans divulgation de numéros personnels. Répondez uniquement via la liaison{' '}
-                    <span className="font-mono font-semibold text-[#14171A]">{COORDINATOR_WHATSAPP_DISPLAY}</span>.
+                  <div className="p-3.5 bg-[#ECF3EF] border border-[#D3E1D9] rounded-xl text-xs text-[#4B5D55] leading-relaxed">
+                    <strong className="text-[#13201B]">Mise en relation sécurisée :</strong> lorsqu’un locataire s’intéresse à l’une de vos chambres, vous recevez ici son prénom et son besoin sans divulgation de numéros personnels. Répondez uniquement via la liaison{' '}
+                    <span className="font-mono font-semibold text-[#13201B]">{COORDINATOR_WHATSAPP_DISPLAY}</span>.
                   </div>
 
                   {notifications.length === 0 ? (
-                    <div className="p-8 text-center border border-[#E4E7E5] rounded-xl bg-white">
-                      <Bell className="w-6 h-6 text-[#8A9490] mx-auto mb-2" aria-hidden="true" />
-                      <p className="text-sm font-medium text-[#14171A]">
+                    <div className="p-8 text-center border border-[#D3E1D9] rounded-xl bg-[#FFFFFF]">
+                      <Bell className="w-6 h-6 text-[#6F8279] mx-auto mb-2" aria-hidden="true" />
+                      <p className="text-sm font-medium text-[#13201B]">
                         Aucun message reçu pour l’instant
                       </p>
-                      <p className="mt-1 text-xs text-[#525C58]">
+                      <p className="mt-1 text-xs text-[#4B5D55]">
                         Vos suivis de demandes et confirmations de compte apparaîtront ici en temps réel.
                       </p>
                     </div>
@@ -1259,26 +1259,26 @@ export function UserSpaceModal({
                       key={notif.id}
                       className={`p-4 border rounded-xl transition-colors ${
                         notif.read
-                          ? 'bg-white border-[#E4E7E5]'
+                          ? 'bg-[#FFFFFF] border-[#D3E1D9]'
                           : 'bg-[#0F4C3A]/[0.03] border-[#0F4C3A]/35'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="space-y-1 min-w-0">
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-                            <span className="font-semibold text-[#14171A]">
+                            <span className="font-semibold text-[#13201B]">
                               {notif.roomTitle}
                             </span>
                             {!notif.read && (
                               <span className="font-medium text-[#0F4C3A]">· Nouveau</span>
                             )}
                             {notif.rentalDuration !== 'info' && (
-                              <span className="text-[#525C58]">
+                              <span className="text-[#4B5D55]">
                                 · {RENTAL_DURATION_LABELS[notif.rentalDuration]}
                               </span>
                             )}
                             {notif.createdAtMs > 0 && (
-                              <span className="text-[#8A9490] tabular-nums">
+                              <span className="text-[#6F8279] tabular-nums">
                                 ·{' '}
                                 {new Date(notif.createdAtMs).toLocaleDateString('fr-FR', {
                                   day: '2-digit',
@@ -1289,7 +1289,7 @@ export function UserSpaceModal({
                               </span>
                             )}
                           </div>
-                          <p className="text-sm text-[#14171A] leading-relaxed">
+                          <p className="text-sm text-[#13201B] leading-relaxed">
                             {notif.message}
                           </p>
                         </div>
@@ -1309,7 +1309,7 @@ export function UserSpaceModal({
                             type="button"
                             onClick={() => onDeleteNotification(notif.id)}
                             title="Supprimer ce message"
-                            className="p-1.5 text-[#8A9490] hover:text-[#8C3B2B] rounded-lg cursor-pointer"
+                            className="p-1.5 text-[#6F8279] hover:text-[#8C3B2B] rounded-lg cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -1317,7 +1317,7 @@ export function UserSpaceModal({
                       </div>
 
                       {notif.type === 'inquiry_interest' && (
-                        <div className="mt-3 pt-3 border-t border-[#E4E7E5] flex flex-wrap items-center gap-2">
+                        <div className="mt-3 pt-3 border-t border-[#D3E1D9] flex flex-wrap items-center gap-2">
                           <a
                             href={buildCoordinatorInterestResponseUrl(notif)}
                             target="_blank"
@@ -1338,7 +1338,7 @@ export function UserSpaceModal({
                               href={buildOwnWhatsappAlertCopyUrl(phone, notif)}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#F1F3F2] text-[#14171A] text-xs font-medium rounded-lg hover:bg-[#E4E7E5] transition-colors"
+                              className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#E0ECE5] text-[#13201B] text-xs font-medium rounded-lg hover:bg-[#D3E1D9] transition-colors"
                             >
                               <ExternalLink className="w-3.5 h-3.5 text-[#15803D]" aria-hidden="true" />
                               <span>Garder l’alerte sur mon WhatsApp</span>
@@ -1356,7 +1356,7 @@ export function UserSpaceModal({
           ) : (
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-3">
-                <p className="text-xs sm:text-sm text-[#525C58]">
+                <p className="text-xs sm:text-sm text-[#4B5D55]">
                   Vos dernières chambres et maisons publiées sur Le Labyrinthe Kolda.
                 </p>
                 <button
@@ -1373,11 +1373,11 @@ export function UserSpaceModal({
               </div>
 
               {myRooms.length === 0 ? (
-                <div className="p-8 text-center border border-[#E4E7E5] rounded-xl bg-[#F7F8F7]">
-                  <p className="text-sm font-medium text-[#14171A]">
+                <div className="p-8 text-center border border-[#D3E1D9] rounded-xl bg-[#ECF3EF]">
+                  <p className="text-sm font-medium text-[#13201B]">
                     Vous n’avez pas encore publié de chambre ou maison
                   </p>
-                  <p className="mt-1 text-xs text-[#525C58]">
+                  <p className="mt-1 text-xs text-[#4B5D55]">
                     Ajoutez votre bien gratuitement : les demandes arrivent ici et via la liaison {COORDINATOR_WHATSAPP_DISPLAY}.
                   </p>
                 </div>
@@ -1386,14 +1386,14 @@ export function UserSpaceModal({
                   {myRooms.map((room) => (
                     <div
                       key={room.id}
-                      className="p-3.5 border border-[#E4E7E5] rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white"
+                      className="p-3.5 border border-[#D3E1D9] rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#FFFFFF]"
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <img
                           src={room.imageUrl}
                           alt={room.title}
                           referrerPolicy="no-referrer"
-                          className="w-16 h-16 rounded-lg object-cover bg-[#F1F3F2] shrink-0"
+                          className="w-16 h-16 rounded-lg object-cover bg-[#E0ECE5] shrink-0"
                         />
                         <div className="min-w-0">
                           <button
@@ -1402,17 +1402,17 @@ export function UserSpaceModal({
                               onClose();
                               onInspectRoom(room);
                             }}
-                            className="text-sm font-semibold text-[#14171A] hover:text-[#0F4C3A] hover:underline truncate block text-left cursor-pointer"
+                            className="text-sm font-semibold text-[#13201B] hover:text-[#0F4C3A] hover:underline truncate block text-left cursor-pointer"
                           >
                             {room.title}
                           </button>
-                          <div className="mt-0.5 text-xs text-[#525C58]">
+                          <div className="mt-0.5 text-xs text-[#4B5D55]">
                             {room.neighborhood} ·{' '}
-                            <span className="font-mono font-medium text-[#14171A] tabular-nums">
+                            <span className="font-mono font-medium text-[#13201B] tabular-nums">
                               {formatFcfa(room.priceMonthFcfa)}/mois
                             </span>
                           </div>
-                          <div className="mt-0.5 text-[11px] text-[#525C58]">
+                          <div className="mt-0.5 text-[11px] text-[#4B5D55]">
                             <span className={room.available ? 'text-[#15803D] font-medium' : 'text-[#8C3B2B]'}>
                               {room.available ? 'Disponible' : 'Occupée'}
                             </span>
@@ -1427,7 +1427,7 @@ export function UserSpaceModal({
                         <button
                           type="button"
                           onClick={() => onToggleRoomAvailability(room)}
-                          className="px-3 py-1.5 bg-[#F1F3F2] text-[#14171A] text-xs font-medium rounded-lg hover:bg-[#E4E7E5] cursor-pointer"
+                          className="px-3 py-1.5 bg-[#E0ECE5] text-[#13201B] text-xs font-medium rounded-lg hover:bg-[#D3E1D9] cursor-pointer"
                         >
                           {room.available ? 'Marquer occupée' : 'Remettre libre'}
                         </button>
@@ -1435,7 +1435,7 @@ export function UserSpaceModal({
                           type="button"
                           onClick={() => onDeleteRoom(room)}
                           aria-label={`Supprimer ${room.title}`}
-                          className="p-2 text-[#525C58] hover:text-[#8C3B2B] rounded-lg hover:bg-[#F7F8F7] cursor-pointer"
+                          className="p-2 text-[#4B5D55] hover:text-[#8C3B2B] rounded-lg hover:bg-[#E0ECE5] cursor-pointer"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -1449,7 +1449,7 @@ export function UserSpaceModal({
         </div>
 
         {/* Pinned Bottom Red Sign Out Bar */}
-        <div className="p-4 border-t border-[#E4E7E5] bg-white shrink-0">
+        <div className="p-4 border-t border-[#D3E1D9] bg-[#FFFFFF] shrink-0">
           <button
             type="button"
             onClick={onSignOut}

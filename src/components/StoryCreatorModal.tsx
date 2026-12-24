@@ -1070,7 +1070,7 @@ export function StoryCreatorModal({
                 )}
 
                 {selectedRoom && (
-                  <div className="w-full max-w-[270px] p-2 rounded-2xl bg-white/95 text-[#14171A] shadow-xl flex items-center gap-2.5">
+                  <div className="w-full max-w-[270px] p-2 rounded-2xl bg-[#FFFFFF]/95 text-[#13201B] shadow-xl flex items-center gap-2.5">
                     {selectedRoom.imageUrl ? (
                       <img
                         src={selectedRoom.imageUrl}
@@ -1190,16 +1190,16 @@ export function StoryCreatorModal({
         </div>
       ) : (
         <div
-          className="bg-white w-full h-full sm:h-auto sm:max-h-[92vh] sm:max-w-2xl sm:rounded-2xl border border-[#E4E7E5] shadow-2xl overflow-hidden flex flex-col"
+          className="bg-[#FFFFFF] w-full h-full sm:h-auto sm:max-h-[92vh] sm:max-w-2xl sm:rounded-2xl border border-[#D3E1D9] shadow-2xl overflow-hidden flex flex-col"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Compact Header */}
-          <div className="px-4 py-3 border-b border-[#E4E7E5] flex items-center justify-between gap-3 bg-white shrink-0">
+          <div className="px-4 py-3 border-b border-[#D3E1D9] flex items-center justify-between gap-3 bg-[#FFFFFF] shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
               <span className="w-8 h-8 rounded-xl bg-gradient-to-tr from-[#0F4C3A] via-[#15803D] to-[#D97706] text-white flex items-center justify-center shrink-0">
                 <Film className="w-4 h-4" aria-hidden="true" />
               </span>
-              <h2 className="text-sm sm:text-base font-bold text-[#14171A] truncate">
+              <h2 className="text-sm sm:text-base font-bold text-[#13201B] truncate">
                 Nouvelle story · 24 h
               </h2>
               {storyType === 'photo' && photoItems.length > 0 && (
@@ -1211,7 +1211,7 @@ export function StoryCreatorModal({
             <button
               type="button"
               onClick={onClose}
-              className="w-10 h-10 flex items-center justify-center rounded-lg text-[#525C58] hover:text-[#14171A] hover:bg-[#F1F3F2] transition-colors cursor-pointer shrink-0"
+              className="w-10 h-10 flex items-center justify-center rounded-lg text-[#4B5D55] hover:text-[#13201B] hover:bg-[#E0ECE5] transition-colors cursor-pointer shrink-0"
               aria-label="Fermer"
             >
               <X className="w-5 h-5" aria-hidden="true" />
@@ -1221,7 +1221,7 @@ export function StoryCreatorModal({
           {/* Streamlined Content */}
           <form onSubmit={(e) => void handleVerifyThenOpenPreview(e)} className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
             {/* Format Tabs (Compact) */}
-            <div className="grid grid-cols-3 gap-1 p-1 bg-[#F1F3F2] rounded-xl" role="tablist">
+            <div className="grid grid-cols-3 gap-1 p-1 bg-[#E0ECE5] rounded-xl" role="tablist">
               {(
                 [
                   { id: 'photo', label: 'Photo', Icon: Camera },
@@ -1241,8 +1241,8 @@ export function StoryCreatorModal({
                   }}
                   className={`min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                     storyType === id
-                      ? 'bg-white text-[#0F4C3A] shadow-sm'
-                      : 'text-[#525C58] hover:text-[#14171A]'
+                      ? 'bg-[#FFFFFF] text-[#0F4C3A] shadow-sm'
+                      : 'text-[#4B5D55] hover:text-[#13201B]'
                   }`}
                 >
                   <Icon className="w-4 h-4" aria-hidden="true" />
@@ -1277,7 +1277,7 @@ export function StoryCreatorModal({
                       else if (storyType === 'video') videoInputRef.current?.click();
                     }
                   }}
-                  className={`relative w-full max-w-[215px] aspect-[9/16] rounded-3xl overflow-hidden shadow-lg border border-[#14171A]/15 ${currentBg.gradientClass} flex flex-col justify-between ${
+                  className={`relative w-full max-w-[215px] aspect-[9/16] rounded-3xl overflow-hidden shadow-lg border border-[#13201B]/15 ${currentBg.gradientClass} flex flex-col justify-between ${
                     storyType !== 'text'
                       ? 'cursor-pointer hover:ring-2 hover:ring-[#0F4C3A]/60 active:scale-[0.99] transition-all'
                       : ''
@@ -1394,7 +1394,7 @@ export function StoryCreatorModal({
                       </p>
                     )}
                     {selectedRoom && (
-                      <div className="px-2 py-1 rounded-lg bg-white/90 text-[#14171A] flex items-center gap-1.5 shadow">
+                      <div className="px-2 py-1 rounded-lg bg-[#FFFFFF]/90 text-[#13201B] flex items-center gap-1.5 shadow">
                         <Building2 className="w-3 h-3 text-[#0F4C3A] shrink-0" aria-hidden="true" />
                         <p className="text-[9.5px] font-bold truncate flex-1">{selectedRoom.title}</p>
                       </div>
@@ -1412,103 +1412,103 @@ export function StoryCreatorModal({
                           <button
                             type="button"
                             onClick={() => setActivePhotoIdx(idx)}
-                            className={`w-11 h-14 rounded-lg overflow-hidden border-2 transition cursor-pointer ${
-                              active
-                                ? 'border-[#0F4C3A] ring-2 ring-[#0F4C3A]/20'
-                                : 'border-[#E4E7E5] opacity-80 hover:opacity-100'
-                            }`}
-                            aria-label={`Sélectionner la photo ${idx + 1}`}
-                          >
-                            <img
-                              src={item.dataUrl}
-                              alt={`Photo ${idx + 1}`}
-                              className="w-full h-full object-cover"
-                            />
-                            <span className="absolute bottom-0.5 left-0.5 px-1 rounded bg-black/65 text-white text-[9px] font-bold tabular-nums">
-                              {idx + 1}
-                            </span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleRemovePhotoAt(idx)}
-                            aria-label={`Retirer la photo ${idx + 1}`}
-                            className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-[#14171A] text-white flex items-center justify-center shadow cursor-pointer hover:bg-[#8C3B2B]"
-                          >
-                            <X className="w-2.5 h-2.5" />
-                          </button>
-                        </div>
-                      );
-                    })}
-                    {photoItems.length < MAX_STORY_PHOTOS_BATCH && (
+                              className={`w-11 h-14 rounded-lg overflow-hidden border-2 transition cursor-pointer ${
+                                active
+                                  ? 'border-[#0F4C3A] ring-2 ring-[#0F4C3A]/20'
+                                  : 'border-[#D3E1D9] opacity-80 hover:opacity-100'
+                              }`}
+                              aria-label={`Sélectionner la photo ${idx + 1}`}
+                            >
+                              <img
+                                src={item.dataUrl}
+                                alt={`Photo ${idx + 1}`}
+                                className="w-full h-full object-cover"
+                              />
+                              <span className="absolute bottom-0.5 left-0.5 px-1 rounded bg-black/65 text-white text-[9px] font-bold tabular-nums">
+                                {idx + 1}
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRemovePhotoAt(idx)}
+                              aria-label={`Retirer la photo ${idx + 1}`}
+                              className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-[#13201B] text-white flex items-center justify-center shadow cursor-pointer hover:bg-[#8C3B2B]"
+                            >
+                              <X className="w-2.5 h-2.5" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                      {photoItems.length < MAX_STORY_PHOTOS_BATCH && (
+                        <button
+                          type="button"
+                          disabled={processingMedia}
+                          onClick={() => photoInputRef.current?.click()}
+                          title="Ajouter une autre photo sans publier"
+                          aria-label="Ajouter une autre photo"
+                          className="w-11 h-14 rounded-lg border-2 border-dashed border-[#0F4C3A]/45 hover:border-[#0F4C3A] bg-[#0F4C3A]/[0.05] text-[#0F4C3A] flex flex-col items-center justify-center gap-0.5 shrink-0 cursor-pointer"
+                        >
+                          <Plus className="w-4 h-4" aria-hidden="true" />
+                          <span className="text-[8.5px] font-bold">Photo</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Quick Camera / Add / Retouch Row */}
+                  {storyType === 'photo' && (
+                    <div className="flex flex-wrap items-center justify-center gap-1.5">
                       <button
                         type="button"
                         disabled={processingMedia}
-                        onClick={() => photoInputRef.current?.click()}
-                        title="Ajouter une autre photo sans publier"
-                        aria-label="Ajouter une autre photo"
-                        className="w-11 h-14 rounded-lg border-2 border-dashed border-[#0F4C3A]/45 hover:border-[#0F4C3A] bg-[#0F4C3A]/[0.05] text-[#0F4C3A] flex flex-col items-center justify-center gap-0.5 shrink-0 cursor-pointer"
+                        onClick={() => cameraPhotoInputRef.current?.click()}
+                        className="px-2.5 py-1.5 rounded-lg bg-[#E0ECE5] hover:bg-[#D3E1D9] text-[11px] font-semibold text-[#13201B] inline-flex items-center gap-1 cursor-pointer"
                       >
-                        <Plus className="w-4 h-4" aria-hidden="true" />
-                        <span className="text-[8.5px] font-bold">Photo</span>
+                        <Camera className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
+                        <span>Caméra</span>
                       </button>
-                    )}
-                  </div>
-                )}
-
-                {/* Quick Camera / Add / Retouch Row */}
-                {storyType === 'photo' && (
-                  <div className="flex flex-wrap items-center justify-center gap-1.5">
-                    <button
-                      type="button"
-                      disabled={processingMedia}
-                      onClick={() => cameraPhotoInputRef.current?.click()}
-                      className="px-2.5 py-1.5 rounded-lg bg-[#F1F3F2] hover:bg-[#E4E7E5] text-[11px] font-semibold text-[#14171A] inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <Camera className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
-                      <span>Caméra</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={processingMedia || photoItems.length >= MAX_STORY_PHOTOS_BATCH}
-                      onClick={() => photoInputRef.current?.click()}
-                      className="px-2.5 py-1.5 rounded-lg bg-[#F1F3F2] hover:bg-[#E4E7E5] text-[11px] font-semibold text-[#14171A] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                    >
-                      <Plus className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
-                      <span>{photoItems.length > 0 ? 'Ajouter' : 'Choisir'}</span>
-                    </button>
-                    {activePhotoItem && (
                       <button
                         type="button"
-                        onClick={() => setEditingPhotoIdx(safeActiveIdx)}
-                        className="px-2.5 py-1.5 rounded-lg bg-[#0F4C3A]/10 hover:bg-[#0F4C3A]/15 text-[11px] font-semibold text-[#0F4C3A] inline-flex items-center gap-1 cursor-pointer"
+                        disabled={processingMedia || photoItems.length >= MAX_STORY_PHOTOS_BATCH}
+                        onClick={() => photoInputRef.current?.click()}
+                        className="px-2.5 py-1.5 rounded-lg bg-[#E0ECE5] hover:bg-[#D3E1D9] text-[11px] font-semibold text-[#13201B] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
                       >
-                        <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Retoucher</span>
+                        <Plus className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
+                        <span>{photoItems.length > 0 ? 'Ajouter' : 'Choisir'}</span>
                       </button>
-                    )}
-                  </div>
-                )}
+                      {activePhotoItem && (
+                        <button
+                          type="button"
+                          onClick={() => setEditingPhotoIdx(safeActiveIdx)}
+                          className="px-2.5 py-1.5 rounded-lg bg-[#0F4C3A]/10 hover:bg-[#0F4C3A]/15 text-[11px] font-semibold text-[#0F4C3A] inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Retoucher</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
 
-                {storyType === 'video' && (
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      disabled={processingMedia}
-                      onClick={() => cameraVideoInputRef.current?.click()}
-                      className="px-2.5 py-1.5 rounded-lg bg-[#F1F3F2] hover:bg-[#E4E7E5] text-[11px] font-semibold text-[#14171A] inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <Camera className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
-                      <span>Filmer</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowVideoLinkInput((v) => !v)}
-                      className="px-2.5 py-1.5 rounded-lg bg-[#F1F3F2] hover:bg-[#E4E7E5] text-[11px] font-semibold text-[#525C58] cursor-pointer"
-                    >
-                      {showVideoLinkInput ? 'Masquer lien' : 'Lien HTTPS'}
-                    </button>
-                  </div>
-                )}
+                  {storyType === 'video' && (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={processingMedia}
+                        onClick={() => cameraVideoInputRef.current?.click()}
+                        className="px-2.5 py-1.5 rounded-lg bg-[#E0ECE5] hover:bg-[#D3E1D9] text-[11px] font-semibold text-[#13201B] inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Camera className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
+                        <span>Filmer</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowVideoLinkInput((v) => !v)}
+                        className="px-2.5 py-1.5 rounded-lg bg-[#E0ECE5] hover:bg-[#D3E1D9] text-[11px] font-semibold text-[#4B5D55] cursor-pointer"
+                      >
+                        {showVideoLinkInput ? 'Masquer lien' : 'Lien HTTPS'}
+                      </button>
+                    </div>
+                  )}
               </div>
 
               {/* Simplified Right Column */}
@@ -1528,7 +1528,7 @@ export function StoryCreatorModal({
                       if (e.target.value.trim()) setVideoDataUrl('');
                     }}
                     placeholder="https://.../ma-video.mp4"
-                    className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-[#E4E7E5] text-xs text-[#14171A] focus:outline-none focus:border-[#0F4C3A]"
+                    className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-[#D3E1D9] bg-[#ECF3EF] focus:bg-[#FFFFFF] text-xs text-[#13201B] focus:outline-none focus:border-[#0F4C3A]"
                   />
                 )}
 
@@ -1561,7 +1561,7 @@ export function StoryCreatorModal({
                         ? 'Écrivez votre message…'
                         : 'Ajouter une légende (facultatif)…'
                     }
-                    className="w-full px-3 py-2.5 rounded-xl border border-[#E4E7E5] text-xs sm:text-sm text-[#14171A] focus:outline-none focus:border-[#0F4C3A] resize-none"
+                    className="w-full px-3 py-2.5 rounded-xl border border-[#D3E1D9] bg-[#ECF3EF] focus:bg-[#FFFFFF] text-xs sm:text-sm text-[#13201B] focus:outline-none focus:border-[#0F4C3A] resize-none"
                   />
                   {storyType === 'text' && (
                     <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -1570,7 +1570,7 @@ export function StoryCreatorModal({
                           key={sample}
                           type="button"
                           onClick={() => handleCaptionInputChange(sample)}
-                          className="px-2 py-1 rounded-lg bg-[#F7F8F7] hover:bg-[#EEF2F0] border border-[#E4E7E5] text-[10.5px] text-[#14171A] cursor-pointer"
+                          className="px-2 py-1 rounded-lg bg-[#ECF3EF] hover:bg-[#E0ECE5] border border-[#D3E1D9] text-[10.5px] text-[#13201B] cursor-pointer"
                         >
                           <Sparkles className="w-3 h-3 inline mr-1 text-[#0F4C3A]" aria-hidden="true" />
                           {sample}
@@ -1593,7 +1593,7 @@ export function StoryCreatorModal({
                           onClick={() => setBgStyle(key)}
                           title={preset.label}
                           className={`w-9 h-9 rounded-full border-2 transition cursor-pointer ${
-                            active ? 'border-[#14171A] scale-110 shadow' : 'border-white shadow-sm'
+                            active ? 'border-[#13201B] scale-110 shadow' : 'border-white shadow-sm'
                           }`}
                           style={{ backgroundColor: preset.swatchHex }}
                           aria-label={preset.label}
@@ -1611,7 +1611,7 @@ export function StoryCreatorModal({
                     className={`min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors cursor-pointer max-w-full ${
                       activeDrawer === 'music' || storyMusic.videoId
                         ? 'border-[#0F4C3A] bg-[#0F4C3A]/10 text-[#0F4C3A]'
-                        : 'border-[#E4E7E5] bg-white text-[#14171A] hover:bg-[#F7F8F7]'
+                        : 'border-[#D3E1D9] bg-[#FFFFFF] text-[#13201B] hover:bg-[#ECF3EF]'
                     }`}
                   >
                     <Music2 className="w-3.5 h-3.5 text-[#DC2626] shrink-0" aria-hidden="true" />
@@ -1629,7 +1629,7 @@ export function StoryCreatorModal({
                       className={`min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors cursor-pointer ${
                         activeDrawer === 'color'
                           ? 'border-[#0F4C3A] bg-[#0F4C3A]/10 text-[#0F4C3A]'
-                          : 'border-[#E4E7E5] bg-white text-[#14171A] hover:bg-[#F7F8F7]'
+                          : 'border-[#D3E1D9] bg-[#FFFFFF] text-[#13201B] hover:bg-[#ECF3EF]'
                       }`}
                     >
                       <Palette className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -1643,7 +1643,7 @@ export function StoryCreatorModal({
                     className={`min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors cursor-pointer max-w-full ${
                       activeDrawer === 'room' || selectedRoom
                         ? 'border-[#0F4C3A] bg-[#0F4C3A]/10 text-[#0F4C3A]'
-                        : 'border-[#E4E7E5] bg-white text-[#14171A] hover:bg-[#F7F8F7]'
+                        : 'border-[#D3E1D9] bg-[#FFFFFF] text-[#13201B] hover:bg-[#ECF3EF]'
                     }`}
                   >
                     <Building2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -1655,7 +1655,7 @@ export function StoryCreatorModal({
 
                 {/* Expanded Optional Drawer */}
                 {activeDrawer === 'music' && (
-                  <div className="p-3 rounded-2xl border border-[#E4E7E5] bg-[#F7F8F7] space-y-2.5">
+                  <div className="p-3 rounded-2xl border border-[#D3E1D9] bg-[#ECF3EF] space-y-2.5">
                     <StoryYouTubePicker
                       value={storyMusic}
                       onChange={setStoryMusic}
@@ -1671,7 +1671,7 @@ export function StoryCreatorModal({
                         value={musicLabel}
                         onChange={(e) => setMusicLabel(e.target.value)}
                         aria-label="Étiquette d’ambiance"
-                        className="w-full min-h-[38px] px-3 py-1.5 rounded-xl border border-[#E4E7E5] bg-white text-xs text-[#14171A] focus:outline-none focus:border-[#0F4C3A]"
+                        className="w-full min-h-[38px] px-3 py-1.5 rounded-xl border border-[#D3E1D9] bg-[#FFFFFF] text-xs text-[#13201B] focus:outline-none focus:border-[#0F4C3A]"
                       >
                         {STORY_MUSIC_TAGS.map((tag) => (
                           <option key={tag} value={tag}>
@@ -1684,7 +1684,7 @@ export function StoryCreatorModal({
                 )}
 
                 {activeDrawer === 'color' && storyType !== 'text' && (
-                  <div className="p-2.5 rounded-xl border border-[#E4E7E5] bg-[#F7F8F7] flex flex-wrap items-center gap-2">
+                  <div className="p-2.5 rounded-xl border border-[#D3E1D9] bg-[#ECF3EF] flex flex-wrap items-center gap-2">
                     {(Object.keys(STORY_BG_STYLES) as StoryBgStyle[]).map((key) => {
                       const preset = STORY_BG_STYLES[key];
                       const active = bgStyle === key;
@@ -1695,8 +1695,8 @@ export function StoryCreatorModal({
                           onClick={() => setBgStyle(key)}
                           className={`px-2.5 py-1.5 rounded-full border text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
                             active
-                              ? 'border-[#14171A] bg-white text-[#14171A]'
-                              : 'border-[#E4E7E5] bg-white/80 text-[#525C58]'
+                              ? 'border-[#13201B] bg-[#FFFFFF] text-[#13201B]'
+                              : 'border-[#D3E1D9] bg-[#FFFFFF]/85 text-[#4B5D55]'
                           }`}
                         >
                           <span
@@ -1711,12 +1711,12 @@ export function StoryCreatorModal({
                 )}
 
                 {activeDrawer === 'room' && (
-                  <div className="p-2.5 rounded-xl border border-[#E4E7E5] bg-[#F7F8F7]">
+                  <div className="p-2.5 rounded-xl border border-[#D3E1D9] bg-[#ECF3EF]">
                     <select
                       value={selectedRoomId}
                       onChange={(e) => setSelectedRoomId(e.target.value)}
                       aria-label="Associer une annonce"
-                      className="w-full min-h-[40px] px-3 py-1.5 rounded-xl border border-[#E4E7E5] bg-white text-xs text-[#14171A] focus:outline-none focus:border-[#0F4C3A]"
+                      className="w-full min-h-[40px] px-3 py-1.5 rounded-xl border border-[#D3E1D9] bg-[#FFFFFF] text-xs text-[#13201B] focus:outline-none focus:border-[#0F4C3A]"
                     >
                       <option value="">Aucune annonce associée</option>
                       {selectableRooms.map((room) => (
@@ -1729,7 +1729,7 @@ export function StoryCreatorModal({
                 )}
 
                 {/* Compact Security Notice */}
-                <div className="flex items-center gap-1.5 text-[10.5px] text-[#525C58]">
+                <div className="flex items-center gap-1.5 text-[10.5px] text-[#4B5D55]">
                   <ShieldCheck className="w-3.5 h-3.5 text-[#0F4C3A] shrink-0" aria-hidden="true" />
                   <span>
                     {analyzingMedia
@@ -1759,11 +1759,11 @@ export function StoryCreatorModal({
             </div>
 
             {/* Action Bar: Add Another Photo (without publishing) + TikTok Preview Step */}
-            <div className="pt-2 border-t border-[#F1F3F2] flex flex-wrap items-center justify-end gap-2">
+            <div className="pt-2 border-t border-[#E0ECE5] flex flex-wrap items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={onClose}
-                className="min-h-[42px] px-4 rounded-xl border border-[#E4E7E5] text-xs font-semibold text-[#525C58] hover:text-[#14171A] cursor-pointer"
+                className="min-h-[42px] px-4 rounded-xl border border-[#D3E1D9] bg-[#E0ECE5]/70 hover:bg-[#E0ECE5] text-xs font-semibold text-[#4B5D55] hover:text-[#13201B] cursor-pointer"
               >
                 Annuler
               </button>

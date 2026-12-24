@@ -127,17 +127,17 @@ export function RentersDirectorySection({
   };
 
   return (
-    <section id="demandeurs" className="py-16 border-t border-[#E4E7E5] bg-white">
+    <section id="demandeurs" className="py-16 border-t border-[#D3E1D9] bg-[#ECF3EF]">
       <div className="max-w-6xl mx-auto px-5 sm:px-6">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-[#E4E7E5]">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-[#D3E1D9]">
           <div>
             <p className="text-xs font-medium text-[#0F4C3A] mb-1.5">
               Répertoire des Demandeurs
             </p>
-            <h2 className="font-display text-3xl font-semibold text-[#14171A] tracking-[-0.02em]">
+            <h2 className="font-display text-3xl font-semibold text-[#13201B] tracking-[-0.02em]">
               Numéros des personnes qui <em className="italic font-medium text-[#0F4C3A]">cherchent à louer</em>
             </h2>
-            <p className="mt-1.5 text-sm text-[#525C58]">
+            <p className="mt-1.5 text-sm text-[#4B5D55]">
               Appelez chaque demandeur, écrivez-lui sur WhatsApp ou partagez sa demande pour lui proposer une chambre ou une maison.
             </p>
           </div>
@@ -156,12 +156,12 @@ export function RentersDirectorySection({
 
             {authReady && (
               user ? (
-                <div className="flex items-center gap-3 text-xs text-[#525C58]">
+                <div className="flex items-center gap-3 text-xs text-[#4B5D55]">
                   <span className="truncate max-w-[200px]">{user.email}</span>
                   <button
                     type="button"
                     onClick={onSignOut}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#F1F3F2] text-[#14171A] rounded-lg hover:bg-[#E4E7E5] transition-colors cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#E0ECE5] text-[#13201B] rounded-lg hover:bg-[#D3E1D9] transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Déconnexion</span>
@@ -171,7 +171,7 @@ export function RentersDirectorySection({
                 <button
                   type="button"
                   onClick={onSignIn}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#14171A] text-white text-xs font-medium rounded-lg hover:bg-[#2A3036] transition-colors cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#13201B] text-white text-xs font-medium rounded-lg hover:bg-[#1E322A] transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <Lock className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Connexion Gestionnaire</span>
@@ -182,11 +182,11 @@ export function RentersDirectorySection({
         </div>
 
         {authReady && !isAdmin && (
-          <div className="mt-6 p-5 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="text-sm text-[#525C58]">
+          <div className="mt-6 p-5 bg-[#FFFFFF] border border-[#D3E1D9] rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="text-sm text-[#4B5D55]">
               {user ? (
                 <span>
-                  Connecté en tant que <strong className="text-[#14171A]">{user.email}</strong>. Les numéros de tous les demandeurs sont protégés et réservés au compte gestionnaire (<span className="font-mono text-xs">{ADMIN_EMAIL}</span>). Vous voyez ci-dessous vos demandes enregistrées sur cet appareil.
+                  Connecté en tant que <strong className="text-[#13201B]">{user.email}</strong>. Les numéros de tous les demandeurs sont protégés et réservés au compte gestionnaire (<span className="font-mono text-xs">{ADMIN_EMAIL}</span>). Vous voyez ci-dessous vos demandes enregistrées sur cet appareil.
                 </span>
               ) : (
                 <span>
@@ -209,16 +209,16 @@ export function RentersDirectorySection({
         {isAdmin && showAddForm && (
           <form
             onSubmit={handleManualSubmit}
-            className="mt-6 p-6 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl space-y-4"
+            className="mt-6 p-6 bg-[#FFFFFF] border border-[#D3E1D9] rounded-xl space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-[#14171A]">
+              <h3 className="text-sm font-semibold text-[#13201B]">
                 Ajouter le numéro d’une personne qui veut louer
               </h3>
               <button
                 type="button"
                 onClick={() => setShowAddForm(false)}
-                className="text-xs text-[#525C58] hover:text-[#14171A] cursor-pointer"
+                className="text-xs text-[#4B5D55] hover:text-[#13201B] cursor-pointer"
               >
                 Annuler
               </button>
@@ -230,7 +230,7 @@ export function RentersDirectorySection({
                 value={manualName}
                 onChange={(e) => setManualName(e.target.value)}
                 placeholder="Nom du client"
-                className="px-3 py-2 bg-white border border-[#E4E7E5] rounded-lg text-sm text-[#14171A]"
+                className="px-3 py-2 bg-[#ECF3EF] border border-[#D3E1D9] rounded-lg text-sm text-[#13201B]"
               />
               <input
                 type="tel"
@@ -238,12 +238,12 @@ export function RentersDirectorySection({
                 value={manualPhone}
                 onChange={(e) => setManualPhone(e.target.value)}
                 placeholder="Numéro (ex: 77 123 45 67)"
-                className="px-3 py-2 bg-white border border-[#E4E7E5] rounded-lg font-mono text-sm text-[#14171A] tabular-nums"
+                className="px-3 py-2 bg-[#ECF3EF] border border-[#D3E1D9] rounded-lg font-mono text-sm text-[#13201B] tabular-nums"
               />
               <select
                 value={manualRoomId}
                 onChange={(e) => setManualRoomId(e.target.value)}
-                className="px-3 py-2 bg-white border border-[#E4E7E5] rounded-lg text-sm text-[#14171A]"
+                className="px-3 py-2 bg-[#ECF3EF] border border-[#D3E1D9] rounded-lg text-sm text-[#13201B]"
               >
                 <option value="general">Chambre ou maison à louer</option>
                 {rooms.map((r) => (
@@ -255,7 +255,7 @@ export function RentersDirectorySection({
               <select
                 value={manualDuration}
                 onChange={(e) => setManualDuration(e.target.value as RentalDuration)}
-                className="px-3 py-2 bg-white border border-[#E4E7E5] rounded-lg text-sm text-[#14171A]"
+                className="px-3 py-2 bg-[#ECF3EF] border border-[#D3E1D9] rounded-lg text-sm text-[#13201B]"
               >
                 {Object.entries(RENTAL_DURATION_LABELS).map(([k, v]) => (
                   <option key={k} value={k}>
@@ -270,7 +270,7 @@ export function RentersDirectorySection({
                 value={manualNote}
                 onChange={(e) => setManualNote(e.target.value)}
                 placeholder="Note (budget, quartier, date souhaitée...)"
-                className="flex-1 px-3 py-2 bg-white border border-[#E4E7E5] rounded-lg text-sm text-[#14171A]"
+                className="flex-1 px-3 py-2 bg-[#ECF3EF] border border-[#D3E1D9] rounded-lg text-sm text-[#13201B]"
               />
               <button
                 type="submit"
@@ -285,7 +285,7 @@ export function RentersDirectorySection({
         )}
 
         <div className="mt-6 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-1 p-1 bg-[#F1F3F2] rounded-lg overflow-x-auto">
+          <div className="flex items-center gap-1 p-1 bg-[#E0ECE5] rounded-lg overflow-x-auto">
             {(['all', 'nouveau', 'contacte', 'visite_prevue', 'loue'] as const).map((statusKey) => (
               <button
                 key={statusKey}
@@ -293,8 +293,8 @@ export function RentersDirectorySection({
                 onClick={() => setStatusFilter(statusKey)}
                 className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   statusFilter === statusKey
-                    ? 'bg-white text-[#14171A] shadow-sm'
-                    : 'text-[#525C58] hover:text-[#14171A]'
+                    ? 'bg-[#FFFFFF] text-[#13201B] shadow-sm'
+                    : 'text-[#4B5D55] hover:text-[#13201B]'
                 }`}
               >
                 {statusKey === 'all' ? 'Tous' : INQUIRY_STATUS_LABELS[statusKey]}
@@ -304,7 +304,7 @@ export function RentersDirectorySection({
 
           <div className="relative w-full sm:w-72">
             <Search
-              className="w-4 h-4 text-[#8A9490] absolute left-3 top-1/2 -translate-y-1/2"
+              className="w-4 h-4 text-[#778980] absolute left-3 top-1/2 -translate-y-1/2"
               aria-hidden="true"
             />
             <input
@@ -312,27 +312,27 @@ export function RentersDirectorySection({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Rechercher un nom ou numéro..."
-              className="w-full pl-9 pr-3 py-2 bg-white border border-[#E4E7E5] rounded-lg text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+              className="w-full pl-9 pr-3 py-2 bg-[#FFFFFF] border border-[#D3E1D9] rounded-lg text-sm text-[#13201B] placeholder:text-[#778980] focus:outline-none focus:border-[#0F4C3A]"
             />
           </div>
         </div>
 
         <div className="mt-6">
           {loading ? (
-            <div className="p-8 text-center text-sm text-[#525C58] border border-[#E4E7E5] rounded-xl">
+            <div className="p-8 text-center text-sm text-[#4B5D55] bg-[#FFFFFF] border border-[#D3E1D9] rounded-xl">
               Chargement des numéros des demandeurs...
             </div>
           ) : filteredList.length === 0 ? (
-            <div className="p-10 text-center border border-[#E4E7E5] rounded-xl bg-[#F7F8F7]">
-              <p className="text-sm font-medium text-[#14171A]">
+            <div className="p-10 text-center border border-[#D3E1D9] rounded-xl bg-[#FFFFFF]">
+              <p className="text-sm font-medium text-[#13201B]">
                 Aucun numéro de demandeur affiché pour le moment
               </p>
-              <p className="mt-1 text-xs text-[#525C58]">
+              <p className="mt-1 text-xs text-[#4B5D55]">
                 Lorsqu’une personne laisse son numéro pour louer une chambre ou une maison, sa fiche apparaît ici avec contact WhatsApp et appel direct.
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-[#E4E7E5] border border-[#E4E7E5] rounded-xl overflow-hidden bg-white">
+            <div className="divide-y divide-[#E0ECE5] border border-[#D3E1D9] rounded-xl overflow-hidden bg-[#FFFFFF]">
               {filteredList.map((item) => {
                 const matchedRoom =
                   item.roomId !== 'general'
@@ -341,28 +341,28 @@ export function RentersDirectorySection({
                 return (
                 <div
                   key={item.id}
-                  className="p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-[#FAFBF9] transition-colors"
+                  className="p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-[#F3F8F5]/60 transition-colors"
                 >
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                      <span className="text-base font-semibold text-[#14171A]">
+                      <span className="text-base font-semibold text-[#13201B]">
                         {item.renterName}
                       </span>
-                      <span aria-hidden="true" className="text-[#8A9490]">·</span>
+                      <span aria-hidden="true" className="text-[#778980]">·</span>
                       <a
                         href={buildTelHref(item.renterPhone)}
                         className="font-mono text-sm font-semibold text-[#0F4C3A] hover:underline tabular-nums"
                       >
                         {item.renterPhone}
                       </a>
-                      <span aria-hidden="true" className="text-[#8A9490]">·</span>
-                      <span className="text-xs text-[#525C58]">
+                      <span aria-hidden="true" className="text-[#778980]">·</span>
+                      <span className="text-xs text-[#4B5D55]">
                         {INQUIRY_STATUS_LABELS[item.status]}
                       </span>
                     </div>
 
-                    <div className="text-xs text-[#525C58] flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <span className="font-medium text-[#14171A]">{item.roomTitle}</span>
+                    <div className="text-xs text-[#4B5D55] flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="font-medium text-[#13201B]">{item.roomTitle}</span>
                       <span aria-hidden="true">·</span>
                       <span>{RENTAL_DURATION_LABELS[item.rentalDuration]}</span>
                       {item.createdAtMs > 0 && (
@@ -380,7 +380,7 @@ export function RentersDirectorySection({
                     </div>
 
                     {item.moveInNote && (
-                      <p className="text-xs text-[#525C58] leading-relaxed">
+                      <p className="text-xs text-[#4B5D55] leading-relaxed">
                         {item.moveInNote}
                       </p>
                     )}
@@ -399,7 +399,7 @@ export function RentersDirectorySection({
 
                     <a
                       href={buildTelHref(item.renterPhone)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#F1F3F2] text-[#14171A] text-xs font-medium rounded-lg hover:bg-[#E4E7E5] transition-colors whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#E0ECE5] text-[#13201B] text-xs font-medium rounded-lg hover:bg-[#D3E1D9] transition-colors whitespace-nowrap"
                     >
                       <Phone className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
                       <span>Appeler</span>
@@ -409,9 +409,9 @@ export function RentersDirectorySection({
                       href={buildShareInquiryUrl(item)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#F1F3F2] text-[#14171A] text-xs font-medium rounded-lg hover:bg-[#E4E7E5] transition-colors whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#E0ECE5] text-[#13201B] text-xs font-medium rounded-lg hover:bg-[#D3E1D9] transition-colors whitespace-nowrap"
                     >
-                      <Share2 className="w-3.5 h-3.5 text-[#525C58]" aria-hidden="true" />
+                      <Share2 className="w-3.5 h-3.5 text-[#4B5D55]" aria-hidden="true" />
                       <span>Partager</span>
                     </a>
 
@@ -435,7 +435,7 @@ export function RentersDirectorySection({
                           onChange={(e) =>
                             onUpdateStatus(item.id, e.target.value as InquiryStatus)
                           }
-                          className="px-2.5 py-2 bg-white border border-[#E4E7E5] rounded-lg text-xs text-[#14171A]"
+                          className="px-2.5 py-2 bg-[#ECF3EF] border border-[#D3E1D9] rounded-lg text-xs text-[#13201B]"
                         >
                           {Object.entries(INQUIRY_STATUS_LABELS).map(([k, label]) => (
                             <option key={k} value={k}>
@@ -447,7 +447,7 @@ export function RentersDirectorySection({
                         <button
                           type="button"
                           onClick={() => onDeleteInquiry(item.id)}
-                          className="p-2 text-[#525C58] hover:text-[#8C3B2B] rounded-lg hover:bg-[#F1F3F2] transition-colors cursor-pointer"
+                          className="p-2 text-[#4B5D55] hover:text-[#8C3B2B] rounded-lg hover:bg-[#E0ECE5] transition-colors cursor-pointer"
                           aria-label={`Supprimer la demande de ${item.renterName}`}
                         >
                           <Trash2 className="w-4 h-4" />

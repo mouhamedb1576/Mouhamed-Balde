@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Fraunces", Georgia, serif;
-  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-display: "Bricolage Grotesque", system-ui, -apple-system, sans-serif;
+  --font-sans: "Manrope", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
@@ -15,13 +15,16 @@
   }
 
   body {
+    background-color: #ECF3EF;
+    color: #13201B;
     padding-bottom: env(safe-area-inset-bottom);
   }
 
   h1,
   h2,
   .font-display {
-    font-variation-settings: "SOFT" 40, "WONK" 1;
+    font-family: var(--font-display);
+    letter-spacing: -0.015em;
   }
 
   a,

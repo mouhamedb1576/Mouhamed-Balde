@@ -537,22 +537,22 @@ export function AdminRoomModal({
   return (
     <>
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#14171A]/50 backdrop-blur-[2px]"
+        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#13201B]/55 backdrop-blur-[2px]"
         role="dialog"
         aria-modal="true"
         aria-labelledby="admin-room-modal-title"
         onClick={onClose}
       >
       <div
-        className="bg-white border border-[#E4E7E5] rounded-xl max-w-2xl w-full max-h-[92vh] overflow-y-auto p-6 shadow-2xl"
+        className="bg-[#FFFFFF] border border-[#D3E1D9] rounded-xl max-w-2xl w-full max-h-[92vh] overflow-y-auto p-6 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between pb-4 border-b border-[#E4E7E5]">
+        <div className="flex items-center justify-between pb-4 border-b border-[#D3E1D9]">
           <div>
-            <h2 id="admin-room-modal-title" className="font-display text-xl font-semibold text-[#14171A]">
+            <h2 id="admin-room-modal-title" className="font-display text-xl font-semibold text-[#13201B]">
               {isEditing ? 'Modifier la publication' : 'Espace Bailleur — Le Labyrinthe Kolda'}
             </h2>
-            <p className="text-xs text-[#525C58] mt-0.5">
+            <p className="text-xs text-[#4B5D55] mt-0.5">
               {isEditing
                 ? 'Mettez à jour les photos, le prix, le quartier ou la description de cette annonce.'
                 : `Publiez jusqu’à 10 photos HD et gérez vos logements en toute confidentialité (${COORDINATOR_WHATSAPP_DISPLAY}).`}
@@ -561,7 +561,7 @@ export function AdminRoomModal({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 text-[#525C58] hover:text-[#14171A] rounded-lg hover:bg-[#F1F3F2] cursor-pointer"
+            className="p-2 text-[#4B5D55] hover:text-[#13201B] rounded-lg hover:bg-[#E0ECE5] cursor-pointer"
             aria-label="Fermer"
           >
             <X className="w-5 h-5" />
@@ -570,12 +570,12 @@ export function AdminRoomModal({
 
         {!user ? (
           <div className="py-6 space-y-5">
-            <div className="p-4 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl space-y-2 text-xs text-[#525C58] leading-relaxed">
-              <div className="font-semibold text-[#14171A] text-sm">
+            <div className="p-4 bg-[#ECF3EF] border border-[#D3E1D9] rounded-xl space-y-2 text-xs text-[#4B5D55] leading-relaxed">
+              <div className="font-semibold text-[#13201B] text-sm">
                 Inscription & Mise en relation des bailleurs
               </div>
               <p>
-                Lorsque vous publiez une chambre ou une maison sur Le Labyrinthe Kolda, votre numéro personnel est stocké de façon isolée et n’apparaît jamais au public : les locataires intéressés contactent d’abord notre responsable au <strong className="font-mono text-[#14171A]">{COORDINATOR_WHATSAPP_DISPLAY}</strong> qui organise la visite et le règlement en liquide après accord.
+                Lorsque vous publiez une chambre ou une maison sur Le Labyrinthe Kolda, votre numéro personnel est stocké de façon isolée et n’apparaît jamais au public : les locataires intéressés contactent d’abord notre responsable au <strong className="font-mono text-[#13201B]">{COORDINATOR_WHATSAPP_DISPLAY}</strong> qui organise la visite et le règlement en liquide après accord.
               </p>
               <p>
                 Une commission d’intermédiation (bénéfice de mise en relation convenu ensemble) s’applique uniquement lorsqu’une location est conclue grâce à la plateforme.
@@ -584,7 +584,7 @@ export function AdminRoomModal({
 
             <div className="text-center space-y-3">
               <Lock className="w-7 h-7 text-[#0F4C3A] mx-auto" aria-hidden="true" />
-              <p className="text-sm font-medium text-[#14171A]">
+              <p className="text-sm font-medium text-[#13201B]">
                 Connectez-vous en un clic pour photographier et publier votre chambre
               </p>
               <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
@@ -602,7 +602,7 @@ export function AdminRoomModal({
                       onClose();
                       onOpenAuthPage();
                     }}
-                    className="px-4 py-2.5 bg-[#F7F8F7] border border-[#E4E7E5] text-[#14171A] text-xs font-medium rounded-lg hover:bg-[#F1F3F2] transition-colors cursor-pointer"
+                    className="px-4 py-2.5 bg-[#ECF3EF] border border-[#D3E1D9] text-[#13201B] text-xs font-medium rounded-lg hover:bg-[#E0ECE5] transition-colors cursor-pointer"
                   >
                     WhatsApp ou E-mail
                   </button>
@@ -621,13 +621,13 @@ export function AdminRoomModal({
           </div>
         ) : !isUserVerified(user) ? (
           <div className="py-6 space-y-4">
-            <div className="p-4 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl space-y-2 text-xs text-[#525C58] leading-relaxed">
-              <div className="flex items-center gap-2 font-semibold text-[#14171A] text-sm">
+            <div className="p-4 bg-[#ECF3EF] border border-[#D3E1D9] rounded-xl space-y-2 text-xs text-[#4B5D55] leading-relaxed">
+              <div className="flex items-center gap-2 font-semibold text-[#13201B] text-sm">
                 <Mail className="w-4 h-4 text-[#0F4C3A]" aria-hidden="true" />
                 <span>Validation de votre e-mail requise avant publication</span>
               </div>
               <p>
-                Un lien de confirmation a été envoyé à <strong className="text-[#14171A]">{user.email}</strong>. Cliquez sur ce lien dans votre boîte Gmail/e-mail puis actualisez ici pour publier votre chambre.
+                Un lien de confirmation a été envoyé à <strong className="text-[#13201B]">{user.email}</strong>. Cliquez sur ce lien dans votre boîte Gmail/e-mail puis actualisez ici pour publier votre chambre.
               </p>
               {verifyMsg && (
                 <p className="text-[#0F4C3A] font-medium">{verifyMsg}</p>
@@ -668,7 +668,7 @@ export function AdminRoomModal({
                       setCheckingVerify(false);
                     }
                   }}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-[#E4E7E5] text-[#14171A] text-xs font-medium rounded-lg hover:bg-[#F7F8F7] disabled:opacity-60 cursor-pointer"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#FFFFFF] border border-[#D3E1D9] text-[#13201B] text-xs font-medium rounded-lg hover:bg-[#E0ECE5] disabled:opacity-60 cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Renvoyer l’e-mail</span>
@@ -679,14 +679,14 @@ export function AdminRoomModal({
         ) : (
           <div className="mt-4">
             {/* Tabs: Publier | Mes annonces */}
-            <div className="inline-flex items-center gap-1 p-1 bg-[#F1F3F2] rounded-lg mb-5">
+            <div className="inline-flex items-center gap-1 p-1 bg-[#E0ECE5] rounded-lg mb-5">
               <button
                 type="button"
                 onClick={() => setActiveTab('publish')}
                 className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
                   activeTab === 'publish'
-                    ? 'bg-white text-[#14171A] shadow-sm'
-                    : 'text-[#525C58] hover:text-[#14171A]'
+                    ? 'bg-[#FFFFFF] text-[#13201B] shadow-sm'
+                    : 'text-[#4B5D55] hover:text-[#13201B]'
                 }`}
               >
                 Publier une chambre
@@ -696,8 +696,8 @@ export function AdminRoomModal({
                 onClick={() => setActiveTab('manage')}
                 className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer tabular-nums ${
                   activeTab === 'manage'
-                    ? 'bg-white text-[#14171A] shadow-sm'
-                    : 'text-[#525C58] hover:text-[#14171A]'
+                    ? 'bg-[#FFFFFF] text-[#13201B] shadow-sm'
+                    : 'text-[#4B5D55] hover:text-[#13201B]'
                 }`}
               >
                 Mes annonces ({myRooms.length})
@@ -707,8 +707,8 @@ export function AdminRoomModal({
             {activeTab === 'manage' ? (
               <div className="space-y-3">
                 {myRooms.length === 0 ? (
-                  <div className="p-8 text-center border border-[#E4E7E5] rounded-xl bg-[#F7F8F7] space-y-3">
-                    <p className="text-sm font-medium text-[#14171A]">
+                  <div className="p-8 text-center border border-[#D3E1D9] rounded-xl bg-[#ECF3EF] space-y-3">
+                    <p className="text-sm font-medium text-[#13201B]">
                       Vous n’avez pas encore publié de chambre avec ce compte
                     </p>
                     <button
@@ -720,26 +720,26 @@ export function AdminRoomModal({
                     </button>
                   </div>
                 ) : (
-                  <div className="divide-y divide-[#E4E7E5] border border-[#E4E7E5] rounded-xl overflow-hidden">
+                  <div className="divide-y divide-[#D3E1D9] border border-[#D3E1D9] rounded-xl overflow-hidden">
                     {myRooms.map((room) => (
                       <div
                         key={room.id}
-                        className="p-4 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                        className="p-4 bg-[#FFFFFF] flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <img
                             src={room.imageUrl}
                             alt={room.title}
-                            className="w-16 h-12 rounded-lg object-cover shrink-0 bg-[#F1F3F2]"
+                            className="w-16 h-12 rounded-lg object-cover shrink-0 bg-[#E0ECE5]"
                           />
                           <div className="min-w-0">
-                            <div className="font-semibold text-sm text-[#14171A] truncate">
+                            <div className="font-semibold text-sm text-[#13201B] truncate">
                               {room.title}
                             </div>
-                            <div className="text-xs text-[#525C58] flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
+                            <div className="text-xs text-[#4B5D55] flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
                               <span>{room.neighborhood}</span>
                               <span aria-hidden="true">·</span>
-                              <span className="font-mono font-medium text-[#14171A]">
+                              <span className="font-mono font-medium text-[#13201B]">
                                 {formatFcfa(room.priceMonthFcfa)}/mois
                               </span>
                               <span aria-hidden="true">·</span>
@@ -776,14 +776,14 @@ export function AdminRoomModal({
                           <button
                             type="button"
                             onClick={() => onToggleAvailability(room)}
-                            className="px-3 py-1.5 bg-[#F1F3F2] text-[#14171A] text-xs font-medium rounded-lg hover:bg-[#E4E7E5] cursor-pointer"
+                            className="px-3 py-1.5 bg-[#E0ECE5] text-[#13201B] text-xs font-medium rounded-lg hover:bg-[#D3E1D9] cursor-pointer"
                           >
                             {room.available ? 'Marquer occupée' : 'Marquer libre'}
                           </button>
                           <button
                             type="button"
                             onClick={() => onDeleteRoom(room)}
-                            className="p-2 text-[#525C58] hover:text-[#8C3B2B] rounded-lg hover:bg-[#F7F8F7] cursor-pointer"
+                            className="p-2 text-[#4B5D55] hover:text-[#8C3B2B] rounded-lg hover:bg-[#E0ECE5] cursor-pointer"
                             aria-label={`Supprimer ${room.title}`}
                           >
                             <Trash2 className="w-4 h-4" />
@@ -797,9 +797,9 @@ export function AdminRoomModal({
             ) : (
               <form onSubmit={handleSubmit} className="space-y-5">
                 {/* 1. Multi-Photo Capture & Upload Section (up to 10 photos) */}
-                <div className="p-4 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl space-y-3">
+                <div className="p-4 bg-[#ECF3EF] border border-[#D3E1D9] rounded-xl space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-[#14171A]">
+                    <span className="text-xs font-semibold text-[#13201B]">
                       1. Photos de la chambre, studio ou maison ({hasCustomPhoto ? photos.length : 0} / {MAX_PHOTOS})
                     </span>
                     {hasCustomPhoto && photos[0] && (
@@ -848,7 +848,7 @@ export function AdminRoomModal({
                         <button
                           type="button"
                           onClick={stopCameraStream}
-                          className="px-4 py-2 bg-white border border-[#E4E7E5] text-xs font-medium rounded-lg hover:bg-[#F1F3F2] cursor-pointer"
+                          className="px-4 py-2 bg-[#FFFFFF] border border-[#D3E1D9] text-[#13201B] text-xs font-medium rounded-lg hover:bg-[#E0ECE5] cursor-pointer"
                         >
                           Fermer la caméra
                         </button>
@@ -867,7 +867,7 @@ export function AdminRoomModal({
                   ) : (
                     <div className="space-y-3">
                       <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
-                        <div className="relative sm:col-span-5 aspect-[4/3] bg-[#E4E7E5] rounded-lg overflow-hidden border border-[#E4E7E5]">
+                        <div className="relative sm:col-span-5 aspect-[4/3] bg-[#E0ECE5] rounded-lg overflow-hidden border border-[#D3E1D9]">
                           <img
                             src={photos[0]}
                             alt="Photo principale du logement"
@@ -911,7 +911,7 @@ export function AdminRoomModal({
                             type="button"
                             disabled={processingPhoto}
                             onClick={() => galleryFileInputRef.current?.click()}
-                            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white border border-[#E4E7E5] text-[#14171A] text-xs font-medium rounded-lg hover:bg-[#F1F3F2] transition-colors cursor-pointer"
+                            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#FFFFFF] border border-[#D3E1D9] text-[#13201B] text-xs font-medium rounded-lg hover:bg-[#E0ECE5] transition-colors cursor-pointer"
                           >
                             <ImagePlus className="w-4 h-4 text-[#0F4C3A]" aria-hidden="true" />
                             <span>Importer jusqu’à {MAX_PHOTOS} photos du téléphone</span>
@@ -926,7 +926,7 @@ export function AdminRoomModal({
                                 setHasCustomPhoto(false);
                               }
                             }}
-                            className="px-3 py-2 bg-white border border-[#E4E7E5] rounded-lg text-xs text-[#525C58]"
+                            className="px-3 py-2 bg-[#FFFFFF] border border-[#D3E1D9] rounded-lg text-xs text-[#4B5D55]"
                           >
                             <option value="">
                               {hasCustomPhoto
@@ -947,7 +947,7 @@ export function AdminRoomModal({
                           {photos.map((photo, idx) => (
                             <div
                               key={`upload-thumb-${idx}`}
-                              className="relative aspect-[4/3] rounded-lg overflow-hidden border border-[#E4E7E5] bg-white"
+                              className="relative aspect-[4/3] rounded-lg overflow-hidden border border-[#D3E1D9] bg-[#FFFFFF]"
                             >
                               <img
                                 src={photo}
@@ -1005,7 +1005,7 @@ export function AdminRoomModal({
                 </div>
 
                 {/* Optional Background Song (YouTube search + Instagram-style trimmer) */}
-                <div className="p-3.5 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl space-y-2.5">
+                <div className="p-3.5 bg-[#ECF3EF] border border-[#D3E1D9] rounded-xl space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <button
                       type="button"
@@ -1016,18 +1016,18 @@ export function AdminRoomModal({
                         className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
                           roomMusic.videoId
                             ? 'bg-[#0F4C3A] text-white'
-                            : 'bg-white border border-[#E4E7E5] text-[#DC2626]'
+                            : 'bg-[#FFFFFF] border border-[#D3E1D9] text-[#DC2626]'
                         }`}
                       >
                         <Music2 className="w-4 h-4" aria-hidden="true" />
                       </span>
                       <div className="min-w-0">
-                        <p className="text-xs font-semibold text-[#14171A] truncate">
+                        <p className="text-xs font-semibold text-[#13201B] truncate">
                           {roomMusic.videoId
                             ? roomMusic.title || 'Chanson liée'
                             : 'Ajouter une chanson (facultatif)'}
                         </p>
-                        <p className="text-[11px] text-[#525C58] truncate">
+                        <p className="text-[11px] text-[#4B5D55] truncate">
                           {roomMusic.videoId
                             ? 'Chanson entière · Toucher pour modifier ou retirer'
                             : 'Recherche YouTube ou lien — chanson entière'}
@@ -1037,14 +1037,14 @@ export function AdminRoomModal({
                     <button
                       type="button"
                       onClick={() => setShowMusicPicker((v) => !v)}
-                      className="px-3 py-1.5 rounded-lg bg-white border border-[#E4E7E5] text-[11px] font-semibold text-[#0F4C3A] hover:bg-[#EEF2F0] cursor-pointer shrink-0"
+                      className="px-3 py-1.5 rounded-lg bg-[#FFFFFF] border border-[#D3E1D9] text-[11px] font-semibold text-[#0F4C3A] hover:bg-[#E0ECE5] cursor-pointer shrink-0"
                     >
                       {showMusicPicker ? 'Masquer' : roomMusic.videoId ? 'Modifier' : 'Choisir'}
                     </button>
                   </div>
 
                   {showMusicPicker && (
-                    <div className="pt-2 border-t border-[#E4E7E5]">
+                    <div className="pt-2 border-t border-[#D3E1D9]">
                       <StoryYouTubePicker
                         allowTrim={false}
                         showDurationSelector={false}
@@ -1059,10 +1059,10 @@ export function AdminRoomModal({
                 </div>
 
                 {/* Video Coming Soon Notice */}
-                <div className="p-3.5 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl flex items-start gap-2.5 text-xs text-[#525C58]">
+                <div className="p-3.5 bg-[#ECF3EF] border border-[#D3E1D9] rounded-xl flex items-start gap-2.5 text-xs text-[#4B5D55]">
                   <Video className="w-4 h-4 text-[#0F4C3A] shrink-0 mt-0.5" aria-hidden="true" />
                   <p className="leading-relaxed">
-                    <strong className="text-[#14171A]">Vidéo de visite — bientôt disponible.</strong>{' '}
+                    <strong className="text-[#13201B]">Vidéo de visite — bientôt disponible.</strong>{' '}
                     Bientôt, vous pourrez aussi publier de courtes vidéos avec vos photos pour offrir un meilleur aperçu de votre logement.
                   </p>
                 </div>
@@ -1071,7 +1071,7 @@ export function AdminRoomModal({
                 <div className="space-y-3">
                   <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
                     <div className="min-w-0">
-                      <label className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1 truncate">
+                      <label className="block text-[11px] sm:text-xs font-medium text-[#13201B] mb-1 truncate">
                         Titre de l’annonce
                       </label>
                       <input
@@ -1080,17 +1080,17 @@ export function AdminRoomModal({
                         value={title}
                         onChange={(e) => setTitle(e.target.value)}
                         placeholder="Ex : Chambre climatisée"
-                        className="w-full min-w-0 px-2.5 sm:px-3 py-2 border border-[#E4E7E5] rounded-lg text-[13px] sm:text-sm"
+                        className="w-full min-w-0 px-2.5 sm:px-3 py-2 bg-[#ECF3EF] border border-[#D3E1D9] focus:bg-[#FFFFFF] rounded-lg text-[13px] sm:text-sm text-[#13201B]"
                       />
                     </div>
                     <div className="min-w-0">
-                      <label className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1 truncate">
+                      <label className="block text-[11px] sm:text-xs font-medium text-[#13201B] mb-1 truncate">
                         Type de bien
                       </label>
                       <select
                         value={category}
                         onChange={(e) => setCategory(e.target.value as RoomCategory)}
-                        className="w-full min-w-0 px-2 sm:px-3 py-2 border border-[#E4E7E5] rounded-lg text-[13px] sm:text-sm bg-white"
+                        className="w-full min-w-0 px-2 sm:px-3 py-2 border border-[#D3E1D9] rounded-lg text-[13px] sm:text-sm bg-[#ECF3EF] text-[#13201B]"
                       >
                         {Object.entries(ROOM_CATEGORY_LABELS).map(([k, v]) => (
                           <option key={k} value={k}>
@@ -1102,7 +1102,7 @@ export function AdminRoomModal({
                   </div>
 
                   <div>
-                    <label className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1">
+                    <label className="block text-[11px] sm:text-xs font-medium text-[#13201B] mb-1">
                       Prix par mois (FCFA)
                     </label>
                     <input
@@ -1111,15 +1111,15 @@ export function AdminRoomModal({
                       required
                       value={priceMonthFcfa}
                       onChange={(e) => setPriceMonthFcfa(e.target.value)}
-                      className="w-full px-3 py-2 border border-[#E4E7E5] rounded-lg font-mono text-sm tabular-nums"
+                      className="w-full px-3 py-2 bg-[#ECF3EF] border border-[#D3E1D9] focus:bg-[#FFFFFF] rounded-lg font-mono text-sm tabular-nums text-[#13201B]"
                     />
                   </div>
                 </div>
 
                 {/* 3. Essential Location Section */}
-                <div className="p-3.5 sm:p-4 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl space-y-3">
+                <div className="p-3.5 sm:p-4 bg-[#ECF3EF] border border-[#D3E1D9] rounded-xl space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#14171A]">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#13201B]">
                       <MapPin className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
                       <span>2. Localisation</span>
                     </span>
@@ -1127,7 +1127,7 @@ export function AdminRoomModal({
                       type="button"
                       onClick={handleDetectGps}
                       disabled={locatingGps}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-[#E4E7E5] text-xs font-medium text-[#0F4C3A] rounded-lg hover:bg-[#F1F3F2] cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#FFFFFF] border border-[#D3E1D9] text-xs font-medium text-[#0F4C3A] rounded-lg hover:bg-[#E0ECE5] cursor-pointer whitespace-nowrap"
                     >
                       <Navigation className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>{locatingGps ? 'Localisation...' : 'Ma position GPS'}</span>
@@ -1136,7 +1136,7 @@ export function AdminRoomModal({
 
                   <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
                     <div className="min-w-0">
-                      <label className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1 truncate">
+                      <label className="block text-[11px] sm:text-xs font-medium text-[#13201B] mb-1 truncate">
                         Quartier à Kolda
                       </label>
                       <input
@@ -1146,7 +1146,7 @@ export function AdminRoomModal({
                         value={neighborhood}
                         onChange={(e) => setNeighborhood(e.target.value)}
                         placeholder="Ex : Sikilo, Kolda"
-                        className="w-full min-w-0 px-2.5 sm:px-3 py-2 bg-white border border-[#E4E7E5] rounded-lg text-[13px] sm:text-sm"
+                        className="w-full min-w-0 px-2.5 sm:px-3 py-2 bg-[#FFFFFF] border border-[#D3E1D9] rounded-lg text-[13px] sm:text-sm text-[#13201B]"
                       />
                       <datalist id="kolda-quartiers">
                         {KOLDA_QUARTIERS.filter((q) => q !== 'Autre quartier').map((q) => (
@@ -1156,7 +1156,7 @@ export function AdminRoomModal({
                     </div>
 
                     <div className="min-w-0">
-                      <label className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1 truncate">
+                      <label className="block text-[11px] sm:text-xs font-medium text-[#13201B] mb-1 truncate">
                         Repère précis
                       </label>
                       <input
@@ -1165,7 +1165,7 @@ export function AdminRoomModal({
                         value={locationDetails}
                         onChange={(e) => setLocationDetails(e.target.value)}
                         placeholder="Ex : Près du marché"
-                        className="w-full min-w-0 px-2.5 sm:px-3 py-2 bg-white border border-[#E4E7E5] rounded-lg text-[13px] sm:text-sm"
+                        className="w-full min-w-0 px-2.5 sm:px-3 py-2 bg-[#FFFFFF] border border-[#D3E1D9] rounded-lg text-[13px] sm:text-sm text-[#13201B]"
                       />
                     </div>
                   </div>
@@ -1176,7 +1176,7 @@ export function AdminRoomModal({
                       <button
                         type="button"
                         onClick={() => setLocationCoords('')}
-                        className="font-sans text-[#525C58] hover:text-[#14171A] underline cursor-pointer"
+                        className="font-sans text-[#4B5D55] hover:text-[#13201B] underline cursor-pointer"
                       >
                         Effacer
                       </button>
@@ -1185,14 +1185,14 @@ export function AdminRoomModal({
                 </div>
 
                 {/* 4. Optional Extra Details (collapsed by default) */}
-                <details className="rounded-xl border border-[#E4E7E5] bg-white px-4 py-3">
-                  <summary className="text-xs font-semibold text-[#525C58] hover:text-[#14171A] cursor-pointer select-none">
+                <details className="rounded-xl border border-[#D3E1D9] bg-[#FFFFFF] px-4 py-3">
+                  <summary className="text-xs font-semibold text-[#4B5D55] hover:text-[#13201B] cursor-pointer select-none">
                     + Détails facultatifs (prix/nuit, surface, équipements, description)
                   </summary>
-                  <div className="mt-3 pt-3 border-t border-[#E4E7E5] space-y-3">
+                  <div className="mt-3 pt-3 border-t border-[#D3E1D9] space-y-3">
                     <div className="grid grid-cols-3 gap-2.5">
                       <div className="min-w-0">
-                        <label className="block text-[11px] font-medium text-[#14171A] mb-1 truncate">
+                        <label className="block text-[11px] font-medium text-[#13201B] mb-1 truncate">
                           Prix / nuit
                         </label>
                         <input
@@ -1200,11 +1200,11 @@ export function AdminRoomModal({
                           min={0}
                           value={priceNightFcfa}
                           onChange={(e) => setPriceNightFcfa(e.target.value)}
-                          className="w-full min-w-0 px-2 py-2 border border-[#E4E7E5] rounded-lg font-mono text-xs tabular-nums"
+                          className="w-full min-w-0 px-2 py-2 bg-[#ECF3EF] border border-[#D3E1D9] rounded-lg font-mono text-xs tabular-nums text-[#13201B]"
                         />
                       </div>
                       <div className="min-w-0">
-                        <label className="block text-[11px] font-medium text-[#14171A] mb-1 truncate">
+                        <label className="block text-[11px] font-medium text-[#13201B] mb-1 truncate">
                           Surface (m²)
                         </label>
                         <input
@@ -1213,11 +1213,11 @@ export function AdminRoomModal({
                           max={1000}
                           value={surfaceM2}
                           onChange={(e) => setSurfaceM2(e.target.value)}
-                          className="w-full min-w-0 px-2 py-2 border border-[#E4E7E5] rounded-lg font-mono text-xs tabular-nums"
+                          className="w-full min-w-0 px-2 py-2 bg-[#ECF3EF] border border-[#D3E1D9] rounded-lg font-mono text-xs tabular-nums text-[#13201B]"
                         />
                       </div>
                       <div className="min-w-0">
-                        <label className="block text-[11px] font-medium text-[#14171A] mb-1 truncate">
+                        <label className="block text-[11px] font-medium text-[#13201B] mb-1 truncate">
                           Personnes
                         </label>
                         <input
@@ -1226,13 +1226,13 @@ export function AdminRoomModal({
                           max={20}
                           value={capacity}
                           onChange={(e) => setCapacity(e.target.value)}
-                          className="w-full min-w-0 px-2 py-2 border border-[#E4E7E5] rounded-lg font-mono text-xs tabular-nums"
+                          className="w-full min-w-0 px-2 py-2 bg-[#ECF3EF] border border-[#D3E1D9] rounded-lg font-mono text-xs tabular-nums text-[#13201B]"
                         />
                       </div>
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-medium text-[#14171A] mb-1">
+                      <label className="block text-[11px] font-medium text-[#13201B] mb-1">
                         Équipements (séparés par des virgules)
                       </label>
                       <input
@@ -1240,20 +1240,20 @@ export function AdminRoomModal({
                         value={amenitiesText}
                         onChange={(e) => setAmenitiesText(e.target.value)}
                         placeholder="Ex : Clim, Eau, Wi-Fi, Cour"
-                        className="w-full px-3 py-2 border border-[#E4E7E5] rounded-lg text-xs"
+                        className="w-full px-3 py-2 bg-[#ECF3EF] border border-[#D3E1D9] rounded-lg text-xs text-[#13201B]"
                       />
                     </div>
 
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-1">
-                        <label className="block text-[11px] font-medium text-[#14171A]">
+                        <label className="block text-[11px] font-medium text-[#13201B]">
                           Description courte
                         </label>
                         <span
                           className={`text-[10px] font-mono tabular-nums ${
                             countDigits(description) >= MAX_ALLOWED_DIGITS
                               ? 'text-[#B42318] font-semibold'
-                              : 'text-[#525C58]'
+                              : 'text-[#4B5D55]'
                           }`}
                         >
                           {countDigits(description)}/{MAX_ALLOWED_DIGITS} chiffres max
@@ -1264,19 +1264,19 @@ export function AdminRoomModal({
                         value={description}
                         onChange={(e) => setDescription(clampToMaxDigits(e.target.value))}
                         placeholder="Eau/électricité, cour, accès... (pas de numéro de téléphone)"
-                        className="w-full px-3 py-2 border border-[#E4E7E5] rounded-lg text-xs resize-none"
+                        className="w-full px-3 py-2 bg-[#ECF3EF] border border-[#D3E1D9] rounded-lg text-xs text-[#13201B] resize-none"
                       />
                     </div>
                   </div>
                 </details>
 
                 {/* 5. Mandatory Mediator Rule — No Phone Number on Publication */}
-                <div className="p-3.5 sm:p-4 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl space-y-2.5">
-                  <p className="text-xs text-[#525C58] leading-relaxed">
-                    <strong className="text-[#14171A]">Aucun numéro personnel sur l’annonce.</strong> Toute prise de contact avec les chercheurs de location passe uniquement par le gestionnaire au{' '}
+                <div className="p-3.5 sm:p-4 bg-[#ECF3EF] border border-[#D3E1D9] rounded-xl space-y-2.5">
+                  <p className="text-xs text-[#4B5D55] leading-relaxed">
+                    <strong className="text-[#13201B]">Aucun numéro personnel sur l’annonce.</strong> Toute prise de contact avec les chercheurs de location passe uniquement par le gestionnaire au{' '}
                     <strong className="font-mono text-[#0F4C3A]">{COORDINATOR_WHATSAPP_DISPLAY}</strong>.
                   </p>
-                  <label className="flex items-start gap-2.5 text-xs text-[#14171A] cursor-pointer">
+                  <label className="flex items-start gap-2.5 text-xs text-[#13201B] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={acceptedTerms}
@@ -1301,7 +1301,7 @@ export function AdminRoomModal({
                 </div>
 
                 {isEditing && (
-                  <label className="flex items-center gap-2.5 p-3 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl text-xs font-medium text-[#14171A] cursor-pointer">
+                  <label className="flex items-center gap-2.5 p-3 bg-[#ECF3EF] border border-[#D3E1D9] rounded-xl text-xs font-medium text-[#13201B] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={availableEdit}
@@ -1325,7 +1325,7 @@ export function AdminRoomModal({
                       setLocalEditingRoom(null);
                       onClose();
                     }}
-                    className="px-4 py-2.5 bg-[#F1F3F2] text-[#14171A] text-xs font-medium rounded-lg hover:bg-[#E4E7E5] cursor-pointer"
+                    className="px-4 py-2.5 bg-[#E0ECE5] text-[#13201B] text-xs font-medium rounded-lg hover:bg-[#D3E1D9] cursor-pointer"
                   >
                     Annuler
                   </button>

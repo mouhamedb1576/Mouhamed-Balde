@@ -528,7 +528,7 @@ export function WelcomeGate({
         <div className="min-w-0">
           <label
             htmlFor={`${idPrefix}-firstname`}
-            className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1 truncate"
+            className="block text-[11px] sm:text-xs font-medium text-[#13201B] mb-1 truncate"
           >
             Prénom
           </label>
@@ -542,13 +542,13 @@ export function WelcomeGate({
               setFirstName(clampToMaxDigits(e.target.value, remaining));
             }}
             placeholder="Ex : Moussa"
-            className="w-full min-w-0 px-2.5 sm:px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-[13px] sm:text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+            className="w-full min-w-0 px-2.5 sm:px-3 py-2 bg-[#ECF3EF] border border-[#D3E1D9] focus:bg-[#FFFFFF] rounded-xl text-[13px] sm:text-sm text-[#13201B] placeholder:text-[#778980] focus:outline-none focus:border-[#0F4C3A]"
           />
         </div>
         <div className="min-w-0">
           <label
             htmlFor={`${idPrefix}-lastname`}
-            className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1 truncate"
+            className="block text-[11px] sm:text-xs font-medium text-[#13201B] mb-1 truncate"
           >
             Nom
           </label>
@@ -562,7 +562,7 @@ export function WelcomeGate({
               setLastName(clampToMaxDigits(e.target.value, remaining));
             }}
             placeholder="Ex : Baldé"
-            className="w-full min-w-0 px-2.5 sm:px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-[13px] sm:text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+            className="w-full min-w-0 px-2.5 sm:px-3 py-2 bg-[#ECF3EF] border border-[#D3E1D9] focus:bg-[#FFFFFF] rounded-xl text-[13px] sm:text-sm text-[#13201B] placeholder:text-[#778980] focus:outline-none focus:border-[#0F4C3A]"
           />
         </div>
       </div>
@@ -571,7 +571,7 @@ export function WelcomeGate({
         <div className="min-w-0">
           <label
             htmlFor={`${idPrefix}-region`}
-            className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1 truncate"
+            className="block text-[11px] sm:text-xs font-medium text-[#13201B] mb-1 truncate"
           >
             Région
           </label>
@@ -579,7 +579,7 @@ export function WelcomeGate({
             id={`${idPrefix}-region`}
             value={region}
             onChange={(e) => setRegion(e.target.value)}
-            className="w-full min-w-0 px-2 sm:px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-[13px] sm:text-sm text-[#14171A] focus:outline-none focus:border-[#0F4C3A]"
+            className="w-full min-w-0 px-2 sm:px-3 py-2 bg-[#ECF3EF] border border-[#D3E1D9] focus:bg-[#FFFFFF] rounded-xl text-[13px] sm:text-sm text-[#13201B] focus:outline-none focus:border-[#0F4C3A]"
           >
             {SENEGAL_REGIONS.map((reg) => (
               <option key={reg} value={reg}>
@@ -592,7 +592,7 @@ export function WelcomeGate({
         <div className="min-w-0">
           <label
             htmlFor={`${idPrefix}-neighborhood`}
-            className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1 truncate"
+            className="block text-[11px] sm:text-xs font-medium text-[#13201B] mb-1 truncate"
           >
             Quartier
           </label>
@@ -601,7 +601,7 @@ export function WelcomeGate({
               id={`${idPrefix}-neighborhood`}
               value={neighborhoodSelect}
               onChange={(e) => setNeighborhoodSelect(e.target.value)}
-              className="w-full min-w-0 px-2 sm:px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-[13px] sm:text-sm text-[#14171A] focus:outline-none focus:border-[#0F4C3A]"
+              className="w-full min-w-0 px-2 sm:px-3 py-2 bg-[#ECF3EF] border border-[#D3E1D9] focus:bg-[#FFFFFF] rounded-xl text-[13px] sm:text-sm text-[#13201B] focus:outline-none focus:border-[#0F4C3A]"
             >
               {KOLDA_QUARTIERS.map((q) => (
                 <option key={q} value={q}>
@@ -617,7 +617,7 @@ export function WelcomeGate({
               value={customNeighborhood}
               onChange={(e) => setCustomNeighborhood(e.target.value)}
               placeholder="Votre quartier"
-              className="w-full min-w-0 px-2.5 sm:px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-[13px] sm:text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+              className="w-full min-w-0 px-2.5 sm:px-3 py-2 bg-[#ECF3EF] border border-[#D3E1D9] focus:bg-[#FFFFFF] rounded-xl text-[13px] sm:text-sm text-[#13201B] placeholder:text-[#778980] focus:outline-none focus:border-[#0F4C3A]"
             />
           )}
         </div>
@@ -627,7 +627,7 @@ export function WelcomeGate({
         <div>
           <label
             htmlFor={`${idPrefix}-custom-neighborhood`}
-            className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1"
+            className="block text-[11px] sm:text-xs font-medium text-[#13201B] mb-1"
           >
             Nom de votre quartier à Kolda
           </label>
@@ -638,7 +638,7 @@ export function WelcomeGate({
             value={customNeighborhood}
             onChange={(e) => setCustomNeighborhood(e.target.value)}
             placeholder="Ex : Sinthiang Tountouroung, Kolda"
-            className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+            className="w-full px-3 py-2 bg-[#ECF3EF] border border-[#D3E1D9] focus:bg-[#FFFFFF] rounded-xl text-sm text-[#13201B] placeholder:text-[#778980] focus:outline-none focus:border-[#0F4C3A]"
           />
         </div>
       )}
@@ -647,7 +647,7 @@ export function WelcomeGate({
         <div className="min-w-0">
           <label
             htmlFor={`${idPrefix}-birthdate`}
-            className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1 truncate"
+            className="block text-[11px] sm:text-xs font-medium text-[#13201B] mb-1 truncate"
           >
             Date de naissance
           </label>
@@ -657,13 +657,13 @@ export function WelcomeGate({
             required
             value={birthDate}
             onChange={(e) => setBirthDate(e.target.value)}
-            className="w-full min-w-0 px-2 sm:px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-[12px] sm:text-sm font-mono tabular-nums text-[#14171A] focus:outline-none focus:border-[#0F4C3A]"
+            className="w-full min-w-0 px-2 sm:px-3 py-2 bg-[#ECF3EF] border border-[#D3E1D9] focus:bg-[#FFFFFF] rounded-xl text-[12px] sm:text-sm font-mono tabular-nums text-[#13201B] focus:outline-none focus:border-[#0F4C3A]"
           />
         </div>
         <div className="min-w-0">
           <label
             htmlFor={`${idPrefix}-birthplace`}
-            className="block text-[11px] sm:text-xs font-medium text-[#14171A] mb-1 truncate"
+            className="block text-[11px] sm:text-xs font-medium text-[#13201B] mb-1 truncate"
           >
             Lieu de naissance
           </label>
@@ -674,7 +674,7 @@ export function WelcomeGate({
             value={birthPlace}
             onChange={(e) => setBirthPlace(e.target.value)}
             placeholder="Ex : Kolda"
-            className="w-full min-w-0 px-2.5 sm:px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-[13px] sm:text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+            className="w-full min-w-0 px-2.5 sm:px-3 py-2 bg-[#ECF3EF] border border-[#D3E1D9] focus:bg-[#FFFFFF] rounded-xl text-[13px] sm:text-sm text-[#13201B] placeholder:text-[#778980] focus:outline-none focus:border-[#0F4C3A]"
           />
         </div>
       </div>
@@ -682,7 +682,7 @@ export function WelcomeGate({
   );
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F7F8F7] text-[#14171A]">
+    <div className="min-h-screen flex flex-col bg-[#ECF3EF] text-[#13201B]">
       {/* Top Bar: single seamless full-width blurred official logo background */}
       <header className="sticky top-0 z-30 overflow-hidden bg-[#0B3A2C] border-b border-[#FDE68A]/25 shadow-sm">
         <div
@@ -863,19 +863,19 @@ export function WelcomeGate({
 
             {/* Right Authentication / Registration Card */}
             <section className="lg:col-span-7 flex flex-col justify-center">
-              <div className="bg-white border border-[#E4E7E5] rounded-2xl p-6 sm:p-8 shadow-[0_10px_30px_rgba(20,23,26,0.05)]">
+              <div className="bg-[#FFFFFF] border border-[#D3E1D9] rounded-2xl p-6 sm:p-8 shadow-[0_10px_30px_rgba(19,32,27,0.06)]">
                 {awaitingEmailVerification && user ? (
                   <div className="space-y-4">
                     <div className="flex items-center gap-2 text-[#0F4C3A]">
                       <Mail className="w-5 h-5" aria-hidden="true" />
-                      <h2 className="font-display text-xl font-semibold text-[#14171A]">
+                      <h2 className="font-display text-xl font-semibold text-[#13201B]">
                         Confirmez votre adresse Gmail / e-mail
                       </h2>
                     </div>
 
-                    <p className="text-sm text-[#525C58] leading-relaxed">
+                    <p className="text-sm text-[#4B5D55] leading-relaxed">
                       Un lien de vérification vient d’être envoyé à{' '}
-                      <strong className="text-[#14171A]">{user.email}</strong>.
+                      <strong className="text-[#13201B]">{user.email}</strong>.
                       Ouvrez votre boîte mail, cliquez sur le lien reçu puis appuyez sur « J’ai validé mon e-mail ».
                     </p>
 
@@ -905,18 +905,18 @@ export function WelcomeGate({
                         type="button"
                         onClick={handleResendVerification}
                         disabled={submitting}
-                        className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#F7F8F7] border border-[#E4E7E5] text-[#14171A] text-xs font-medium rounded-xl hover:bg-[#F1F3F2] cursor-pointer"
+                        className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#ECF3EF] border border-[#D3E1D9] text-[#13201B] text-xs font-medium rounded-xl hover:bg-[#E0ECE5] cursor-pointer"
                       >
                         <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>Renvoyer le lien de vérification</span>
                       </button>
                     </div>
 
-                    <div className="pt-3 border-t border-[#E4E7E5] flex items-center justify-end text-xs text-[#525C58]">
+                    <div className="pt-3 border-t border-[#D3E1D9] flex items-center justify-end text-xs text-[#4B5D55]">
                       <button
                         type="button"
                         onClick={onSignOut}
-                        className="hover:text-[#14171A] underline underline-offset-4 cursor-pointer"
+                        className="hover:text-[#13201B] underline underline-offset-4 cursor-pointer"
                       >
                         Utiliser un autre compte
                       </button>
@@ -927,21 +927,21 @@ export function WelcomeGate({
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2 text-[#0F4C3A]">
                         <UserCheck className="w-5 h-5" aria-hidden="true" />
-                        <h2 className="font-display text-xl font-semibold text-[#14171A]">
+                        <h2 className="font-display text-xl font-semibold text-[#13201B]">
                           Finalisez votre profil unique
                         </h2>
                       </div>
                       <button
                         type="button"
                         onClick={onSignOut}
-                        className="text-xs text-[#525C58] hover:text-[#14171A] underline cursor-pointer"
+                        className="text-xs text-[#4B5D55] hover:text-[#13201B] underline cursor-pointer"
                       >
                         Déconnexion
                       </button>
                     </div>
 
-                    <p className="text-xs sm:text-sm text-[#525C58]">
-                      Connecté avec <strong className="text-[#14171A]">{getPublicDisplayEmail(user) || user.email}</strong>.
+                    <p className="text-xs sm:text-sm text-[#4B5D55]">
+                      Connecté avec <strong className="text-[#13201B]">{getPublicDisplayEmail(user) || user.email}</strong>.
                       Complétez vos informations pour accéder à votre espace personnel.
                     </p>
 
@@ -951,31 +951,31 @@ export function WelcomeGate({
                         onClick={() => setRoleIntent('locataire')}
                         className={`px-3 py-2 rounded-xl border text-left text-xs transition-colors cursor-pointer ${
                           roleIntent === 'locataire'
-                            ? 'border-[#0F4C3A] bg-[#0F4C3A]/5 text-[#14171A]'
-                            : 'border-[#E4E7E5] bg-white text-[#525C58]'
+                            ? 'border-[#0F4C3A] bg-[#0F4C3A]/5 text-[#13201B]'
+                            : 'border-[#D3E1D9] bg-[#ECF3EF] text-[#4B5D55]'
                         }`}
                       >
-                        <div className="font-semibold text-[#14171A]">Je cherche un logement</div>
-                        <div className="text-[11px] text-[#525C58]">Profil Locataire</div>
+                        <div className="font-semibold text-[#13201B]">Je cherche un logement</div>
+                        <div className="text-[11px] text-[#4B5D55]">Profil Locataire</div>
                       </button>
                       <button
                         type="button"
                         onClick={() => setRoleIntent('bailleur')}
                         className={`px-3 py-2 rounded-xl border text-left text-xs transition-colors cursor-pointer ${
                           roleIntent === 'bailleur'
-                            ? 'border-[#0F4C3A] bg-[#0F4C3A]/5 text-[#14171A]'
-                            : 'border-[#E4E7E5] bg-white text-[#525C58]'
+                            ? 'border-[#0F4C3A] bg-[#0F4C3A]/5 text-[#13201B]'
+                            : 'border-[#D3E1D9] bg-[#ECF3EF] text-[#4B5D55]'
                         }`}
                       >
-                        <div className="font-semibold text-[#14171A]">Je propose une chambre</div>
-                        <div className="text-[11px] text-[#525C58]">Profil Bailleur</div>
+                        <div className="font-semibold text-[#13201B]">Je propose une chambre</div>
+                        <div className="text-[11px] text-[#4B5D55]">Profil Bailleur</div>
                       </button>
                     </div>
 
                     {renderIdentityFields('complete')}
 
                     <div>
-                      <label htmlFor="complete-phone" className="block text-xs font-medium text-[#14171A] mb-1">
+                      <label htmlFor="complete-phone" className="block text-xs font-medium text-[#13201B] mb-1">
                         Votre numéro WhatsApp personnel (recommandé pour vos alertes)
                       </label>
                       <input
@@ -986,7 +986,7 @@ export function WelcomeGate({
                           setPhoneInput(e.target.value);
                         }}
                         placeholder="Ex : 77 123 45 67"
-                        className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm font-mono tabular-nums text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+                        className="w-full px-3 py-2 bg-[#ECF3EF] border border-[#D3E1D9] focus:bg-[#FFFFFF] rounded-xl text-sm font-mono tabular-nums text-[#13201B] placeholder:text-[#778980] focus:outline-none focus:border-[#0F4C3A]"
                       />
                     </div>
 
@@ -1013,20 +1013,20 @@ export function WelcomeGate({
                         resetWhatsappVerification();
                         setMode('login');
                       }}
-                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[#525C58] hover:text-[#14171A] cursor-pointer"
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[#4B5D55] hover:text-[#13201B] cursor-pointer"
                     >
                       <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Retour à la connexion</span>
                     </button>
 
-                    <h2 className="mt-3 font-display text-2xl font-semibold text-[#14171A] tracking-[-0.015em]">
+                    <h2 className="mt-3 font-display text-2xl font-semibold text-[#13201B] tracking-[-0.015em]">
                       Récupérer votre mot de passe
                     </h2>
-                    <p className="mt-1 text-sm text-[#525C58]">
+                    <p className="mt-1 text-sm text-[#4B5D55]">
                       Par e-mail Gmail ou en vérifiant votre propre numéro WhatsApp.
                     </p>
 
-                    <div className="mt-4 grid grid-cols-2 gap-1 p-1 bg-[#F1F3F2] rounded-xl">
+                    <div className="mt-4 grid grid-cols-2 gap-1 p-1 bg-[#E0ECE5] rounded-xl">
                       <button
                         type="button"
                         onClick={() => {
@@ -1036,8 +1036,8 @@ export function WelcomeGate({
                         }}
                         className={`inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
                           recoveryMethod === 'email'
-                            ? 'bg-white text-[#14171A] shadow-sm'
-                            : 'text-[#525C58] hover:text-[#14171A]'
+                            ? 'bg-[#FFFFFF] text-[#13201B] shadow-sm'
+                            : 'text-[#4B5D55] hover:text-[#13201B]'
                         }`}
                       >
                         <Mail className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
@@ -1052,8 +1052,8 @@ export function WelcomeGate({
                         }}
                         className={`inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
                           recoveryMethod === 'whatsapp'
-                            ? 'bg-white text-[#14171A] shadow-sm'
-                            : 'text-[#525C58] hover:text-[#14171A]'
+                            ? 'bg-[#FFFFFF] text-[#13201B] shadow-sm'
+                            : 'text-[#4B5D55] hover:text-[#13201B]'
                         }`}
                       >
                         <Smartphone className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
@@ -1075,7 +1075,7 @@ export function WelcomeGate({
                     {recoveryMethod === 'email' ? (
                       <form onSubmit={handleSendResetEmail} className="mt-4 space-y-4">
                         <div>
-                          <label htmlFor="reset-email" className="block text-xs font-medium text-[#14171A] mb-1.5">
+                          <label htmlFor="reset-email" className="block text-xs font-medium text-[#13201B] mb-1.5">
                             Votre adresse Gmail ou e-mail
                           </label>
                           <input
@@ -1085,7 +1085,7 @@ export function WelcomeGate({
                             value={emailInput}
                             onChange={(e) => setEmailInput(e.target.value)}
                             placeholder="exemple@gmail.com"
-                            className="w-full px-3.5 py-2.5 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+                            className="w-full px-3.5 py-2.5 bg-[#ECF3EF] border border-[#D3E1D9] focus:bg-[#FFFFFF] rounded-xl text-sm text-[#13201B] placeholder:text-[#778980] focus:outline-none focus:border-[#0F4C3A]"
                           />
                         </div>
                         <button
@@ -1099,7 +1099,7 @@ export function WelcomeGate({
                     ) : (
                       <div className="mt-4 space-y-4">
                         <div>
-                          <label htmlFor="reset-wa-phone" className="block text-xs font-medium text-[#14171A] mb-1.5">
+                          <label htmlFor="reset-wa-phone" className="block text-xs font-medium text-[#13201B] mb-1.5">
                             Votre numéro WhatsApp inscrit
                           </label>
                           <input
@@ -1111,7 +1111,7 @@ export function WelcomeGate({
                               resetWhatsappVerification();
                             }}
                             placeholder="Ex : 77 123 45 67"
-                            className="w-full px-3.5 py-2.5 bg-white border border-[#E4E7E5] rounded-xl text-sm font-mono tabular-nums text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+                            className="w-full px-3.5 py-2.5 bg-[#ECF3EF] border border-[#D3E1D9] focus:bg-[#FFFFFF] rounded-xl text-sm font-mono tabular-nums text-[#13201B] placeholder:text-[#778980] focus:outline-none focus:border-[#0F4C3A]"
                           />
                         </div>
 
@@ -1125,8 +1125,8 @@ export function WelcomeGate({
                             <span>Vérifier mon numéro sur WhatsApp</span>
                           </button>
                         ) : (
-                          <div className="p-4 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl space-y-3">
-                            <p className="text-xs text-[#525C58] leading-relaxed">
+                          <div className="p-4 bg-[#ECF3EF] border border-[#D3E1D9] rounded-xl space-y-3">
+                            <p className="text-xs text-[#4B5D55] leading-relaxed">
                               Ouvrez <strong>votre propre WhatsApp</strong> ({waPhoneTarget}) pour récupérer le code à 6 chiffres :
                             </p>
                             <a
@@ -1140,7 +1140,7 @@ export function WelcomeGate({
                             </a>
 
                             <div>
-                              <label htmlFor="reset-wa-code" className="block text-xs font-medium text-[#14171A] mb-1">
+                              <label htmlFor="reset-wa-code" className="block text-xs font-medium text-[#13201B] mb-1">
                                 Code à 6 chiffres
                               </label>
                               <input
@@ -1151,12 +1151,12 @@ export function WelcomeGate({
                                 value={waCodeInput}
                                 onChange={(e) => setWaCodeInput(e.target.value.replace(/\D/g, ''))}
                                 placeholder="123456"
-                                className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-center font-mono text-base tracking-[0.25em] text-[#14171A]"
+                                className="w-full px-3 py-2 bg-[#FFFFFF] border border-[#D3E1D9] rounded-xl text-center font-mono text-base tracking-[0.25em] text-[#13201B]"
                               />
                             </div>
 
                             {recoveryToCoordinatorUrl && (
-                              <div className="p-3 bg-white border border-[#0F4C3A]/30 rounded-xl space-y-2">
+                              <div className="p-3 bg-[#FFFFFF] border border-[#0F4C3A]/30 rounded-xl space-y-2">
                                 <p className="text-xs font-medium text-[#0F4C3A]">
                                   Code saisi pour {waPhoneTarget}. Contactez l’accueil pour vérifier votre identité et réinitialiser votre accès :
                                 </p>
@@ -1182,7 +1182,7 @@ export function WelcomeGate({
                     <div
                       role="tablist"
                       aria-label="Choisir connexion ou inscription"
-                      className="grid grid-cols-2 gap-1 p-1 bg-[#F1F3F2] rounded-xl"
+                      className="grid grid-cols-2 gap-1 p-1 bg-[#E0ECE5] rounded-xl"
                     >
                       <button
                         type="button"
@@ -1195,8 +1195,8 @@ export function WelcomeGate({
                         }}
                         className={`inline-flex items-center justify-center gap-2 py-2.5 px-3 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                           mode === 'login'
-                            ? 'bg-white text-[#14171A] shadow-sm'
-                            : 'text-[#525C58] hover:text-[#14171A]'
+                            ? 'bg-[#FFFFFF] text-[#13201B] shadow-sm'
+                            : 'text-[#4B5D55] hover:text-[#13201B]'
                         }`}
                       >
                         <KeyRound className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
@@ -1213,8 +1213,8 @@ export function WelcomeGate({
                         }}
                         className={`inline-flex items-center justify-center gap-2 py-2.5 px-3 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                           mode === 'signup'
-                            ? 'bg-white text-[#14171A] shadow-sm'
-                            : 'text-[#525C58] hover:text-[#14171A]'
+                            ? 'bg-[#FFFFFF] text-[#13201B] shadow-sm'
+                            : 'text-[#4B5D55] hover:text-[#13201B]'
                         }`}
                       >
                         <UserPlus className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
@@ -1223,12 +1223,12 @@ export function WelcomeGate({
                     </div>
 
                     <div className="mt-4">
-                      <h2 className="font-display text-2xl font-semibold text-[#14171A] tracking-[-0.015em]">
+                      <h2 className="font-display text-2xl font-semibold text-[#13201B] tracking-[-0.015em]">
                         {mode === 'login'
                           ? 'Connexion à votre espace'
                           : 'Créer votre compte'}
                       </h2>
-                      <p className="mt-1 text-xs sm:text-sm text-[#525C58]">
+                      <p className="mt-1 text-xs sm:text-sm text-[#4B5D55]">
                         {mode === 'login'
                           ? 'Entrez avec votre numéro WhatsApp, votre adresse Gmail ou Google.'
                           : 'Remplissez vos informations puis vérifiez votre propre numéro WhatsApp ou votre Gmail.'}
@@ -1249,7 +1249,7 @@ export function WelcomeGate({
                     {mode === 'login' ? (
                       <div className="mt-4 space-y-4">
                         {/* Auth Method Tabs */}
-                        <div className="grid grid-cols-2 gap-1 p-1 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl">
+                        <div className="grid grid-cols-2 gap-1 p-1 bg-[#E0ECE5] border border-[#D3E1D9] rounded-xl">
                           <button
                             type="button"
                             onClick={() => {
@@ -1258,8 +1258,8 @@ export function WelcomeGate({
                             }}
                             className={`inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
                               method === 'whatsapp'
-                                ? 'bg-white text-[#14171A] shadow-sm'
-                                : 'text-[#525C58] hover:text-[#14171A]'
+                                ? 'bg-[#FFFFFF] text-[#13201B] shadow-sm'
+                                : 'text-[#4B5D55] hover:text-[#13201B]'
                             }`}
                           >
                             <MessageCircle className="w-3.5 h-3.5 text-[#15803D]" aria-hidden="true" />
@@ -1273,8 +1273,8 @@ export function WelcomeGate({
                             }}
                             className={`inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
                               method === 'email'
-                                ? 'bg-white text-[#14171A] shadow-sm'
-                                : 'text-[#525C58] hover:text-[#14171A]'
+                                ? 'bg-[#FFFFFF] text-[#13201B] shadow-sm'
+                                : 'text-[#4B5D55] hover:text-[#13201B]'
                             }`}
                           >
                             <Mail className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
@@ -1285,7 +1285,7 @@ export function WelcomeGate({
                         <form onSubmit={handleLoginSubmit} className="space-y-3.5">
                           {method === 'whatsapp' ? (
                             <div>
-                              <label htmlFor="login-phone" className="block text-xs font-medium text-[#14171A] mb-1">
+                              <label htmlFor="login-phone" className="block text-xs font-medium text-[#13201B] mb-1">
                                 Votre numéro WhatsApp
                               </label>
                               <input
@@ -1295,12 +1295,12 @@ export function WelcomeGate({
                                 value={phoneInput}
                                 onChange={(e) => setPhoneInput(e.target.value)}
                                 placeholder="Ex : 77 123 45 67"
-                                className="w-full px-3.5 py-2.5 bg-white border border-[#E4E7E5] rounded-xl text-sm font-mono tabular-nums text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+                                className="w-full px-3.5 py-2.5 bg-[#ECF3EF] border border-[#D3E1D9] focus:bg-[#FFFFFF] rounded-xl text-sm font-mono tabular-nums text-[#13201B] placeholder:text-[#778980] focus:outline-none focus:border-[#0F4C3A]"
                               />
                             </div>
                           ) : (
                             <div>
-                              <label htmlFor="login-email" className="block text-xs font-medium text-[#14171A] mb-1">
+                              <label htmlFor="login-email" className="block text-xs font-medium text-[#13201B] mb-1">
                                 Adresse Gmail ou e-mail
                               </label>
                               <input
@@ -1310,14 +1310,14 @@ export function WelcomeGate({
                                 value={emailInput}
                                 onChange={(e) => setEmailInput(e.target.value)}
                                 placeholder="exemple@gmail.com"
-                                className="w-full px-3.5 py-2.5 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+                                className="w-full px-3.5 py-2.5 bg-[#ECF3EF] border border-[#D3E1D9] focus:bg-[#FFFFFF] rounded-xl text-sm text-[#13201B] placeholder:text-[#778980] focus:outline-none focus:border-[#0F4C3A]"
                               />
                             </div>
                           )}
 
                           <div>
                             <div className="flex items-center justify-between mb-1">
-                              <label htmlFor="login-password" className="text-xs font-medium text-[#14171A]">
+                              <label htmlFor="login-password" className="text-xs font-medium text-[#13201B]">
                                 Mot de passe
                               </label>
                               <button
@@ -1341,13 +1341,13 @@ export function WelcomeGate({
                                 value={passwordInput}
                                 onChange={(e) => setPasswordInput(e.target.value)}
                                 placeholder="Votre mot de passe"
-                                className="w-full pl-3.5 pr-10 py-2.5 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+                                className="w-full pl-3.5 pr-10 py-2.5 bg-[#ECF3EF] border border-[#D3E1D9] focus:bg-[#FFFFFF] rounded-xl text-sm text-[#13201B] placeholder:text-[#778980] focus:outline-none focus:border-[#0F4C3A]"
                               />
                               <button
                                 type="button"
                                 onClick={() => setShowPassword((v) => !v)}
                                 aria-label={showPassword ? 'Masquer' : 'Afficher'}
-                                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#525C58] hover:text-[#14171A] cursor-pointer"
+                                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#4B5D55] hover:text-[#13201B] cursor-pointer"
                               >
                                 {showPassword ? (
                                   <EyeOff className="w-4 h-4" aria-hidden="true" />
@@ -1376,24 +1376,24 @@ export function WelcomeGate({
                             onClick={() => setRoleIntent('locataire')}
                             className={`px-3 py-2 rounded-xl border text-left text-xs transition-colors cursor-pointer ${
                               roleIntent === 'locataire'
-                                ? 'border-[#0F4C3A] bg-[#0F4C3A]/5 text-[#14171A]'
-                                : 'border-[#E4E7E5] bg-white text-[#525C58] hover:bg-[#F7F8F7]'
+                                ? 'border-[#0F4C3A] bg-[#0F4C3A]/5 text-[#13201B]'
+                                : 'border-[#D3E1D9] bg-[#ECF3EF] text-[#4B5D55] hover:bg-[#E0ECE5]'
                             }`}
                           >
-                            <div className="font-semibold text-[#14171A]">Locataire</div>
-                            <div className="text-[11px] text-[#525C58]">Chercher une chambre</div>
+                            <div className="font-semibold text-[#13201B]">Locataire</div>
+                            <div className="text-[11px] text-[#4B5D55]">Chercher une chambre</div>
                           </button>
                           <button
                             type="button"
                             onClick={() => setRoleIntent('bailleur')}
                             className={`px-3 py-2 rounded-xl border text-left text-xs transition-colors cursor-pointer ${
                               roleIntent === 'bailleur'
-                                ? 'border-[#0F4C3A] bg-[#0F4C3A]/5 text-[#14171A]'
-                                : 'border-[#E4E7E5] bg-white text-[#525C58] hover:bg-[#F7F8F7]'
+                                ? 'border-[#0F4C3A] bg-[#0F4C3A]/5 text-[#13201B]'
+                                : 'border-[#D3E1D9] bg-[#ECF3EF] text-[#4B5D55] hover:bg-[#E0ECE5]'
                             }`}
                           >
-                            <div className="font-semibold text-[#14171A]">Propriétaire</div>
-                            <div className="text-[11px] text-[#525C58]">Publier un logement</div>
+                            <div className="font-semibold text-[#13201B]">Propriétaire</div>
+                            <div className="text-[11px] text-[#4B5D55]">Publier un logement</div>
                           </button>
                         </div>
 
@@ -1401,10 +1401,10 @@ export function WelcomeGate({
 
                         {/* Verification method: Own WhatsApp vs Gmail */}
                         <div>
-                          <span className="block text-xs font-medium text-[#14171A] mb-1.5">
+                          <span className="block text-xs font-medium text-[#13201B] mb-1.5">
                             Coordonnées de connexion & vérification
                           </span>
-                          <div className="grid grid-cols-2 gap-1 p-1 bg-[#F7F8F7] border border-[#E4E7E5] rounded-xl">
+                          <div className="grid grid-cols-2 gap-1 p-1 bg-[#E0ECE5] border border-[#D3E1D9] rounded-xl">
                             <button
                               type="button"
                               onClick={() => {
@@ -1414,8 +1414,8 @@ export function WelcomeGate({
                               }}
                               className={`inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
                                 method === 'whatsapp'
-                                  ? 'bg-white text-[#14171A] shadow-sm'
-                                  : 'text-[#525C58] hover:text-[#14171A]'
+                                  ? 'bg-[#FFFFFF] text-[#13201B] shadow-sm'
+                                  : 'text-[#4B5D55] hover:text-[#13201B]'
                               }`}
                             >
                               <MessageCircle className="w-3.5 h-3.5 text-[#15803D]" aria-hidden="true" />
@@ -1430,8 +1430,8 @@ export function WelcomeGate({
                               }}
                               className={`inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
                                 method === 'email'
-                                  ? 'bg-white text-[#14171A] shadow-sm'
-                                  : 'text-[#525C58] hover:text-[#14171A]'
+                                  ? 'bg-[#FFFFFF] text-[#13201B] shadow-sm'
+                                  : 'text-[#4B5D55] hover:text-[#13201B]'
                               }`}
                             >
                               <Mail className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
@@ -1444,7 +1444,7 @@ export function WelcomeGate({
                           <form onSubmit={handleConfirmWhatsappSignup} className="space-y-3">
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                               <div>
-                                <label htmlFor="signup-phone" className="block text-xs font-medium text-[#14171A] mb-1">
+                                <label htmlFor="signup-phone" className="block text-xs font-medium text-[#13201B] mb-1">
                                   Votre propre numéro WhatsApp
                                 </label>
                                 <input
@@ -1457,12 +1457,12 @@ export function WelcomeGate({
                                     resetWhatsappVerification();
                                   }}
                                   placeholder="Ex : 77 123 45 67"
-                                  className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm font-mono tabular-nums text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+                                  className="w-full px-3 py-2 bg-[#ECF3EF] border border-[#D3E1D9] focus:bg-[#FFFFFF] rounded-xl text-sm font-mono tabular-nums text-[#13201B] placeholder:text-[#778980] focus:outline-none focus:border-[#0F4C3A]"
                                 />
                               </div>
 
                               <div>
-                                <label htmlFor="signup-wa-password" className="block text-xs font-medium text-[#14171A] mb-1">
+                                <label htmlFor="signup-wa-password" className="block text-xs font-medium text-[#13201B] mb-1">
                                   Mot de passe (6+ car.)
                                 </label>
                                 <div className="relative">
@@ -1474,13 +1474,13 @@ export function WelcomeGate({
                                     value={passwordInput}
                                     onChange={(e) => setPasswordInput(e.target.value)}
                                     placeholder="Minimum 6 caractères"
-                                    className="w-full pl-3 pr-9 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+                                    className="w-full pl-3 pr-9 py-2 bg-[#ECF3EF] border border-[#D3E1D9] focus:bg-[#FFFFFF] rounded-xl text-sm text-[#13201B] placeholder:text-[#778980] focus:outline-none focus:border-[#0F4C3A]"
                                   />
                                   <button
                                     type="button"
                                     onClick={() => setShowPassword((v) => !v)}
                                     aria-label={showPassword ? 'Masquer' : 'Afficher'}
-                                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#525C58] cursor-pointer"
+                                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#4B5D55] cursor-pointer"
                                   >
                                     {showPassword ? (
                                       <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1492,7 +1492,7 @@ export function WelcomeGate({
                               </div>
 
                               <div className="sm:col-span-2">
-                                <label htmlFor="signup-wa-password-confirm" className="block text-xs font-medium text-[#14171A] mb-1">
+                                <label htmlFor="signup-wa-password-confirm" className="block text-xs font-medium text-[#13201B] mb-1">
                                   Confirmer le mot de passe
                                 </label>
                                 <div className="relative">
@@ -1504,19 +1504,19 @@ export function WelcomeGate({
                                     value={confirmPasswordInput}
                                     onChange={(e) => setConfirmPasswordInput(e.target.value)}
                                     placeholder="Retapez le même mot de passe"
-                                    className={`w-full pl-3 pr-9 py-2 bg-white border rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none ${
+                                    className={`w-full pl-3 pr-9 py-2 bg-[#ECF3EF] focus:bg-[#FFFFFF] border rounded-xl text-sm text-[#13201B] placeholder:text-[#778980] focus:outline-none ${
                                       confirmPasswordInput.length > 0 && confirmPasswordInput !== passwordInput
                                         ? 'border-[#DC2626] focus:border-[#DC2626]'
                                         : confirmPasswordInput.length >= 6 && confirmPasswordInput === passwordInput
                                           ? 'border-[#15803D] focus:border-[#15803D]'
-                                          : 'border-[#E4E7E5] focus:border-[#0F4C3A]'
+                                          : 'border-[#D3E1D9] focus:border-[#0F4C3A]'
                                     }`}
                                   />
                                   <button
                                     type="button"
                                     onClick={() => setShowConfirmPassword((v) => !v)}
                                     aria-label={showConfirmPassword ? 'Masquer' : 'Afficher'}
-                                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#525C58] cursor-pointer"
+                                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#4B5D55] cursor-pointer"
                                   >
                                     {showConfirmPassword ? (
                                       <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1551,8 +1551,8 @@ export function WelcomeGate({
                                 <span>Confirmer mon numéro sur mon WhatsApp</span>
                               </button>
                             ) : (
-                              <div className="p-4 bg-[#F7F8F7] border border-[#0F4C3A]/30 rounded-xl space-y-3">
-                                <p className="text-xs text-[#525C58] leading-relaxed">
+                              <div className="p-4 bg-[#ECF3EF] border border-[#0F4C3A]/30 rounded-xl space-y-3">
+                                <p className="text-xs text-[#4B5D55] leading-relaxed">
                                   1. Ouvrez <strong>votre propre WhatsApp</strong> ({waPhoneTarget}) pour noter votre code anti-erreur à 6 chiffres (le badge vérifié est ensuite validé par l’administration) :
                                 </p>
                                 <a
@@ -1566,7 +1566,7 @@ export function WelcomeGate({
                                 </a>
 
                                 <div>
-                                  <label htmlFor="signup-wa-code" className="block text-xs font-medium text-[#14171A] mb-1">
+                                  <label htmlFor="signup-wa-code" className="block text-xs font-medium text-[#13201B] mb-1">
                                     2. Saisissez le code à 6 chiffres affiché dans votre WhatsApp :
                                   </label>
                                   <input
@@ -1578,7 +1578,7 @@ export function WelcomeGate({
                                     value={waCodeInput}
                                     onChange={(e) => setWaCodeInput(e.target.value.replace(/\D/g, ''))}
                                     placeholder="123456"
-                                    className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-center font-mono text-base tracking-[0.28em] text-[#14171A] focus:outline-none focus:border-[#0F4C3A]"
+                                    className="w-full px-3 py-2 bg-[#FFFFFF] border border-[#D3E1D9] rounded-xl text-center font-mono text-base tracking-[0.28em] text-[#13201B] focus:outline-none focus:border-[#0F4C3A]"
                                   />
                                 </div>
 
@@ -1593,7 +1593,7 @@ export function WelcomeGate({
                                   <button
                                     type="button"
                                     onClick={resetWhatsappVerification}
-                                    className="px-3 py-2.5 bg-white border border-[#E4E7E5] text-xs text-[#525C58] rounded-xl hover:text-[#14171A] cursor-pointer"
+                                    className="px-3 py-2.5 bg-[#FFFFFF] border border-[#D3E1D9] text-xs text-[#4B5D55] rounded-xl hover:text-[#13201B] cursor-pointer"
                                   >
                                     Changer numéro
                                   </button>
@@ -1605,7 +1605,7 @@ export function WelcomeGate({
                           <form onSubmit={handleEmailSignup} className="space-y-3">
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                               <div>
-                                <label htmlFor="signup-email" className="block text-xs font-medium text-[#14171A] mb-1">
+                                <label htmlFor="signup-email" className="block text-xs font-medium text-[#13201B] mb-1">
                                   Adresse Gmail / E-mail
                                 </label>
                                 <input
@@ -1615,11 +1615,11 @@ export function WelcomeGate({
                                   value={emailInput}
                                   onChange={(e) => setEmailInput(e.target.value)}
                                   placeholder="exemple@gmail.com"
-                                  className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+                                  className="w-full px-3 py-2 bg-[#ECF3EF] border border-[#D3E1D9] focus:bg-[#FFFFFF] rounded-xl text-sm text-[#13201B] placeholder:text-[#778980] focus:outline-none focus:border-[#0F4C3A]"
                                 />
                               </div>
                               <div>
-                                <label htmlFor="signup-email-password" className="block text-xs font-medium text-[#14171A] mb-1">
+                                <label htmlFor="signup-email-password" className="block text-xs font-medium text-[#13201B] mb-1">
                                   Mot de passe (6+ car.)
                                 </label>
                                 <div className="relative">
@@ -1631,13 +1631,13 @@ export function WelcomeGate({
                                     value={passwordInput}
                                     onChange={(e) => setPasswordInput(e.target.value)}
                                     placeholder="Minimum 6 caractères"
-                                    className="w-full pl-3 pr-9 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+                                    className="w-full pl-3 pr-9 py-2 bg-[#ECF3EF] border border-[#D3E1D9] focus:bg-[#FFFFFF] rounded-xl text-sm text-[#13201B] placeholder:text-[#778980] focus:outline-none focus:border-[#0F4C3A]"
                                   />
                                   <button
                                     type="button"
                                     onClick={() => setShowPassword((v) => !v)}
                                     aria-label={showPassword ? 'Masquer' : 'Afficher'}
-                                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#525C58] cursor-pointer"
+                                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#4B5D55] cursor-pointer"
                                   >
                                     {showPassword ? (
                                       <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1648,7 +1648,7 @@ export function WelcomeGate({
                                 </div>
                               </div>
                               <div className="sm:col-span-2">
-                                <label htmlFor="signup-email-password-confirm" className="block text-xs font-medium text-[#14171A] mb-1">
+                                <label htmlFor="signup-email-password-confirm" className="block text-xs font-medium text-[#13201B] mb-1">
                                   Confirmer le mot de passe
                                 </label>
                                 <div className="relative">
@@ -1660,19 +1660,19 @@ export function WelcomeGate({
                                     value={confirmPasswordInput}
                                     onChange={(e) => setConfirmPasswordInput(e.target.value)}
                                     placeholder="Retapez le même mot de passe"
-                                    className={`w-full pl-3 pr-9 py-2 bg-white border rounded-xl text-sm text-[#14171A] placeholder:text-[#8A9490] focus:outline-none ${
+                                    className={`w-full pl-3 pr-9 py-2 bg-[#ECF3EF] focus:bg-[#FFFFFF] border rounded-xl text-sm text-[#13201B] placeholder:text-[#778980] focus:outline-none ${
                                       confirmPasswordInput.length > 0 && confirmPasswordInput !== passwordInput
                                         ? 'border-[#DC2626] focus:border-[#DC2626]'
                                         : confirmPasswordInput.length >= 6 && confirmPasswordInput === passwordInput
                                           ? 'border-[#15803D] focus:border-[#15803D]'
-                                          : 'border-[#E4E7E5] focus:border-[#0F4C3A]'
+                                          : 'border-[#D3E1D9] focus:border-[#0F4C3A]'
                                     }`}
                                   />
                                   <button
                                     type="button"
                                     onClick={() => setShowConfirmPassword((v) => !v)}
                                     aria-label={showConfirmPassword ? 'Masquer' : 'Afficher'}
-                                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#525C58] cursor-pointer"
+                                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#4B5D55] cursor-pointer"
                                   >
                                     {showConfirmPassword ? (
                                       <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1698,7 +1698,7 @@ export function WelcomeGate({
                             </div>
 
                             <div>
-                              <label htmlFor="signup-email-phone" className="block text-xs font-medium text-[#14171A] mb-1">
+                              <label htmlFor="signup-email-phone" className="block text-xs font-medium text-[#13201B] mb-1">
                                 Numéro WhatsApp personnel (optionnel)
                               </label>
                               <input
@@ -1707,7 +1707,7 @@ export function WelcomeGate({
                                 value={phoneInput}
                                 onChange={(e) => setPhoneInput(e.target.value)}
                                 placeholder="Ex : 77 123 45 67"
-                                className="w-full px-3 py-2 bg-white border border-[#E4E7E5] rounded-xl text-sm font-mono tabular-nums text-[#14171A] placeholder:text-[#8A9490] focus:outline-none focus:border-[#0F4C3A]"
+                                className="w-full px-3 py-2 bg-[#ECF3EF] border border-[#D3E1D9] focus:bg-[#FFFFFF] rounded-xl text-sm font-mono tabular-nums text-[#13201B] placeholder:text-[#778980] focus:outline-none focus:border-[#0F4C3A]"
                               />
                             </div>
 
@@ -1726,18 +1726,18 @@ export function WelcomeGate({
                     {/* Divider + Google 1-click */}
                     <div className="mt-5">
                       <div className="relative flex items-center justify-center">
-                        <span className="border-t border-[#E4E7E5] w-full" />
-                        <span className="bg-white px-3 text-[11px] font-medium text-[#8A9490] whitespace-nowrap">
+                        <span className="border-t border-[#D3E1D9] w-full" />
+                        <span className="bg-[#FFFFFF] px-3 text-[11px] font-medium text-[#778980] whitespace-nowrap">
                           ou accès rapide Google
                         </span>
-                        <span className="border-t border-[#E4E7E5] w-full" />
+                        <span className="border-t border-[#D3E1D9] w-full" />
                       </div>
 
                       <button
                         type="button"
                         onClick={handleGoogleAction}
                         disabled={submitting}
-                        className="mt-4 w-full inline-flex items-center justify-center gap-2.5 px-4 py-2.5 bg-white border border-[#E4E7E5] rounded-xl text-sm font-medium text-[#14171A] hover:bg-[#F7F8F7] disabled:opacity-60 transition-colors cursor-pointer"
+                        className="mt-4 w-full inline-flex items-center justify-center gap-2.5 px-4 py-2.5 bg-[#FFFFFF] border border-[#D3E1D9] rounded-xl text-sm font-medium text-[#13201B] hover:bg-[#ECF3EF] disabled:opacity-60 transition-colors cursor-pointer"
                       >
                         <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                           <path
@@ -1763,7 +1763,7 @@ export function WelcomeGate({
                   </div>
                 )}
 
-                <div className="mt-5 pt-4 border-t border-[#E4E7E5] space-y-3">
+                <div className="mt-5 pt-4 border-t border-[#D3E1D9] space-y-3">
                   <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 p-3 rounded-xl bg-gradient-to-br from-[#1C1C1E] via-[#252529] to-[#0F0F11] text-white border border-white/10">
                     <div className="min-w-0">
                       <div className="text-xs font-semibold text-white leading-snug">
@@ -1783,11 +1783,11 @@ export function WelcomeGate({
                     />
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#525C58]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#4B5D55]">
                     <button
                       type="button"
                       onClick={onOpenPrivacy}
-                      className="inline-flex items-center gap-1.5 hover:text-[#14171A] underline underline-offset-4 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 hover:text-[#13201B] underline underline-offset-4 cursor-pointer"
                     >
                       <ShieldCheck className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
                       <span>Confidentialité & Liaison 77 938 52 43</span>
@@ -1795,7 +1795,7 @@ export function WelcomeGate({
                     <a
                       href="/logo-labyrinthe-kolda.png"
                       download="logo-le-labyrinthe-kolda.png"
-                      className="inline-flex items-center gap-1 hover:text-[#14171A] underline underline-offset-4"
+                      className="inline-flex items-center gap-1 hover:text-[#13201B] underline underline-offset-4"
                     >
                       <Download className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
                       <span>Télécharger le logo</span>
@@ -1805,7 +1805,7 @@ export function WelcomeGate({
               </div>
 
               {/* Mobile download & social share strip below login/signup form */}
-              <div className="lg:hidden mt-4 bg-white border border-[#E4E7E5] rounded-2xl p-5 shadow-[0_6px_20px_rgba(20,23,26,0.04)]">
+              <div className="lg:hidden mt-4 bg-[#FFFFFF] border border-[#D3E1D9] rounded-2xl p-5 shadow-[0_6px_20px_rgba(19,32,27,0.05)]">
                 <SocialShareStrip
                   appUrl={resolvedAppUrl}
                   availableCount={availableCount}

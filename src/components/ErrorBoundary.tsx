@@ -29,12 +29,12 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#F7F8F7] flex items-center justify-center p-6">
-          <div className="max-w-lg w-full bg-white border border-[#E4E7E5] rounded-xl p-8">
-            <h2 className="font-display text-2xl font-semibold text-[#14171A] mb-2">
+        <div className="min-h-screen bg-[#ECF3EF] flex items-center justify-center p-6">
+          <div className="max-w-lg w-full bg-[#FFFFFF] border border-[#D3E1D9] rounded-xl p-8">
+            <h2 className="font-display text-2xl font-semibold text-[#13201B] mb-2">
               Une interruption est survenue
             </h2>
-            <p className="text-sm text-[#525C58] mb-6 leading-relaxed">
+            <p className="text-sm text-[#4B5D55] mb-6 leading-relaxed">
               L’application a rencontré un problème lors de la synchronisation des données. Vous pouvez recharger la page pour reprendre normalement.
             </p>
             <button

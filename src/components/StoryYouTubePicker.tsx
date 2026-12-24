@@ -112,9 +112,9 @@ function renderHighlightedSuggestion(suggestion: string, query: string, isDark: 
   const after = suggestion.slice(idx + normQ.length);
   return (
     <>
-      <span className={isDark ? 'text-white/65' : 'text-[#525C58]'}>{before}</span>
+      <span className={isDark ? 'text-white/65' : 'text-[#4B5D55]'}>{before}</span>
       <span className={`font-bold ${isDark ? 'text-white' : 'text-[#0F4C3A]'}`}>{match}</span>
-      <span className={isDark ? 'text-white/85' : 'text-[#14171A]'}>{after}</span>
+      <span className={isDark ? 'text-white/85' : 'text-[#13201B]'}>{after}</span>
     </>
   );
 }
@@ -726,7 +726,7 @@ export function StoryYouTubePicker({
         >
           <span
             className={`inline-flex items-center gap-1.5 font-semibold ${
-              isDark ? 'text-white/90' : 'text-[#14171A]'
+              isDark ? 'text-white/90' : 'text-[#13201B]'
             }`}
           >
             <Scissors
@@ -744,7 +744,7 @@ export function StoryYouTubePicker({
           >
             {formatSecondsMmSs(safeStartSec)} → {formatSecondsMmSs(endSec)}
             <span
-              className={`font-normal ${isDark ? 'text-white/60' : 'text-[#525C58]'}`}
+              className={`font-normal ${isDark ? 'text-white/60' : 'text-[#4B5D55]'}`}
             >
               {' '}
               / {formatSecondsMmSs(effectiveTrackDurationSec)}
@@ -763,7 +763,7 @@ export function StoryYouTubePicker({
           } ${
             isDark
               ? 'bg-black/45 border border-white/15'
-              : 'bg-[#F1F3F2] border border-[#E4E7E5]'
+              : 'bg-[#E0ECE5] border border-[#D3E1D9]'
           }`}
           role="group"
           aria-label="Glissez pour choisir la partie de la chanson"
@@ -784,7 +784,7 @@ export function StoryYouTubePicker({
                         : 'bg-[#0F4C3A]'
                       : isDark
                         ? 'bg-white/25'
-                        : 'bg-[#C4CEC8]'
+                        : 'bg-[#C2D4CA]'
                   }`}
                   style={{ height: `${heightPct}%` }}
                 />
@@ -827,7 +827,7 @@ export function StoryYouTubePicker({
         <div className="flex items-center gap-2.5">
           <span
             className={`text-[10.5px] tabular-nums shrink-0 ${
-              isDark ? 'text-white/60' : 'text-[#525C58]'
+              isDark ? 'text-white/60' : 'text-[#4B5D55]'
             }`}
           >
             0:00
@@ -849,7 +849,7 @@ export function StoryYouTubePicker({
           />
           <span
             className={`text-[10.5px] tabular-nums shrink-0 ${
-              isDark ? 'text-white/60' : 'text-[#525C58]'
+              isDark ? 'text-white/60' : 'text-[#4B5D55]'
             }`}
           >
             {formatSecondsMmSs(effectiveTrackDurationSec)}
@@ -862,7 +862,7 @@ export function StoryYouTubePicker({
   const renderPreviewPlayer = (heightClass: string) => (
     <div className="space-y-1.5">
       {!previewReady && (
-        <p className={`text-[11px] ${isDark ? 'text-white/65' : 'text-[#525C58]'}`}>
+        <p className={`text-[11px] ${isDark ? 'text-white/65' : 'text-[#4B5D55]'}`}>
           Chargement du son YouTube…
         </p>
       )}
@@ -917,7 +917,7 @@ export function StoryYouTubePicker({
               className={`w-full h-[100dvh] sm:h-[86vh] sm:max-w-2xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl ${
                 isDark
                   ? 'bg-[#121619] text-white sm:border sm:border-white/15'
-                  : 'bg-[#FAFBF9] text-[#14171A] sm:border sm:border-[#E4E7E5]'
+                  : 'bg-[#FFFFFF] text-[#13201B] sm:border sm:border-[#D3E1D9]'
               }`}
               onClick={(e) => e.stopPropagation()}
             >
@@ -1026,7 +1026,7 @@ export function StoryYouTubePicker({
                     className={`px-4 sm:px-6 py-3.5 border-b shrink-0 ${
                       isDark
                         ? 'bg-[#161B20] border-white/10'
-                        : 'bg-white border-[#E4E7E5]'
+                        : 'bg-[#FFFFFF] border-[#D3E1D9]'
                     }`}
                   >
                     <form
@@ -1045,7 +1045,7 @@ export function StoryYouTubePicker({
                       <div className="relative flex-1 min-w-0">
                         <Search
                           className={`w-4.5 h-4.5 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none ${
-                            isDark ? 'text-white/55' : 'text-[#525C58]'
+                            isDark ? 'text-white/55' : 'text-[#4B5D55]'
                           }`}
                           aria-hidden="true"
                         />
@@ -1064,7 +1064,7 @@ export function StoryYouTubePicker({
                           className={`w-full min-h-[48px] pl-11 pr-11 rounded-full border text-sm font-medium focus:outline-none transition ${
                             isDark
                               ? 'bg-[#20272E] border-white/15 text-white placeholder-white/50 focus:border-[#25D366] focus:ring-2 focus:ring-[#25D366]/30'
-                              : 'bg-[#F4F6F5] border-[#DCE1DE] text-[#14171A] placeholder-[#525C58]/70 focus:bg-white focus:border-[#0F4C3A] focus:ring-2 focus:ring-[#0F4C3A]/15'
+                              : 'bg-[#ECF3EF] border-[#D3E1D9] text-[#13201B] placeholder-[#4B5D55]/70 focus:bg-[#FFFFFF] focus:border-[#0F4C3A] focus:ring-2 focus:ring-[#0F4C3A]/15'
                           }`}
                         />
                         {query && (
@@ -1082,7 +1082,7 @@ export function StoryYouTubePicker({
                             className={`w-7 h-7 rounded-full flex items-center justify-center absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer ${
                               isDark
                                 ? 'bg-white/12 hover:bg-white/25 text-white'
-                                : 'bg-[#DDE3DF] hover:bg-[#CBD4CE] text-[#14171A]'
+                                : 'bg-[#E0ECE5] hover:bg-[#D3E1D9] text-[#13201B]'
                             }`}
                           >
                             <X className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1115,7 +1115,7 @@ export function StoryYouTubePicker({
                         className={`mt-2.5 w-full flex items-center gap-2 px-3.5 py-2 rounded-2xl text-left text-xs transition cursor-pointer ${
                           isDark
                             ? 'bg-[#25D366]/14 hover:bg-[#25D366]/22 text-white border border-[#25D366]/35'
-                            : 'bg-[#0F4C3A]/[0.07] hover:bg-[#0F4C3A]/[0.12] text-[#14171A] border border-[#0F4C3A]/20'
+                            : 'bg-[#0F4C3A]/[0.07] hover:bg-[#0F4C3A]/[0.12] text-[#13201B] border border-[#0F4C3A]/20'
                         }`}
                       >
                         <Sparkles
@@ -1144,7 +1144,7 @@ export function StoryYouTubePicker({
                           {suggesting && spelling.suggestions.length === 0 && (
                             <span
                               className={`text-[11px] inline-flex items-center gap-1.5 px-2.5 py-1 ${
-                                isDark ? 'text-white/60' : 'text-[#525C58]'
+                                isDark ? 'text-white/60' : 'text-[#4B5D55]'
                               }`}
                             >
                               <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
@@ -1159,7 +1159,7 @@ export function StoryYouTubePicker({
                               className={`px-3 py-1.5 rounded-full text-xs whitespace-nowrap inline-flex items-center gap-1.5 transition cursor-pointer shrink-0 border ${
                                 isDark
                                   ? 'bg-white/8 hover:bg-white/16 border-white/12 text-white/90'
-                                  : 'bg-[#F4F6F5] hover:bg-[#E7ECE9] border-[#E4E7E5] text-[#14171A]'
+                                  : 'bg-[#ECF3EF] hover:bg-[#E0ECE5] border-[#D3E1D9] text-[#13201B]'
                               }`}
                             >
                               <Search className="w-3 h-3 opacity-60" aria-hidden="true" />
@@ -1207,7 +1207,7 @@ export function StoryYouTubePicker({
                               className={`flex items-center gap-2.5 px-3.5 py-3 rounded-2xl border text-left transition cursor-pointer ${
                                 isDark
                                   ? 'bg-[#1A2026] hover:bg-[#232B33] border-white/10 text-white'
-                                  : 'bg-white hover:bg-[#F1F5F3] border-[#E4E7E5] text-[#14171A] shadow-[0_1px_2px_rgba(0,0,0,0.03)]'
+                                  : 'bg-[#FFFFFF] hover:bg-[#E0ECE5] border-[#D3E1D9] text-[#13201B] shadow-[0_1px_2px_rgba(19,32,27,0.03)]'
                               }`}
                             >
                               <span
@@ -1240,7 +1240,7 @@ export function StoryYouTubePicker({
                               type="button"
                               onClick={() => applySuggestion(sug)}
                               className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-left text-sm transition cursor-pointer ${
-                                isDark ? 'hover:bg-white/8 text-white' : 'hover:bg-[#EEF2F0] text-[#14171A]'
+                                isDark ? 'hover:bg-white/8 text-white' : 'hover:bg-[#E0ECE5] text-[#13201B]'
                               }`}
                             >
                               <span className="inline-flex items-center gap-3 min-w-0">
@@ -1262,23 +1262,23 @@ export function StoryYouTubePicker({
                           <div
                             key={idx}
                             className={`flex items-center gap-3.5 p-2.5 rounded-2xl animate-pulse ${
-                              isDark ? 'bg-white/6' : 'bg-[#EEF2F0]'
+                              isDark ? 'bg-white/6' : 'bg-[#E0ECE5]'
                             }`}
                           >
                             <div
                               className={`w-14 h-14 rounded-xl shrink-0 ${
-                                isDark ? 'bg-white/10' : 'bg-[#DCE3DF]'
+                                isDark ? 'bg-white/10' : 'bg-[#D3E1D9]'
                               }`}
                             />
                             <div className="flex-1 space-y-2">
                               <div
                                 className={`h-3.5 w-3/4 rounded ${
-                                  isDark ? 'bg-white/12' : 'bg-[#DCE3DF]'
+                                  isDark ? 'bg-white/12' : 'bg-[#D3E1D9]'
                                 }`}
                               />
                               <div
                                 className={`h-3 w-1/2 rounded ${
-                                  isDark ? 'bg-white/10' : 'bg-[#E2E8E5]'
+                                  isDark ? 'bg-white/10' : 'bg-[#E0ECE5]'
                                 }`}
                               />
                             </div>
@@ -1292,7 +1292,7 @@ export function StoryYouTubePicker({
                       <div className="space-y-2">
                         <p
                           className={`text-[11px] font-bold uppercase tracking-wide ${
-                            isDark ? 'text-white/55' : 'text-[#525C58]'
+                            isDark ? 'text-white/55' : 'text-[#4B5D55]'
                           }`}
                         >
                           {results.length} résultat{results.length > 1 ? 's' : ''} YouTube
@@ -1314,8 +1314,8 @@ export function StoryYouTubePicker({
                                     : isSelected
                                       ? 'border-[#0F4C3A] bg-[#0F4C3A]/[0.07]'
                                       : isPreviewing
-                                        ? 'border-[#0F4C3A]/35 bg-[#EEF4F1]'
-                                        : 'border-[#E4E7E5] bg-white hover:bg-[#F3F6F4]'
+                                        ? 'border-[#0F4C3A]/35 bg-[#E0ECE5]'
+                                        : 'border-[#D3E1D9] bg-[#FFFFFF] hover:bg-[#F3F8F5]'
                                 }`}
                               >
                                 {/* Thumbnail with inline preview toggle */}
@@ -1365,7 +1365,7 @@ export function StoryYouTubePicker({
                                   </p>
                                   <p
                                     className={`text-xs mt-0.5 truncate ${
-                                      isDark ? 'text-white/65' : 'text-[#525C58]'
+                                      isDark ? 'text-white/65' : 'text-[#4B5D55]'
                                     }`}
                                   >
                                     {track.author}
@@ -1474,7 +1474,7 @@ export function StoryYouTubePicker({
                     </label>
                     <p
                       className={`text-xs leading-relaxed ${
-                        isDark ? 'text-white/65' : 'text-[#525C58]'
+                        isDark ? 'text-white/65' : 'text-[#4B5D55]'
                       }`}
                     >
                       Supporte les liens youtu.be/..., youtube.com/watch?v=..., Shorts et music.youtube.com.
@@ -1482,7 +1482,7 @@ export function StoryYouTubePicker({
                     <div className="relative pt-1">
                       <Link2
                         className={`w-4.5 h-4.5 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none ${
-                          isDark ? 'text-white/55' : 'text-[#525C58]'
+                          isDark ? 'text-white/55' : 'text-[#4B5D55]'
                         }`}
                         aria-hidden="true"
                       />
@@ -1495,7 +1495,7 @@ export function StoryYouTubePicker({
                         className={`w-full min-h-[48px] pl-11 pr-4 rounded-2xl border text-sm focus:outline-none ${
                           isDark
                             ? 'bg-[#20272E] border-white/15 text-white placeholder-white/50 focus:border-[#25D366]'
-                            : 'bg-white border-[#DCE1DE] text-[#14171A] placeholder-[#525C58]/70 focus:border-[#0F4C3A]'
+                            : 'bg-[#ECF3EF] border-[#D3E1D9] text-[#13201B] placeholder-[#4B5D55]/70 focus:bg-[#FFFFFF] focus:border-[#0F4C3A]'
                         }`}
                       />
                     </div>
@@ -1504,7 +1504,7 @@ export function StoryYouTubePicker({
                   {linkLoading && (
                     <div
                       className={`flex items-center gap-2 text-xs ${
-                        isDark ? 'text-white/75' : 'text-[#525C58]'
+                        isDark ? 'text-white/75' : 'text-[#4B5D55]'
                       }`}
                     >
                       <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
@@ -1527,7 +1527,7 @@ export function StoryYouTubePicker({
                       className={`p-4 rounded-2xl border space-y-4 ${
                         isDark
                           ? 'bg-[#1A2026] border-[#25D366]/45'
-                          : 'bg-white border-[#0F4C3A]/30'
+                          : 'bg-[#FFFFFF] border-[#0F4C3A]/30'
                       }`}
                     >
                       <div className="flex items-center gap-3">
@@ -1550,7 +1550,7 @@ export function StoryYouTubePicker({
                             className={`w-full px-3 py-2 rounded-xl border text-sm font-medium focus:outline-none ${
                               isDark
                                 ? 'bg-black/35 border-white/15 text-white focus:border-[#25D366]'
-                                : 'bg-[#F4F6F5] border-[#E4E7E5] text-[#14171A] focus:border-[#0F4C3A]'
+                                : 'bg-[#ECF3EF] border-[#D3E1D9] text-[#13201B] focus:bg-[#FFFFFF] focus:border-[#0F4C3A]'
                             }`}
                           />
                         </div>
@@ -1563,7 +1563,7 @@ export function StoryYouTubePicker({
                           className={`px-4 py-2 rounded-full text-xs font-semibold cursor-pointer ${
                             isDark
                               ? 'bg-white/10 hover:bg-white/18 text-white'
-                              : 'bg-[#F1F3F2] hover:bg-[#E4E7E5] text-[#14171A]'
+                              : 'bg-[#E0ECE5] hover:bg-[#D3E1D9] text-[#13201B]'
                           }`}
                         >
                           Retirer
@@ -1615,7 +1615,7 @@ export function StoryYouTubePicker({
                           className={`w-full px-3.5 py-2 rounded-xl border text-center text-sm font-bold focus:outline-none ${
                             isDark
                               ? 'bg-white/10 border-white/15 text-white focus:border-[#25D366]'
-                              : 'bg-white border-[#E4E7E5] text-[#14171A] focus:border-[#0F4C3A]'
+                              : 'bg-[#ECF3EF] border-[#D3E1D9] text-[#13201B] focus:bg-[#FFFFFF] focus:border-[#0F4C3A]'
                           }`}
                         />
                         <button
@@ -1637,7 +1637,7 @@ export function StoryYouTubePicker({
                       <div className="flex items-center justify-center gap-2">
                         <span
                           className={`text-xs mr-1 ${
-                            isDark ? 'text-white/70' : 'text-[#525C58]'
+                            isDark ? 'text-white/70' : 'text-[#4B5D55]'
                           }`}
                         >
                           Durée :
@@ -1656,7 +1656,7 @@ export function StoryYouTubePicker({
                                     : 'bg-white/12 text-white/85 hover:bg-white/20'
                                   : active
                                     ? 'bg-[#0F4C3A] text-white'
-                                    : 'bg-[#EEF2F0] text-[#525C58] hover:text-[#14171A]'
+                                    : 'bg-[#E0ECE5] text-[#4B5D55] hover:text-[#13201B]'
                               }`}
                             >
                               {sec} s
@@ -1670,7 +1670,7 @@ export function StoryYouTubePicker({
                       className={`p-4 rounded-2xl border ${
                         isDark
                           ? 'bg-[#1A2026] border-white/12'
-                          : 'bg-white border-[#E4E7E5]'
+                          : 'bg-[#FFFFFF] border-[#D3E1D9]'
                       }`}
                     >
                       {renderTrimmer('modal')}
@@ -1703,7 +1703,7 @@ export function StoryYouTubePicker({
                     className={`px-4 sm:px-6 py-3.5 border-t shrink-0 flex items-center justify-between gap-3 ${
                       isDark
                         ? 'bg-[#161B20] border-white/12'
-                        : 'bg-white border-[#E4E7E5]'
+                        : 'bg-[#FFFFFF] border-[#D3E1D9]'
                     }`}
                   >
                     <button
@@ -1715,7 +1715,7 @@ export function StoryYouTubePicker({
                       className={`px-4 py-2.5 rounded-full text-xs font-semibold cursor-pointer ${
                         isDark
                           ? 'bg-white/10 hover:bg-white/18 text-white/85'
-                          : 'bg-[#F1F3F2] hover:bg-[#E4E7E5] text-[#8C3B2B]'
+                          : 'bg-[#E0ECE5] hover:bg-[#D3E1D9] text-[#8C3B2B]'
                       }`}
                     >
                       Retirer
@@ -1751,7 +1751,7 @@ export function StoryYouTubePicker({
           className={`flex-1 min-w-0 min-h-[42px] px-3.5 py-2 border text-left flex items-center gap-2.5 transition cursor-pointer ${
             isDark
               ? 'rounded-full border-white/15 bg-[#1F2C34] hover:bg-[#26353F] text-white/80'
-              : 'rounded-xl border-[#E4E7E5] bg-white hover:bg-[#F3F6F4] text-[#525C58]'
+              : 'rounded-xl border-[#D3E1D9] bg-[#FFFFFF] hover:bg-[#F3F8F5] text-[#4B5D55]'
           }`}
         >
           <Search
@@ -1771,7 +1771,7 @@ export function StoryYouTubePicker({
           className={`min-h-[42px] px-3 py-2 text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0 border ${
             isDark
               ? 'rounded-full bg-white/10 hover:bg-white/18 border-white/15 text-white'
-              : 'rounded-xl bg-[#F4F6F5] hover:bg-[#E7ECE9] border-[#E4E7E5] text-[#14171A]'
+              : 'rounded-xl bg-[#E0ECE5] hover:bg-[#D3E1D9] border-[#D3E1D9] text-[#13201B]'
           }`}
         >
           <Link2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1791,7 +1791,7 @@ export function StoryYouTubePicker({
           className={`p-2.5 rounded-xl border space-y-2.5 ${
             isDark
               ? 'bg-white/10 border-[#25D366]/50 text-white'
-              : 'bg-white border-[#0F4C3A]/30 text-[#14171A]'
+              : 'bg-[#FFFFFF] border-[#0F4C3A]/30 text-[#13201B]'
           }`}
         >
           <div className="flex items-center gap-2">
@@ -1812,7 +1812,7 @@ export function StoryYouTubePicker({
                 className={`w-full px-2 py-1 rounded-lg border text-xs font-medium focus:outline-none ${
                   isDark
                     ? 'bg-black/35 border-white/15 text-white focus:border-[#25D366]'
-                    : 'bg-white border-[#E4E7E5] text-[#14171A] focus:border-[#0F4C3A]'
+                    : 'bg-[#ECF3EF] border-[#D3E1D9] text-[#13201B] focus:bg-[#FFFFFF] focus:border-[#0F4C3A]'
                 }`}
               />
             </div>
@@ -1840,7 +1840,7 @@ export function StoryYouTubePicker({
               onClick={handleClear}
               aria-label="Retirer le son"
               className={`w-8 h-8 rounded-lg flex items-center justify-center cursor-pointer shrink-0 ${
-                isDark ? 'hover:bg-white/15 text-white/75' : 'hover:bg-[#F1F3F2] text-[#8C3B2B]'
+                isDark ? 'hover:bg-white/15 text-white/75' : 'hover:bg-[#E0ECE5] text-[#8C3B2B]'
               }`}
             >
               <X className="w-4 h-4" aria-hidden="true" />
@@ -1852,7 +1852,7 @@ export function StoryYouTubePicker({
             <div className="flex items-center justify-between gap-2 text-[11px]">
               <span
                 className={`inline-flex items-center gap-1 ${
-                  isDark ? 'text-white/75' : 'text-[#525C58]'
+                  isDark ? 'text-white/75' : 'text-[#4B5D55]'
                 }`}
               >
                 <Music2 className="w-3 h-3 shrink-0" aria-hidden="true" />
@@ -1873,7 +1873,7 @@ export function StoryYouTubePicker({
                             : 'bg-white/12 text-white/80 hover:bg-white/20'
                           : active
                             ? 'bg-[#0F4C3A] text-white'
-                            : 'bg-[#F1F3F2] text-[#525C58] hover:text-[#14171A]'
+                            : 'bg-[#E0ECE5] text-[#4B5D55] hover:text-[#13201B]'
                       }`}
                     >
                       {sec} s
@@ -1894,7 +1894,7 @@ export function StoryYouTubePicker({
                 className={`w-full py-1.5 rounded-lg text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
                   isDark
                     ? 'bg-white/8 hover:bg-white/15 text-[#FDE68A]'
-                    : 'bg-[#F4F6F5] hover:bg-[#E7ECE9] text-[#0F4C3A]'
+                    : 'bg-[#E0ECE5] hover:bg-[#D3E1D9] text-[#0F4C3A]'
                 }`}
               >
                 <Scissors className="w-3 h-3" aria-hidden="true" />
@@ -1904,7 +1904,7 @@ export function StoryYouTubePicker({
           ) : (
             <p
               className={`text-[10.5px] inline-flex items-center gap-1 ${
-                isDark ? 'text-white/70' : 'text-[#525C58]'
+                isDark ? 'text-white/70' : 'text-[#4B5D55]'
               }`}
             >
               <Music2 className="w-3 h-3 shrink-0" aria-hidden="true" />

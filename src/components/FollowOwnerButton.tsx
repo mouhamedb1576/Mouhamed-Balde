@@ -105,7 +105,7 @@ export function FollowOwnerButton({
             : isFollowing
               ? hovered
                 ? 'bg-[#FDF2F0] text-[#B42318] border border-[#F3C5BF]'
-                : 'bg-[#F1F3F2] text-[#14171A] border border-[#DCE2DF]'
+                : 'bg-[#E0ECE5] text-[#13201B] border border-[#D3E1D9]'
               : 'bg-[#0F4C3A] text-white hover:bg-[#0B3A2C]'
         }`}
       >
@@ -135,7 +135,7 @@ export function FollowOwnerButton({
       {isFollowing && confirmOpen && (
         <div
           role="menu"
-          className="absolute right-0 top-[calc(100%+6px)] z-40 w-44 bg-white border border-[#E4E7E5] rounded-xl shadow-[0_10px_28px_rgba(20,23,26,0.14)] p-1.5"
+          className="absolute right-0 top-[calc(100%+6px)] z-40 w-44 bg-[#FFFFFF] border border-[#D3E1D9] rounded-xl shadow-[0_10px_28px_rgba(19,32,27,0.14)] p-1.5"
           onClick={(e) => e.stopPropagation()}
         >
           <button
@@ -151,7 +151,7 @@ export function FollowOwnerButton({
             type="button"
             role="menuitem"
             onClick={handleCancel}
-            className="w-full mt-0.5 flex items-center justify-center px-3 py-1.5 text-[11px] font-medium text-[#525C58] hover:bg-[#F1F3F2] rounded-lg transition-colors cursor-pointer"
+            className="w-full mt-0.5 flex items-center justify-center px-3 py-1.5 text-[11px] font-medium text-[#4B5D55] hover:bg-[#E0ECE5] rounded-lg transition-colors cursor-pointer"
           >
             Annuler
           </button>

@@ -1270,7 +1270,7 @@ export function StoryViewerModal({
                   }
                 }}
                 disabled={!linkedRoom}
-                className="w-full max-w-[280px] p-2.5 rounded-2xl bg-white/95 hover:bg-white text-[#14171A] shadow-xl flex items-center gap-2.5 text-left transition-transform active:scale-[0.98] cursor-pointer disabled:opacity-80 disabled:cursor-default"
+                className="w-full max-w-[280px] p-2.5 rounded-2xl bg-[#FFFFFF]/95 hover:bg-[#FFFFFF] text-[#13201B] shadow-xl flex items-center gap-2.5 text-left transition-transform active:scale-[0.98] cursor-pointer disabled:opacity-80 disabled:cursor-default"
               >
                 {linkedRoom?.imageUrl ? (
                   <img
@@ -1285,7 +1285,7 @@ export function StoryViewerModal({
                   </span>
                 )}
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-bold text-[#14171A] truncate">
+                  <p className="text-xs font-bold text-[#13201B] truncate">
                     {linkedRoom?.title || activeStory.roomTitle}
                   </p>
                   <p className="text-[11px] font-semibold text-[#0F4C3A] tabular-nums truncate">
@@ -1438,20 +1438,20 @@ export function StoryViewerModal({
             }}
           >
             <div
-              className="w-full max-h-[65%] bg-white rounded-t-3xl border-t border-[#E4E7E5] flex flex-col overflow-hidden"
+              className="w-full max-h-[65%] bg-[#FFFFFF] rounded-t-3xl border-t border-[#D3E1D9] flex flex-col overflow-hidden"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="px-4 py-3 border-b border-[#E4E7E5] flex items-center justify-between">
+              <div className="px-4 py-3 border-b border-[#D3E1D9] flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Eye className="w-4 h-4 text-[#0F4C3A]" aria-hidden="true" />
-                  <h3 className="text-sm font-bold text-[#14171A] tabular-nums">
+                  <h3 className="text-sm font-bold text-[#13201B] tabular-nums">
                     Spectateurs ({viewers.length})
                   </h3>
                 </div>
                 <button
                   type="button"
                   onClick={() => setShowViewersSheet(false)}
-                  className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full hover:bg-[#F1F3F2] text-[#525C58] cursor-pointer"
+                  className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full hover:bg-[#E0ECE5] text-[#4B5D55] cursor-pointer"
                   aria-label="Fermer la liste des spectateurs"
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
@@ -1459,7 +1459,7 @@ export function StoryViewerModal({
               </div>
               <div className="flex-1 overflow-y-auto p-3 space-y-2">
                 {viewers.length === 0 ? (
-                  <p className="text-xs text-[#525C58] text-center py-6">
+                  <p className="text-xs text-[#4B5D55] text-center py-6">
                     Aucune vue enregistrée pour l’instant.
                   </p>
                 ) : (
@@ -1472,7 +1472,7 @@ export function StoryViewerModal({
                         onClose();
                         onOpenAuthorProfile(v.viewerUid, v.viewerName);
                       }}
-                      className="w-full flex items-center justify-between gap-2.5 p-2 rounded-xl hover:bg-[#F7F8F7] transition-colors text-left cursor-pointer"
+                      className="w-full flex items-center justify-between gap-2.5 p-2 rounded-xl hover:bg-[#ECF3EF] transition-colors text-left cursor-pointer"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <PublisherAvatar
@@ -1480,11 +1480,11 @@ export function StoryViewerModal({
                           size="sm"
                           photoUrl={v.viewerPhotoUrl}
                         />
-                        <span className="text-xs font-semibold text-[#14171A] truncate">
+                        <span className="text-xs font-semibold text-[#13201B] truncate">
                           {v.viewerName}
                         </span>
                       </div>
-                      <span className="text-[11px] text-[#525C58] shrink-0 tabular-nums">
+                      <span className="text-[11px] text-[#4B5D55] shrink-0 tabular-nums">
                         {formatRelativeTime(v.createdAtMs)}
                       </span>
                     </button>
