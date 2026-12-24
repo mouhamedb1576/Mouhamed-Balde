@@ -30,6 +30,9 @@ import {
   STORY_BG_STYLES,
   type Room,
   type Story,
+  type StoryMusicStyle,
+  type StoryTextEffect,
+  type StoryTextFont,
   type StoryView,
 } from '../types';
 import { handleVerifiedAnchorShare } from '../utils/shareVerification';
@@ -40,6 +43,7 @@ import {
   isValidYouTubeVideoId,
 } from '../utils/youtube';
 import { PublisherAvatar } from './PublisherAvatar';
+import { StoryStickerOverlay } from './StoryStickerOverlay';
 
 export interface StoryAuthorGroup {
   authorUid: string;
@@ -1009,6 +1013,88 @@ export function StoryViewerModal({
           </div>
         )}
 
+        {/* Custom-Positioned Instagram Music & Font/Neon Text Stickers */}
+        {(() => {
+          const hasCustomMusic =
+            Boolean(activeStory.musicStyle) ||
+            (typeof activeStory.musicPosX === 'number' && typeof activeStory.musicPosY === 'number');
+          const hasCustomText =
+            Boolean(activeStory.textFont) ||
+            Boolean(activeStory.textEffect) ||
+            (typeof activeStory.textPosX === 'number' && typeof activeStory.textPosY === 'number');
+          const musicAvailable = Boolean(activeYoutubeId || activeStory.musicLabel);
+
+          if (!hasCustomMusic && !hasCustomText) return null;
+
+          const musicStatusText = !activeYoutubeId
+            ? undefined
+            : muted
+              ? 'Muet · Appuyer'
+              : ytAutoplayBlocked
+                ? 'Activer le son'
+                : (ytAudioState === 'loading' || ytAudioState === 'buffering') && !ytGraceExpired
+                  ? 'Chargement…'
+                  : 'Son actif';
+
+          return (
+            <StoryStickerOverlay
+              stageRef={stageRef}
+              editable={false}
+              caption={hasCustomText ? activeStory.caption : ''}
+              textFont={(activeStory.textFont as StoryTextFont) || 'modern'}
+              textEffect={(activeStory.textEffect as StoryTextEffect) || 'none'}
+              textColor={activeStory.textColor || '#FFFFFF'}
+              textScale={activeStory.textScale ?? 1}
+              textPosX={typeof activeStory.textPosX === 'number' ? activeStory.textPosX : 0.5}
+              textPosY={
+                typeof activeStory.textPosY === 'number'
+                  ? activeStory.textPosY
+                  : activeStory.storyType === 'text'
+                    ? 0.48
+                    : 0.6
+              }
+              hasMusic={hasCustomMusic && musicAvailable}
+              youtubeVideoId={activeYoutubeId}
+              musicTitle={
+                activeYoutubeId
+                  ? activeStory.youtubeTitle || activeStory.musicLabel || 'Musique YouTube'
+                  : activeStory.musicLabel
+              }
+              musicDurationSec={activeStory.mediaDurationSec || 20}
+              musicStartSec={activeYoutubeStartSec}
+              musicStyle={(activeStory.musicStyle as StoryMusicStyle) || 'card'}
+              musicPosX={typeof activeStory.musicPosX === 'number' ? activeStory.musicPosX : 0.5}
+              musicPosY={typeof activeStory.musicPosY === 'number' ? activeStory.musicPosY : 0.72}
+              isPlaying={!isPaused && (!activeYoutubeId || ytAudioState === 'playing')}
+              isMuted={muted}
+              ytAutoplayBlocked={ytAutoplayBlocked}
+              musicStatusHint={musicStatusText}
+              onMusicTap={
+                activeYoutubeId
+                  ? () => {
+                      if (ytAutoplayBlocked && !muted) {
+                        setYtAutoplayBlocked(false);
+                        postYouTubeCommand('unMute');
+                        if (progressValueRef.current < 0.05 && activeYoutubeStartSec > 0) {
+                          postYouTubeCommand('seekTo', [activeYoutubeStartSec, true]);
+                        }
+                        postYouTubeCommand('playVideo');
+                        return;
+                      }
+                      const nextMuted = !muted;
+                      setMuted(nextMuted);
+                      setYtAutoplayBlocked(false);
+                      postYouTubeCommand(nextMuted ? 'mute' : 'unMute');
+                      if (!nextMuted && !isPaused) {
+                        postYouTubeCommand('playVideo');
+                      }
+                    }
+                  : undefined
+              }
+            />
+          );
+        })()}
+
         {/* Top Chrome: Progress Bars + Author Header */}
         <div
           className={`relative z-20 px-3 pt-3 pb-2 space-y-2.5 transition-opacity duration-150 ${
@@ -1204,16 +1290,19 @@ export function StoryViewerModal({
           </div>
         </div>
 
-        {/* Center Text Story Body */}
-        {activeStory.storyType === 'text' && (
-          <div className="pointer-events-none relative z-10 px-6 flex-1 flex items-center justify-center text-center">
-            <p className="font-display text-2xl sm:text-3xl font-bold text-white leading-snug break-words drop-shadow-lg">
-              {activeStory.caption}
-            </p>
-          </div>
-        )}
+        {/* Center Text Story Body (Legacy stories without custom text coordinates/style) */}
+        {activeStory.storyType === 'text' &&
+          !activeStory.textFont &&
+          !activeStory.textEffect &&
+          typeof activeStory.textPosX !== 'number' && (
+            <div className="pointer-events-none relative z-10 px-6 flex-1 flex items-center justify-center text-center">
+              <p className="font-display text-2xl sm:text-3xl font-bold text-white leading-snug break-words drop-shadow-lg">
+                {activeStory.caption}
+              </p>
+            </div>
+          )}
 
-        {/* Bottom WhatsApp Overlay: Caption + Music + Linked Room + Reply/Viewers Bar */}
+        {/* Bottom WhatsApp Overlay: Legacy Caption/Music + Linked Room + Reply/Viewers Bar */}
         <div
           className={`relative z-20 px-3.5 pb-4 pt-2 space-y-2.5 transition-opacity duration-150 ${
             holdPaused ? 'opacity-0 pointer-events-none' : 'opacity-100'
@@ -1221,73 +1310,80 @@ export function StoryViewerModal({
         >
           {/* Caption, Music Tag & Linked Room Card */}
           <div className="space-y-2">
-            {activeStory.storyType !== 'text' && activeStory.caption && (
-              <p className="text-sm text-white font-medium leading-snug drop-shadow break-words text-center sm:text-left">
-                {activeStory.caption}
-              </p>
-            )}
+            {activeStory.storyType !== 'text' &&
+              activeStory.caption &&
+              !activeStory.textFont &&
+              !activeStory.textEffect &&
+              typeof activeStory.textPosX !== 'number' && (
+                <p className="text-sm text-white font-medium leading-snug drop-shadow break-words text-center sm:text-left">
+                  {activeStory.caption}
+                </p>
+              )}
 
-            <div className="flex flex-wrap items-center gap-2">
-              {activeYoutubeId ? (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (ytAutoplayBlocked && !muted) {
-                      setYtAutoplayBlocked(false);
-                      postYouTubeCommand('unMute');
-                      if (progressValueRef.current < 0.05 && activeYoutubeStartSec > 0) {
-                        postYouTubeCommand('seekTo', [activeYoutubeStartSec, true]);
-                      }
-                      postYouTubeCommand('playVideo');
-                      return;
-                    }
-                    const nextMuted = !muted;
-                    setMuted(nextMuted);
-                    setYtAutoplayBlocked(false);
-                    postYouTubeCommand(nextMuted ? 'mute' : 'unMute');
-                    if (!nextMuted && !isPaused) {
-                      postYouTubeCommand('playVideo');
-                    }
-                  }}
-                  className={`inline-flex items-center gap-2 px-2.5 py-1.5 rounded-full backdrop-blur-sm text-white text-xs max-w-full cursor-pointer border transition-colors ${
-                    ytAutoplayBlocked && !muted
-                      ? 'bg-amber-600/80 hover:bg-amber-600 border-amber-300/60'
-                      : 'bg-black/55 hover:bg-black/75 border-white/15'
-                  }`}
-                >
-                  <img
-                    src={getYouTubeThumbnailUrl(activeYoutubeId)}
-                    alt=""
-                    referrerPolicy="no-referrer"
-                    className="w-5 h-5 rounded-full object-cover shrink-0 border border-white/30"
-                  />
-                  <Music2
-                    className={`w-3.5 h-3.5 text-[#FDE68A] shrink-0 ${
-                      !muted && !isPaused && ytAudioState === 'playing' ? 'animate-pulse' : ''
-                    }`}
-                    aria-hidden="true"
-                  />
-                  <span className="truncate font-medium">
-                    {activeStory.youtubeTitle || activeStory.musicLabel || 'Musique YouTube'}
-                  </span>
-                  <span className="text-[10px] text-white/85 shrink-0">
-                    {muted
-                      ? '· Muet'
-                      : ytAutoplayBlocked
-                        ? '· Activer le son'
-                        : (ytAudioState === 'loading' || ytAudioState === 'buffering') && !ytGraceExpired
-                          ? '· Chargement…'
-                          : '· Son actif'}
-                  </span>
-                </button>
-              ) : activeStory.musicLabel ? (
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/45 backdrop-blur-sm text-white text-xs max-w-full">
-                  <Music2 className="w-3.5 h-3.5 text-[#FDE68A] shrink-0" aria-hidden="true" />
-                  <span className="truncate">{activeStory.musicLabel}</span>
+            {!activeStory.musicStyle &&
+              typeof activeStory.musicPosX !== 'number' && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {activeYoutubeId ? (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (ytAutoplayBlocked && !muted) {
+                          setYtAutoplayBlocked(false);
+                          postYouTubeCommand('unMute');
+                          if (progressValueRef.current < 0.05 && activeYoutubeStartSec > 0) {
+                            postYouTubeCommand('seekTo', [activeYoutubeStartSec, true]);
+                          }
+                          postYouTubeCommand('playVideo');
+                          return;
+                        }
+                        const nextMuted = !muted;
+                        setMuted(nextMuted);
+                        setYtAutoplayBlocked(false);
+                        postYouTubeCommand(nextMuted ? 'mute' : 'unMute');
+                        if (!nextMuted && !isPaused) {
+                          postYouTubeCommand('playVideo');
+                        }
+                      }}
+                      className={`inline-flex items-center gap-2 px-2.5 py-1.5 rounded-full backdrop-blur-sm text-white text-xs max-w-full cursor-pointer border transition-colors ${
+                        ytAutoplayBlocked && !muted
+                          ? 'bg-amber-600/80 hover:bg-amber-600 border-amber-300/60'
+                          : 'bg-black/55 hover:bg-black/75 border-white/15'
+                      }`}
+                    >
+                      <img
+                        src={getYouTubeThumbnailUrl(activeYoutubeId)}
+                        alt=""
+                        referrerPolicy="no-referrer"
+                        className="w-5 h-5 rounded-full object-cover shrink-0 border border-white/30"
+                      />
+                      <Music2
+                        className={`w-3.5 h-3.5 text-[#FDE68A] shrink-0 ${
+                          !muted && !isPaused && ytAudioState === 'playing' ? 'animate-pulse' : ''
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span className="truncate font-medium">
+                        {activeStory.youtubeTitle || activeStory.musicLabel || 'Musique YouTube'}
+                      </span>
+                      <span className="text-[10px] text-white/85 shrink-0">
+                        {muted
+                          ? '· Muet'
+                          : ytAutoplayBlocked
+                            ? '· Activer le son'
+                            : (ytAudioState === 'loading' || ytAudioState === 'buffering') && !ytGraceExpired
+                              ? '· Chargement…'
+                              : '· Son actif'}
+                      </span>
+                    </button>
+                  ) : activeStory.musicLabel ? (
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/45 backdrop-blur-sm text-white text-xs max-w-full">
+                      <Music2 className="w-3.5 h-3.5 text-[#FDE68A] shrink-0" aria-hidden="true" />
+                      <span className="truncate">{activeStory.musicLabel}</span>
+                    </div>
+                  ) : null}
                 </div>
-              ) : null}
-            </div>
+              )}
 
             {(linkedRoom || activeStory.roomTitle) && (
               <button

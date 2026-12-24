@@ -509,6 +509,86 @@
   will-change: transform, opacity;
 }
 
+@keyframes storyVinylSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes storyLyricsMarquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes storyLyricsVertical {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, -50%, 0);
+  }
+}
+
+@keyframes storyEqBounce {
+  0%,
+  100% {
+    transform: scaleY(0.32);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.animate-story-vinyl {
+  animation: storyVinylSpin 4.6s linear infinite;
+  will-change: transform;
+}
+
+.animate-story-lyrics-x {
+  animation: storyLyricsMarquee 10s linear infinite;
+  will-change: transform;
+}
+
+.animate-story-lyrics-y {
+  animation: storyLyricsVertical 7.5s linear infinite;
+  will-change: transform;
+}
+
+.animate-story-eq {
+  transform-origin: bottom center;
+  animation: storyEqBounce 0.78s ease-in-out infinite;
+  will-change: transform;
+}
+
+.story-font-modern {
+  font-family: "Bricolage Grotesque", "Manrope", system-ui, sans-serif;
+}
+
+.story-font-classic {
+  font-family: "Playfair Display", Georgia, serif;
+}
+
+.story-font-script {
+  font-family: "Pacifico", cursive, sans-serif;
+}
+
+.story-font-mono {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+}
+
+.story-font-poster {
+  font-family: "Oswald", "Bricolage Grotesque", system-ui, sans-serif;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-brand-sheen,
   .animate-emblem-float,
@@ -520,7 +600,11 @@
   .animate-story-slide-right,
   .animate-story-slide-left,
   .animate-story-media-fade,
-  .animate-story-sheet-up {
+  .animate-story-sheet-up,
+  .animate-story-vinyl,
+  .animate-story-lyrics-x,
+  .animate-story-lyrics-y,
+  .animate-story-eq {
     animation: none !important;
   }
 }

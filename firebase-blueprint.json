@@ -961,6 +961,58 @@
           "maximum": 1800,
           "description": "Position de départ en secondes de l'extrait musical YouTube choisi (0 à 1800, facultatif)"
         },
+        "musicStyle": {
+          "type": "string",
+          "enum": ["card", "vinyl", "lyrics", "minimal"],
+          "description": "Style visuel du sticker musical sur la story"
+        },
+        "musicPosX": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 0.95,
+          "description": "Position horizontale normalisée du sticker musical"
+        },
+        "musicPosY": {
+          "type": "number",
+          "minimum": 0.08,
+          "maximum": 0.92,
+          "description": "Position verticale normalisée du sticker musical"
+        },
+        "textFont": {
+          "type": "string",
+          "enum": ["modern", "classic", "script", "mono", "poster"],
+          "description": "Police typographique du texte de la story"
+        },
+        "textEffect": {
+          "type": "string",
+          "enum": ["none", "glow", "box", "translucent", "outline"],
+          "description": "Effet lumineux ou d'arrière-plan du texte"
+        },
+        "textColor": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9A-Fa-f]{6}$",
+          "description": "Couleur hexadécimale du texte"
+        },
+        "textScale": {
+          "type": "number",
+          "minimum": 0.65,
+          "maximum": 1.85,
+          "description": "Facteur d'échelle du texte"
+        },
+        "textPosX": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 0.95,
+          "description": "Position horizontale normalisée du texte"
+        },
+        "textPosY": {
+          "type": "number",
+          "minimum": 0.08,
+          "maximum": 0.92,
+          "description": "Position verticale normalisée du texte"
+        },
         "roomId": {
           "type": "string",
           "maxLength": 128,

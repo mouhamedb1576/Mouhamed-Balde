@@ -10,6 +10,7 @@ import {
   ChevronRight,
   ImagePlus,
   Layers,
+  LayoutGrid,
   Loader2,
   Music2,
   Palette,
@@ -31,21 +32,60 @@ import {
   STORY_MUSIC_TAGS,
   type Room,
   type StoryBgStyle,
+  type StoryMusicStyle,
+  type StoryTextEffect,
+  type StoryTextFont,
   type StoryType,
 } from '../types';
 import { compressImageFile } from '../utils/media';
+import {
+  COLLAGE_LAYOUT_OPTIONS,
+  compileStoryCollageDataUrl,
+  computeCollageCells,
+  type StoryCollageLayout,
+} from '../utils/storyCollage';
 import { analyzeTextForSenegalPhoneNumbers } from '../utils/phoneDetector';
 import { moderateMediaAgainstSenegalPhones } from '../utils/phoneModerationClient';
 import { clampToMaxDigits, MAX_ALLOWED_DIGITS } from '../utils/textGuard';
 import { formatFcfa } from '../utils/whatsapp';
 import {
   buildYouTubeEmbedUrl,
-  formatSecondsMmSs,
-  getYouTubeThumbnailUrl,
   isValidYouTubeVideoId,
 } from '../utils/youtube';
 import { PhotoEditorModal } from './PhotoEditorModal';
+import {
+  cycleStoryMusicStyle,
+  getStoryTextTypographyStyle,
+  STORY_MUSIC_STYLE_OPTIONS,
+  STORY_TEXT_COLORS,
+  STORY_TEXT_EFFECT_OPTIONS,
+  STORY_TEXT_FONT_OPTIONS,
+  StoryStickerOverlay,
+} from './StoryStickerOverlay';
 import { StoryYouTubePicker, type StoryMusicValue } from './StoryYouTubePicker';
+
+export interface StoryPublishPayload {
+  storyType: StoryType;
+  caption: string;
+  bgStyle: StoryBgStyle;
+  mediaUrl: string;
+  mediaDurationSec: number;
+  musicLabel: string;
+  youtubeVideoId: string;
+  youtubeTitle: string;
+  youtubeStartSec: number;
+  musicStyle?: StoryMusicStyle;
+  musicPosX?: number;
+  musicPosY?: number;
+  textFont?: StoryTextFont;
+  textEffect?: StoryTextEffect;
+  textColor?: string;
+  textScale?: number;
+  textPosX?: number;
+  textPosY?: number;
+  roomId: string;
+  roomTitle: string;
+}
 
 interface StoryCreatorModalProps {
   open: boolean;
@@ -54,19 +94,7 @@ interface StoryCreatorModalProps {
   allRooms: Room[];
   onClose: () => void;
   onSwitchToAd?: () => void;
-  onPublishStory: (payload: {
-    storyType: StoryType;
-    caption: string;
-    bgStyle: StoryBgStyle;
-    mediaUrl: string;
-    mediaDurationSec: number;
-    musicLabel: string;
-    youtubeVideoId: string;
-    youtubeTitle: string;
-    youtubeStartSec: number;
-    roomId: string;
-    roomTitle: string;
-  }) => Promise<void>;
+  onPublishStory: (payload: StoryPublishPayload) => Promise<void>;
   onRequireAuth: () => void;
 }
 
@@ -148,14 +176,31 @@ export function StoryCreatorModal({
   const [caption, setCaption] = useState('');
   const [bgStyle, setBgStyle] = useState<StoryBgStyle>('emerald');
 
-  // Multi-photo draft queue ("coller" plusieurs photos sans publier avant confirmation)
+  // Multi-photo draft queue + automatic single-story Collage compilation when >= 2 photos
   const [photoItems, setPhotoItems] = useState<StoryPhotoDraft[]>([]);
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
   const [editingPhotoIdx, setEditingPhotoIdx] = useState<number | null>(null);
+  const [collageEnabled, setCollageEnabled] = useState(true);
+  const [collageLayout, setCollageLayout] = useState<StoryCollageLayout>('auto');
+  const [compiledCollageUrl, setCompiledCollageUrl] = useState('');
 
-  // TikTok-style full-screen preview before final publication
+  // Interactive 9:16 Stage Preview before final publication
   const [showTikTokPreview, setShowTikTokPreview] = useState(false);
   const [previewMuted, setPreviewMuted] = useState(false);
+  const [previewTool, setPreviewTool] = useState<'none' | 'text' | 'music' | 'layout'>('none');
+
+  // Draggable & Customizable Music Sticker
+  const [musicStyle, setMusicStyle] = useState<StoryMusicStyle>('card');
+  const [musicPosX, setMusicPosX] = useState(0.5);
+  const [musicPosY, setMusicPosY] = useState(0.72);
+
+  // Draggable & Customizable Text Sticker (Fonts, Neon Glow, Color, Size)
+  const [textFont, setTextFont] = useState<StoryTextFont>('modern');
+  const [textEffect, setTextEffect] = useState<StoryTextEffect>('none');
+  const [textColor, setTextColor] = useState('#FFFFFF');
+  const [textScale, setTextScale] = useState(1);
+  const [textPosX, setTextPosX] = useState(0.5);
+  const [textPosY, setTextPosY] = useState(0.48);
 
   const [videoDataUrl, setVideoDataUrl] = useState('');
   const [videoHttpsInput, setVideoHttpsInput] = useState('');
@@ -184,21 +229,25 @@ export function StoryCreatorModal({
   const videoInputRef = useRef<HTMLInputElement | null>(null);
   const cameraVideoInputRef = useRef<HTMLInputElement | null>(null);
   const previewYtIframeRef = useRef<HTMLIFrameElement | null>(null);
+  const previewStageRef = useRef<HTMLDivElement | null>(null);
   const preScanSeqRef = useRef(0);
   const verifiedMediaSignaturesRef = useRef<Set<string>>(new Set());
   const verifiedTextSigRef = useRef<string>('');
   const photoItemsCountRef = useRef(0);
   photoItemsCountRef.current = photoItems.length;
 
+  const isCollageActive =
+    storyType === 'photo' && photoItems.length >= 2 && collageEnabled;
+
   const safeActiveIdx =
     photoItems.length > 0 ? Math.min(activePhotoIdx, photoItems.length - 1) : 0;
   const activePhotoItem = photoItems[safeActiveIdx] ?? null;
 
   const { dragOffsetX, isDragging, consumeDidSwipe, swipeHandlers } = usePhotoSwipe({
-    count: storyType === 'photo' ? photoItems.length : 0,
+    count: storyType === 'photo' && !isCollageActive ? photoItems.length : 0,
     activeIndex: safeActiveIdx,
     onChangeIndex: setActivePhotoIdx,
-    resetKey: `${open}-${showTikTokPreview}`,
+    resetKey: `${open}-${showTikTokPreview}-${isCollageActive}`,
   });
 
   const selectableRooms = useMemo(() => {
@@ -218,11 +267,42 @@ export function StoryCreatorModal({
     setActiveDrawer('none');
     setShowVideoLinkInput(false);
     setShowTikTokPreview(false);
+    setPreviewTool('none');
     setEditingPhotoIdx(null);
     setPublishProgressText('');
     setPreviewMuted(false);
     setDetectedSources({ photo: false, video: false, text: false });
   }, [open]);
+
+  // Compile 9:16 photo collage automatically whenever >= 2 photos & collageEnabled
+  useEffect(() => {
+    if (!open || !isCollageActive) {
+      setCompiledCollageUrl('');
+      return;
+    }
+    let cancelled = false;
+    void compileStoryCollageDataUrl(
+      photoItems.map((item) => item.dataUrl),
+      {
+        bgStyle,
+        layout: collageLayout,
+        maxBytes: MAX_STORY_IMAGE_DATA_URL_CHARS,
+      }
+    )
+      .then((url) => {
+        if (!cancelled) {
+          setCompiledCollageUrl(url);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setCompiledCollageUrl('');
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, isCollageActive, photoItems, bgStyle, collageLayout]);
 
   // Listen to YouTube onReady inside TikTok preview for smooth music preview
   const previewYoutubeId = isValidYouTubeVideoId(storyMusic.videoId)
@@ -502,12 +582,25 @@ export function StoryCreatorModal({
     setPhotoItems([]);
     setActivePhotoIdx(0);
     setEditingPhotoIdx(null);
+    setCollageEnabled(true);
+    setCollageLayout('auto');
+    setCompiledCollageUrl('');
     setShowTikTokPreview(false);
+    setPreviewTool('none');
     setVideoDataUrl('');
     setVideoHttpsInput('');
     setVideoDurationSec(0);
     setSelectedRoomId('');
     setStoryMusic(EMPTY_MUSIC);
+    setMusicStyle('card');
+    setMusicPosX(0.5);
+    setMusicPosY(0.72);
+    setTextFont('modern');
+    setTextEffect('none');
+    setTextColor('#FFFFFF');
+    setTextScale(1);
+    setTextPosX(0.5);
+    setTextPosY(0.48);
     setActiveDrawer('none');
     setPublishProgressText('');
     setErrorMsg(null);
@@ -542,12 +635,12 @@ export function StoryCreatorModal({
     }
 
     if (storyType === 'photo' && photoItems.length === 0) {
-      setErrorMsg('Appuyez sur l’aperçu pour choisir au moins une photo.');
+      setErrorMsg('Appuyez sur la caméra ou la galerie pour choisir au moins une photo.');
       return { ok: false, safeCaption, safeYoutubeTitle };
     }
     if (storyType === 'video') {
       if (!activeVideoUrl) {
-        setErrorMsg('Appuyez sur l’aperçu pour choisir une vidéo.');
+        setErrorMsg('Choisissez une vidéo avant de continuer.');
         return { ok: false, safeCaption, safeYoutubeTitle };
       }
       if (!videoDataUrl && !/^https:\/\/[^\s]+$/.test(activeVideoUrl)) {
@@ -567,17 +660,40 @@ export function StoryCreatorModal({
     return { ok: true, safeCaption, safeYoutubeTitle };
   };
 
-  // Helper: verifies caption, song title, photos and video against Senegal phone numbers
+  // Builds/returns the ready collage URL if multi-photo collage is enabled
+  const ensureCollageUrlReady = async (): Promise<string> => {
+    if (!isCollageActive) return '';
+    if (compiledCollageUrl && compiledCollageUrl.length <= 225000) {
+      return compiledCollageUrl;
+    }
+    const compiled = await compileStoryCollageDataUrl(
+      photoItems.map((p) => p.dataUrl),
+      {
+        bgStyle,
+        layout: collageLayout,
+        maxBytes: MAX_STORY_IMAGE_DATA_URL_CHARS,
+      }
+    );
+    setCompiledCollageUrl(compiled);
+    return compiled;
+  };
+
+  // Helper: verifies caption, song title, photos (or compiled collage) and video against Senegal phone numbers
   const verifyStoryDraftBeforeShowOrPublish = async (
     safeCaption: string,
-    safeYoutubeTitle: string
+    safeYoutubeTitle: string,
+    overrideCollageUrl?: string
   ): Promise<boolean> => {
     if (!user) return false;
     const photosToCheck =
       storyType === 'photo'
-        ? photoItems
-            .filter((p) => !verifiedMediaSignaturesRef.current.has(`${p.dataUrl}|`))
-            .map((p) => p.dataUrl)
+        ? isCollageActive && overrideCollageUrl
+          ? !verifiedMediaSignaturesRef.current.has(`${overrideCollageUrl}|`)
+            ? [overrideCollageUrl]
+            : []
+          : photoItems
+              .filter((p) => !verifiedMediaSignaturesRef.current.has(`${p.dataUrl}|`))
+              .map((p) => p.dataUrl)
         : [];
     const videoToCheck =
       storyType === 'video' &&
@@ -637,7 +753,7 @@ export function StoryCreatorModal({
     }
   };
 
-  // Step 1: User taps Publish -> verify story completely, then automatically open full-screen preview
+  // Step 1: User taps Suivant -> compile collage if >= 2 photos, verify cleanly, open 9:16 Interactive Composer
   const handleVerifyThenOpenPreview = async (e: FormEvent) => {
     e.preventDefault();
     if (!user) {
@@ -649,14 +765,21 @@ export function StoryCreatorModal({
     if (!check.ok) return;
 
     setVerifyingForPreview(true);
-    setPublishProgressText('Vérification…');
+    setPublishProgressText(isCollageActive ? 'Assemblage du collage…' : 'Vérification…');
     try {
+      const collageUrl = isCollageActive ? await ensureCollageUrlReady() : '';
+      setPublishProgressText('Vérification…');
       const ok = await verifyStoryDraftBeforeShowOrPublish(
         check.safeCaption,
-        check.safeYoutubeTitle
+        check.safeYoutubeTitle,
+        collageUrl
       );
       if (!ok) return;
+      if (storyType !== 'text' && textPosY === 0.48 && !caption.trim()) {
+        setTextPosY(0.56);
+      }
       setPreviewMuted(false);
+      setPreviewTool('none');
       setShowTikTokPreview(true);
     } catch (err) {
       setErrorMsg(
@@ -670,7 +793,7 @@ export function StoryCreatorModal({
     }
   };
 
-  // Step 2: Final confirmation from automatic preview — re-verify any newly edited media & publish
+  // Step 2: Final confirmation from 9:16 interactive preview
   const handleFinalPublish = async () => {
     if (!user) {
       onRequireAuth();
@@ -683,10 +806,13 @@ export function StoryCreatorModal({
 
     setSubmitting(true);
     try {
+      setPublishProgressText(isCollageActive ? 'Finalisation du collage…' : 'Vérification…');
+      const collageUrl = isCollageActive ? await ensureCollageUrlReady() : '';
       setPublishProgressText('Vérification…');
       const ok = await verifyStoryDraftBeforeShowOrPublish(
         safeCaption,
-        safeYoutubeTitle
+        safeYoutubeTitle,
+        collageUrl
       );
       if (!ok) {
         setShowTikTokPreview(false);
@@ -700,7 +826,12 @@ export function StoryCreatorModal({
             ? Math.max(15, Math.min(30, storyMusic.durationSec || 20))
             : 0;
 
-      const sharedPayload = {
+      const hasMusicSticker =
+        Boolean(storyMusic.videoId.trim()) ||
+        (musicLabel.trim() !== '' && musicLabel !== 'Aucune ambiance');
+      const hasTextSticker = Boolean(safeCaption);
+
+      const sharedPayload: Omit<StoryPublishPayload, 'storyType' | 'mediaUrl'> = {
         caption: safeCaption,
         bgStyle,
         mediaDurationSec: finalDurationSec,
@@ -714,6 +845,23 @@ export function StoryCreatorModal({
         youtubeStartSec: storyMusic.videoId
           ? Math.max(0, Math.min(1800, Math.round(storyMusic.startSec || 0)))
           : 0,
+        ...(hasMusicSticker
+          ? {
+              musicStyle,
+              musicPosX,
+              musicPosY,
+            }
+          : {}),
+        ...(hasTextSticker
+          ? {
+              textFont,
+              textEffect,
+              textColor,
+              textScale,
+              textPosX,
+              textPosY,
+            }
+          : {}),
         roomId: selectedRoom?.id ?? '',
         roomTitle: selectedRoom
           ? clampToMaxDigits(selectedRoom.title, MAX_ALLOWED_DIGITS).trim().slice(0, 120)
@@ -721,16 +869,26 @@ export function StoryCreatorModal({
       };
 
       if (storyType === 'photo' && photoItems.length > 0) {
-        const total = photoItems.length;
-        for (let i = 0; i < total; i++) {
-          setPublishProgressText(
-            total > 1 ? `Publication ${i + 1}/${total}…` : 'Publication…'
-          );
+        if (isCollageActive && collageUrl) {
+          // Multi-photo collage compiled into ONE single story
+          setPublishProgressText('Publication du collage…');
           await onPublishStory({
             ...sharedPayload,
             storyType: 'photo',
-            mediaUrl: photoItems[i].dataUrl,
+            mediaUrl: collageUrl,
           });
+        } else {
+          const total = photoItems.length;
+          for (let i = 0; i < total; i++) {
+            setPublishProgressText(
+              total > 1 ? `Publication ${i + 1}/${total}…` : 'Publication…'
+            );
+            await onPublishStory({
+              ...sharedPayload,
+              storyType: 'photo',
+              mediaUrl: photoItems[i].dataUrl,
+            });
+          }
         }
       } else {
         setPublishProgressText('Publication…');
@@ -831,48 +989,74 @@ export function StoryCreatorModal({
         }}
       />
 
-      {/* TikTok-Style Full-Screen Preview BEFORE Final Publication */}
+      {/* Interactive 9:16 Instagram Story Composer Preview BEFORE Final Publication */}
       {showTikTokPreview ? (
         <div
           className="fixed inset-0 z-[62] bg-black flex items-center justify-center select-none"
           onClick={(e) => e.stopPropagation()}
         >
           <div
+            ref={previewStageRef}
             className={`relative w-full h-full sm:h-[92vh] sm:max-w-[430px] sm:rounded-3xl overflow-hidden shadow-2xl ${currentBg.gradientClass} flex flex-col justify-between touch-pan-y`}
             {...swipeHandlers}
             onClick={(e) => {
               if (consumeDidSwipe()) return;
-              if (storyType !== 'photo' || photoItems.length <= 1) return;
+              if (previewTool !== 'none') {
+                setPreviewTool('none');
+              }
+              if (storyType !== 'photo' || photoItems.length <= 1 || isCollageActive) return;
               const rect = e.currentTarget.getBoundingClientRect();
               const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
-              if (relX < 0.28) {
+              if (relX < 0.25) {
                 setActivePhotoIdx((i) => Math.max(0, i - 1));
-              } else if (relX > 0.72) {
+              } else if (relX > 0.75) {
                 setActivePhotoIdx((i) => Math.min(photoItems.length - 1, i + 1));
               }
             }}
           >
-            {/* Full-screen preview media */}
+            {/* Full-screen preview media: Compiled Single Collage OR Single/Multi Slides */}
             {storyType === 'photo' && photoItems.length > 0 && (
-              <div
-                className={`absolute inset-0 flex will-change-transform ${
-                  isDragging ? 'transition-none' : 'transition-transform duration-250 ease-out'
-                }`}
-                style={{
-                  transform: `translate3d(calc(-${safeActiveIdx * 100}% + ${dragOffsetX}px), 0px, 0px)`,
-                }}
-              >
-                {photoItems.map((item, idx) => (
-                  <div key={item.id} className="w-full h-full shrink-0">
-                    <img
-                      src={item.dataUrl}
-                      alt={`Aperçu photo ${idx + 1}`}
-                      draggable={false}
-                      className="w-full h-full object-cover select-none pointer-events-none"
-                    />
+              isCollageActive ? (
+                compiledCollageUrl ? (
+                  <img
+                    src={compiledCollageUrl}
+                    alt={`Collage de ${photoItems.length} photos`}
+                    draggable={false}
+                    className="absolute inset-0 w-full h-full object-cover select-none pointer-events-none"
+                  />
+                ) : (
+                  <div className="absolute inset-0 p-3 grid grid-cols-2 gap-1.5 pointer-events-none">
+                    {photoItems.map((item, idx) => (
+                      <img
+                        key={item.id}
+                        src={item.dataUrl}
+                        alt={`Photo ${idx + 1}`}
+                        className="w-full h-full object-cover rounded-xl"
+                      />
+                    ))}
                   </div>
-                ))}
-              </div>
+                )
+              ) : (
+                <div
+                  className={`absolute inset-0 flex will-change-transform ${
+                    isDragging ? 'transition-none' : 'transition-transform duration-250 ease-out'
+                  }`}
+                  style={{
+                    transform: `translate3d(calc(-${safeActiveIdx * 100}% + ${dragOffsetX}px), 0px, 0px)`,
+                  }}
+                >
+                  {photoItems.map((item, idx) => (
+                    <div key={item.id} className="w-full h-full shrink-0">
+                      <img
+                        src={item.dataUrl}
+                        alt={`Aperçu photo ${idx + 1}`}
+                        draggable={false}
+                        className="w-full h-full object-cover select-none pointer-events-none"
+                      />
+                    </div>
+                  ))}
+                </div>
+              )
             )}
 
             {storyType === 'video' && activeVideoUrl && (
@@ -886,7 +1070,7 @@ export function StoryCreatorModal({
               />
             )}
 
-            {/* Background YouTube audio preview inside TikTok preview */}
+            {/* Background YouTube audio preview */}
             {previewYoutubeId && editingPhotoIdx === null && (
               <iframe
                 key={`preview-yt-${previewYoutubeId}-${previewYoutubeStartSec}`}
@@ -923,8 +1107,58 @@ export function StoryCreatorModal({
             <div className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/75 via-black/30 to-transparent" />
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-60 bg-gradient-to-t from-black/90 via-black/45 to-transparent" />
 
-            {/* Left/Right Navigation Arrows when multiple photos are queued */}
-            {storyType === 'photo' && photoItems.length > 1 && (
+            {/* Interactive Draggable & Tappable Music & Text Stickers */}
+            <StoryStickerOverlay
+              stageRef={previewStageRef}
+              editable={true}
+              caption={caption}
+              textFont={textFont}
+              textEffect={textEffect}
+              textColor={textColor}
+              textScale={textScale}
+              textPosX={textPosX}
+              textPosY={textPosY}
+              hasMusic={
+                Boolean(previewYoutubeId) ||
+                (musicLabel.trim() !== '' && musicLabel !== 'Aucune ambiance')
+              }
+              youtubeVideoId={previewYoutubeId}
+              musicTitle={
+                previewYoutubeId
+                  ? storyMusic.title || 'Musique YouTube'
+                  : musicLabel
+              }
+              musicDurationSec={storyMusic.durationSec || 20}
+              musicStartSec={previewYoutubeStartSec}
+              musicStyle={musicStyle}
+              musicPosX={musicPosX}
+              musicPosY={musicPosY}
+              isPlaying={true}
+              isMuted={previewMuted}
+              selectedSticker={
+                previewTool === 'text'
+                  ? 'text'
+                  : previewTool === 'music'
+                    ? 'music'
+                    : 'none'
+              }
+              onTextPosChange={(nx, ny) => {
+                setTextPosX(nx);
+                setTextPosY(ny);
+              }}
+              onTextTap={() => setPreviewTool((t) => (t === 'text' ? 'none' : 'text'))}
+              onMusicPosChange={(nx, ny) => {
+                setMusicPosX(nx);
+                setMusicPosY(ny);
+              }}
+              onMusicTap={() => {
+                setMusicStyle((s) => cycleStoryMusicStyle(s));
+                setPreviewTool('music');
+              }}
+            />
+
+            {/* Left/Right Navigation Arrows when publishing separately (not collage) */}
+            {storyType === 'photo' && photoItems.length > 1 && !isCollageActive && (
               <>
                 {safeActiveIdx > 0 && (
                   <button
@@ -953,12 +1187,12 @@ export function StoryCreatorModal({
               </>
             )}
 
-            {/* Top Bar: Progress Segments + Back / Retoucher / Mute */}
+            {/* Top Studio Bar: Progress + Back + Aa Text + Music Style + Collage Layout + Mute */}
             <div
-              className="relative z-20 px-3.5 pt-3.5 space-y-2.5"
+              className="relative z-30 px-3.5 pt-3.5 space-y-2.5"
               onPointerDown={(e) => e.stopPropagation()}
             >
-              {storyType === 'photo' && photoItems.length > 1 ? (
+              {storyType === 'photo' && photoItems.length > 1 && !isCollageActive ? (
                 <div className="flex items-center gap-1">
                   {photoItems.map((item, idx) => (
                     <button
@@ -999,14 +1233,64 @@ export function StoryCreatorModal({
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#0F4C3A]/85 border border-[#25D366]/50 backdrop-blur-sm text-white text-[11px] font-semibold tabular-nums">
                   <ShieldCheck className="w-3.5 h-3.5 text-[#86EFAC] shrink-0" aria-hidden="true" />
                   <span>
-                    Vérifiée
-                    {storyType === 'photo' && photoItems.length > 1
-                      ? ` · ${safeActiveIdx + 1}/${photoItems.length}`
-                      : ' · Aperçu'}
+                    {isCollageActive
+                      ? `Collage (${photoItems.length} photos · 1 story)`
+                      : storyType === 'photo' && photoItems.length > 1
+                        ? `${safeActiveIdx + 1}/${photoItems.length}`
+                        : 'Glisser les stickers'}
                   </span>
                 </span>
 
                 <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => setPreviewTool((t) => (t === 'text' ? 'none' : 'text'))}
+                    aria-label="Style et police du texte"
+                    title="Texte, police et néon"
+                    className={`w-9 h-9 rounded-full flex items-center justify-center backdrop-blur-sm cursor-pointer disabled:opacity-50 ${
+                      previewTool === 'text'
+                        ? 'bg-white text-black font-bold'
+                        : 'bg-black/50 hover:bg-black/75 text-white'
+                    }`}
+                  >
+                    <Type className="w-4 h-4" aria-hidden="true" />
+                  </button>
+
+                  {(Boolean(previewYoutubeId) || (musicLabel.trim() !== '' && musicLabel !== 'Aucune ambiance')) && (
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => setPreviewTool((t) => (t === 'music' ? 'none' : 'music'))}
+                      aria-label="Style du sticker musical"
+                      title="Forme du sticker musical"
+                      className={`w-9 h-9 rounded-full flex items-center justify-center backdrop-blur-sm cursor-pointer disabled:opacity-50 ${
+                        previewTool === 'music'
+                          ? 'bg-white text-black'
+                          : 'bg-black/50 hover:bg-black/75 text-white'
+                      }`}
+                    >
+                      <Music2 className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  )}
+
+                  {isCollageActive && (
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => setPreviewTool((t) => (t === 'layout' ? 'none' : 'layout'))}
+                      aria-label="Disposition du collage"
+                      title="Disposition du collage"
+                      className={`w-9 h-9 rounded-full flex items-center justify-center backdrop-blur-sm cursor-pointer disabled:opacity-50 ${
+                        previewTool === 'layout'
+                          ? 'bg-white text-black'
+                          : 'bg-black/50 hover:bg-black/75 text-white'
+                      }`}
+                    >
+                      <LayoutGrid className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  )}
+
                   {storyType === 'photo' && activePhotoItem && (
                     <button
                       type="button"
@@ -1019,6 +1303,7 @@ export function StoryCreatorModal({
                       <Pencil className="w-4 h-4" aria-hidden="true" />
                     </button>
                   )}
+
                   {(storyType === 'video' || Boolean(previewYoutubeId)) && (
                     <button
                       type="button"
@@ -1037,81 +1322,175 @@ export function StoryCreatorModal({
               </div>
             </div>
 
-            {/* Center Text Story Body */}
-            {storyType === 'text' && (
-              <div className="pointer-events-none relative z-10 px-6 flex-1 flex items-center justify-center text-center">
-                <p className="font-display text-2xl sm:text-3xl font-bold text-white leading-snug break-words drop-shadow-lg">
-                  {caption.trim()}
-                </p>
-              </div>
-            )}
-
-            {/* Bottom Overlay + Queued Strip + Confirm / Edit Actions */}
+            {/* Bottom Interactive Tool Controls + Queued Strip + Publish Confirmation */}
             <div
-              className="relative z-20 px-3.5 pb-5 pt-2 space-y-3"
+              className="relative z-30 px-3.5 pb-5 pt-2 space-y-2.5 mt-auto"
               onPointerDown={(e) => e.stopPropagation()}
             >
-              {/* Caption / Music / Linked Room preview */}
-              <div className="space-y-2">
-                {storyType !== 'text' && caption.trim() && (
-                  <p className="text-sm text-white font-medium leading-snug drop-shadow break-words">
-                    {caption.trim()}
-                  </p>
-                )}
-
-                {previewYoutubeId && (
-                  <div className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-full bg-black/60 backdrop-blur-sm text-white text-xs max-w-full border border-white/15">
-                    <img
-                      src={getYouTubeThumbnailUrl(previewYoutubeId)}
-                      alt=""
-                      referrerPolicy="no-referrer"
-                      className="w-5 h-5 rounded-full object-cover shrink-0 border border-white/30"
+              {/* Instagram Text Style Drawer (Font, Glow/Effect, Color, Scale & Live Text Edit) */}
+              {previewTool === 'text' && (
+                <div className="p-3 rounded-2xl bg-black/80 border border-white/20 backdrop-blur-md space-y-2.5 text-white">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      maxLength={220}
+                      value={caption}
+                      onChange={(e) => handleCaptionInputChange(e.target.value)}
+                      placeholder="Ajouter ou modifier le texte…"
+                      className="flex-1 min-h-[38px] px-3 py-1.5 rounded-xl bg-white/10 border border-white/20 text-xs text-white placeholder:text-white/50 focus:outline-none focus:border-white/60"
                     />
-                    <Music2
-                      className={`w-3.5 h-3.5 text-[#FDE68A] shrink-0 ${
-                        !previewMuted ? 'animate-pulse' : ''
-                      }`}
-                      aria-hidden="true"
-                    />
-                    <span className="truncate font-medium">
-                      {storyMusic.title || 'Musique YouTube'}
-                    </span>
-                    <span className="text-[10px] text-[#FDE68A] shrink-0 tabular-nums">
-                      {previewYoutubeStartSec > 0
-                        ? `· ${formatSecondsMmSs(previewYoutubeStartSec)}–${formatSecondsMmSs(
-                            previewYoutubeStartSec + (storyMusic.durationSec || 20)
-                          )}`
-                        : `· ${storyMusic.durationSec || 20}s`}
-                    </span>
-                  </div>
-                )}
-
-                {selectedRoom && (
-                  <div className="w-full max-w-[270px] p-2 rounded-2xl bg-lk-surface/95 border border-lk-border text-lk-ink shadow-xl flex items-center gap-2.5">
-                    {selectedRoom.imageUrl ? (
-                      <img
-                        src={selectedRoom.imageUrl}
-                        alt=""
-                        referrerPolicy="no-referrer"
-                        className="w-10 h-10 rounded-xl object-cover shrink-0"
-                      />
-                    ) : (
-                      <span className="w-10 h-10 rounded-xl bg-lk-accent-tint/12 text-lk-accent flex items-center justify-center shrink-0">
-                        <Building2 className="w-4 h-4" aria-hidden="true" />
-                      </span>
-                    )}
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold truncate">{selectedRoom.title}</p>
-                      <p className="text-[10.5px] font-mono text-lk-accent">
-                        {formatFcfa(selectedRoom.priceMonthFcfa)} / mois
-                      </p>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setTextScale((s) => Math.max(0.75, Math.round((s - 0.15) * 100) / 100))}
+                        aria-label="Réduire la taille du texte"
+                        className="w-8 h-8 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-bold cursor-pointer"
+                      >
+                        A-
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTextScale((s) => Math.min(1.65, Math.round((s + 0.15) * 100) / 100))}
+                        aria-label="Agrandir la taille du texte"
+                        className="w-8 h-8 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-bold cursor-pointer"
+                      >
+                        A+
+                      </button>
                     </div>
                   </div>
-                )}
-              </div>
 
-              {/* Queued Photo Strip inside Preview */}
-              {storyType === 'photo' && photoItems.length > 0 && (
+                  {/* Font Selector */}
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                    {STORY_TEXT_FONT_OPTIONS.map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setTextFont(f.id)}
+                        className={`px-2.5 py-1 rounded-full text-[11px] shrink-0 cursor-pointer border transition-colors ${f.className} ${
+                          textFont === f.id
+                            ? 'bg-white text-black border-white'
+                            : 'bg-white/10 text-white border-white/20 hover:bg-white/20'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Glow & Backdrop Effects */}
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                    {STORY_TEXT_EFFECT_OPTIONS.map((ef) => (
+                      <button
+                        key={ef.id}
+                        type="button"
+                        onClick={() => setTextEffect(ef.id)}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 cursor-pointer border transition-colors ${
+                          textEffect === ef.id
+                            ? 'bg-[#25D366] text-[#052311] border-[#25D366]'
+                            : 'bg-white/10 text-white border-white/20 hover:bg-white/20'
+                        }`}
+                      >
+                        {ef.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Color Swatches */}
+                  <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
+                    {STORY_TEXT_COLORS.map((c) => (
+                      <button
+                        key={c.hex}
+                        type="button"
+                        onClick={() => setTextColor(c.hex)}
+                        aria-label={c.label}
+                        className={`w-6 h-6 rounded-full shrink-0 border-2 cursor-pointer transition-transform ${
+                          textColor === c.hex ? 'border-white scale-115 shadow' : 'border-white/35'
+                        }`}
+                        style={{ backgroundColor: c.hex }}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Music Sticker Shape Drawer (Carte · Platine · Défilé · Minimal) */}
+              {previewTool === 'music' && (
+                <div className="p-2.5 rounded-2xl bg-black/80 border border-white/20 backdrop-blur-md space-y-2 text-white">
+                  <div className="flex items-center justify-between text-[11px] text-white/75 px-1">
+                    <span>Style du sticker musical</span>
+                    <span>Glissez le sticker pour le placer</span>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {STORY_MUSIC_STYLE_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setMusicStyle(opt.id)}
+                        className={`min-h-[34px] px-2 py-1 rounded-xl text-[11px] font-bold cursor-pointer border transition-colors ${
+                          musicStyle === opt.id
+                            ? 'bg-white text-black border-white'
+                            : 'bg-white/10 text-white border-white/20 hover:bg-white/20'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Collage Layout Picker inside 9:16 Preview */}
+              {previewTool === 'layout' && isCollageActive && (
+                <div className="p-2.5 rounded-2xl bg-black/80 border border-white/20 backdrop-blur-md space-y-2 text-white">
+                  <div className="flex items-center justify-between text-[11px] text-white/75 px-1">
+                    <span>Disposition du collage</span>
+                    <span>1 story compilée</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                    {COLLAGE_LAYOUT_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setCollageLayout(opt.id)}
+                        className={`min-h-[32px] px-3 py-1 rounded-full text-[11px] font-semibold shrink-0 cursor-pointer border ${
+                          collageLayout === opt.id
+                            ? 'bg-white text-black border-white'
+                            : 'bg-white/10 text-white border-white/20 hover:bg-white/20'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Linked Room preview card */}
+              {selectedRoom && previewTool === 'none' && (
+                <div className="w-full max-w-[270px] p-2 rounded-2xl bg-lk-surface/95 border border-lk-border text-lk-ink shadow-xl flex items-center gap-2.5">
+                  {selectedRoom.imageUrl ? (
+                    <img
+                      src={selectedRoom.imageUrl}
+                      alt=""
+                      referrerPolicy="no-referrer"
+                      className="w-10 h-10 rounded-xl object-cover shrink-0"
+                    />
+                  ) : (
+                    <span className="w-10 h-10 rounded-xl bg-lk-accent-tint/12 text-lk-accent flex items-center justify-center shrink-0">
+                      <Building2 className="w-4 h-4" aria-hidden="true" />
+                    </span>
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold truncate">{selectedRoom.title}</p>
+                    <p className="text-[10.5px] font-mono text-lk-accent">
+                      {formatFcfa(selectedRoom.priceMonthFcfa)} / mois
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {/* Queued Photo Strip inside Preview (tap a photo to edit/retouch or remove) */}
+              {storyType === 'photo' && photoItems.length > 0 && previewTool === 'none' && (
                 <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
                   {photoItems.map((item, idx) => {
                     const isSelected = idx === safeActiveIdx;
@@ -1159,15 +1538,7 @@ export function StoryCreatorModal({
                 </div>
               )}
 
-              {/* Verification confirmation prompt */}
-              <div className="px-3 py-2 rounded-2xl bg-black/60 border border-[#25D366]/40 backdrop-blur-sm flex items-center gap-2 text-white">
-                <ShieldCheck className="w-4 h-4 text-[#86EFAC] shrink-0" aria-hidden="true" />
-                <p className="text-[11.5px] font-medium leading-snug">
-                  Vérification réussie ! Confirmez pour publier ou modifiez encore votre story.
-                </p>
-              </div>
-
-              {/* TikTok Action Row: Back to Edit + Final Confirm Publish */}
+              {/* Action Row: Back to Edit + Final Confirm Publish */}
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -1176,7 +1547,7 @@ export function StoryCreatorModal({
                   className="min-h-[46px] px-4 rounded-2xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 backdrop-blur-sm cursor-pointer disabled:opacity-50"
                 >
                   <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Modifier encore</span>
+                  <span>Modifier</span>
                 </button>
                 <button
                   type="button"
@@ -1193,10 +1564,11 @@ export function StoryCreatorModal({
                     <>
                       <Check className="w-4 h-4" strokeWidth={2.75} aria-hidden="true" />
                       <span>
-                        Confirmer et publier
-                        {storyType === 'photo' && photoItems.length > 1
-                          ? ` (${photoItems.length})`
-                          : ''}
+                        {isCollageActive
+                          ? 'Publier le collage (1 story)'
+                          : storyType === 'photo' && photoItems.length > 1
+                            ? `Publier (${photoItems.length} stories)`
+                            : 'Confirmer et publier'}
                       </span>
                     </>
                   )}
@@ -1246,7 +1618,7 @@ export function StoryCreatorModal({
             onSubmit={(e) => void handleVerifyThenOpenPreview(e)}
             className="flex-1 overflow-y-auto bg-lk-canvas flex flex-col"
           >
-            {/* 4 Square Studio Shortcut Tiles (Modèles · Retoucher · Musique · Annonce) */}
+            {/* 4 Square Studio Shortcut Tiles (Modèles · Effets · Musique · Collage) */}
             <div className="px-3 pt-3 pb-2 grid grid-cols-4 gap-2 shrink-0">
               <button
                 type="button"
@@ -1302,33 +1674,35 @@ export function StoryCreatorModal({
               >
                 <span className="relative w-8 h-8 rounded-xl bg-lk-track flex items-center justify-center">
                   <Music2 className="w-4 h-4 text-rose-400" aria-hidden="true" />
-                  {storyMusic.videoId && (
-                    <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-lk-accent" />
-                  )}
                 </span>
-                <span className="text-[11px] font-semibold truncate max-w-full">Musique</span>
+                <span className="text-[11px] font-semibold truncate max-w-full">
+                  {storyMusic.videoId ? 'Musique ✓' : 'Musique'}
+                </span>
               </button>
 
               <button
                 type="button"
-                onClick={() => toggleDrawer('room')}
+                onClick={() => {
+                  setStoryType('photo');
+                  setCollageEnabled(true);
+                  if (photoItems.length < 2) {
+                    photoInputRef.current?.click();
+                  }
+                }}
                 className={`rounded-2xl border py-2.5 px-1.5 flex flex-col items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-                  activeDrawer === 'room' || selectedRoom
+                  isCollageActive
                     ? 'bg-lk-accent-tint/15 border-lk-accent-line text-lk-accent'
                     : 'bg-lk-surface-soft border-lk-border text-lk-ink hover:bg-lk-track'
                 }`}
               >
-                <span className="relative w-8 h-8 rounded-xl bg-lk-track flex items-center justify-center">
-                  <Building2 className="w-4 h-4 text-emerald-400" aria-hidden="true" />
-                  {selectedRoom && (
-                    <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-lk-accent" />
-                  )}
+                <span className="w-8 h-8 rounded-xl bg-lk-track flex items-center justify-center">
+                  <LayoutGrid className="w-4 h-4 text-emerald-400" aria-hidden="true" />
                 </span>
-                <span className="text-[11px] font-semibold truncate max-w-full">Annonce</span>
+                <span className="text-[11px] font-semibold truncate max-w-full">Collage</span>
               </button>
             </div>
 
-            {/* Expandable Drawers (Music / Color / Linked Room) */}
+            {/* Expandable Drawers (Music + Style / Color / Linked Room) */}
             {activeDrawer === 'music' && (
               <div className="mx-3 mb-2 p-3 rounded-2xl border border-lk-border bg-lk-surface-soft space-y-2.5">
                 <StoryYouTubePicker
@@ -1356,6 +1730,29 @@ export function StoryCreatorModal({
                     ))}
                   </select>
                 )}
+
+                {/* Instagram Music Shape Selector */}
+                <div className="space-y-1">
+                  <p className="text-[11px] font-semibold text-lk-ink-muted">
+                    Forme du sticker sur la story (déplaçable à l’étape suivante)
+                  </p>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {STORY_MUSIC_STYLE_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setMusicStyle(opt.id)}
+                        className={`min-h-[32px] px-2 py-1 rounded-xl text-[11px] font-bold border transition-colors cursor-pointer ${
+                          musicStyle === opt.id
+                            ? 'bg-lk-primary text-white border-lk-primary'
+                            : 'bg-lk-surface text-lk-ink border-lk-border hover:bg-lk-track'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
             )}
 
@@ -1404,6 +1801,102 @@ export function StoryCreatorModal({
               </div>
             )}
 
+            {/* Collage Preview Strip when 2+ Photos Selected */}
+            {storyType === 'photo' && photoItems.length >= 2 && (
+              <div className="mx-3 mb-2 p-3 rounded-2xl border border-lk-border bg-lk-surface-soft space-y-2.5 shrink-0">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-lk-ink">
+                      {collageEnabled
+                        ? `Collage de ${photoItems.length} photos (1 seule story)`
+                        : `${photoItems.length} photos séparées`}
+                    </p>
+                    <p className="text-[11px] text-lk-ink-muted">
+                      {collageEnabled
+                        ? 'Toutes vos photos sont assemblées dans un seul cadre 9:16.'
+                        : 'Chaque photo crée une story distincte.'}
+                    </p>
+                  </div>
+
+                  <div className="inline-flex items-center p-0.5 rounded-lg bg-lk-track border border-lk-border shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setCollageEnabled(true)}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                        collageEnabled
+                          ? 'bg-lk-primary text-white shadow-sm'
+                          : 'text-lk-ink-muted hover:text-lk-ink'
+                      }`}
+                    >
+                      Collage
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCollageEnabled(false)}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                        !collageEnabled
+                          ? 'bg-lk-surface text-lk-ink shadow-sm'
+                          : 'text-lk-ink-muted hover:text-lk-ink'
+                      }`}
+                    >
+                      Séparées
+                    </button>
+                  </div>
+                </div>
+
+                {collageEnabled && (
+                  <div className="flex items-center gap-3">
+                    {/* Live Mini 9:16 Collage Schematic Preview */}
+                    <div
+                      className={`relative w-16 aspect-[9/16] rounded-xl overflow-hidden shrink-0 border border-white/25 shadow ${currentBg.gradientClass}`}
+                    >
+                      {computeCollageCells(photoItems.length, collageLayout).map((cell, idx) => {
+                        const photo = photoItems[idx];
+                        if (!photo) return null;
+                        return (
+                          <img
+                            key={photo.id}
+                            src={photo.dataUrl}
+                            alt=""
+                            style={{
+                              left: `${cell.x * 100}%`,
+                              top: `${cell.y * 100}%`,
+                              width: `${cell.w * 100}%`,
+                              height: `${cell.h * 100}%`,
+                            }}
+                            className="absolute object-cover rounded-[3px] border border-white/20"
+                          />
+                        );
+                      })}
+                    </div>
+
+                    {/* Collage Layout Chips */}
+                    <div className="flex-1 min-w-0 space-y-1.5">
+                      <p className="text-[11px] font-semibold text-lk-ink-muted">
+                        Disposition du collage
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {COLLAGE_LAYOUT_OPTIONS.map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setCollageLayout(opt.id)}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors ${
+                              collageLayout === opt.id
+                                ? 'bg-lk-primary text-white border-lk-primary'
+                                : 'bg-lk-surface text-lk-ink border-lk-border hover:bg-lk-track'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Instagram "Récents v" + "Sélectionner" Bar */}
             <div className="px-3.5 py-2 flex items-center justify-between gap-2 shrink-0">
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
@@ -1439,20 +1932,35 @@ export function StoryCreatorModal({
                 })}
               </div>
 
-              {storyType !== 'text' && (
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
-                  disabled={processingMedia || (storyType === 'photo' && photoItems.length >= MAX_STORY_PHOTOS_BATCH)}
-                  onClick={() => {
-                    if (storyType === 'photo') photoInputRef.current?.click();
-                    else videoInputRef.current?.click();
-                  }}
-                  className="min-h-[36px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-lk-border bg-lk-surface-soft hover:bg-lk-track text-xs font-semibold text-lk-ink transition-colors cursor-pointer disabled:opacity-50 shrink-0 whitespace-nowrap"
+                  onClick={() => toggleDrawer('room')}
+                  className={`min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border text-[11px] font-semibold transition-colors cursor-pointer ${
+                    activeDrawer === 'room' || selectedRoom
+                      ? 'border-lk-accent-line bg-lk-accent-tint/15 text-lk-accent'
+                      : 'border-lk-border bg-lk-surface-soft hover:bg-lk-track text-lk-ink'
+                  }`}
                 >
-                  <Layers className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{storyType === 'photo' ? 'Sélectionner' : 'Choisir vidéo'}</span>
+                  <Building2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{selectedRoom ? 'Annonce ✓' : 'Annonce'}</span>
                 </button>
-              )}
+
+                {storyType !== 'text' && (
+                  <button
+                    type="button"
+                    disabled={processingMedia || (storyType === 'photo' && photoItems.length >= MAX_STORY_PHOTOS_BATCH)}
+                    onClick={() => {
+                      if (storyType === 'photo') photoInputRef.current?.click();
+                      else videoInputRef.current?.click();
+                    }}
+                    className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-lk-border bg-lk-surface-soft hover:bg-lk-track text-xs font-semibold text-lk-ink transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                  >
+                    <Layers className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{storyType === 'photo' ? 'Sélectionner' : 'Choisir vidéo'}</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* 3-Column Instagram Gallery / Studio Grid */}
@@ -1643,15 +2151,28 @@ export function StoryCreatorModal({
               </div>
             )}
 
-            {/* Text Mode Stage */}
+            {/* Text Mode Stage with Live Font & Neon Preview */}
             {storyType === 'text' && (
               <div className="px-3 space-y-2.5">
                 <div
                   className={`relative rounded-2xl overflow-hidden ${currentBg.gradientClass} p-5 min-h-[160px] flex flex-col items-center justify-center text-center shadow-inner`}
                 >
-                  <p className="font-display text-lg font-bold text-white leading-snug break-words drop-shadow">
-                    {caption.trim() || 'Votre message ici…'}
-                  </p>
+                  {(() => {
+                    const styled = getStoryTextTypographyStyle(
+                      textFont,
+                      textEffect,
+                      textColor,
+                      textScale
+                    );
+                    return (
+                      <p
+                        className={`leading-snug break-words ${styled.className}`}
+                        style={styled.style}
+                      >
+                        {caption.trim() || 'Votre message ici…'}
+                      </p>
+                    );
+                  })()}
                   {selectedRoom && (
                     <div className="mt-3 px-2.5 py-1 rounded-lg bg-lk-surface/92 border border-lk-border text-lk-ink flex items-center gap-1.5 shadow">
                       <Building2 className="w-3 h-3 text-lk-accent shrink-0" aria-hidden="true" />
@@ -1732,10 +2253,64 @@ export function StoryCreatorModal({
                 placeholder={
                   storyType === 'text'
                     ? 'Écrivez votre message…'
-                    : 'Ajouter une légende (facultatif)…'
+                    : 'Ajouter un texte déplaçable sur la story (facultatif)…'
                 }
                 className="w-full px-3 py-2 rounded-xl border border-lk-border bg-lk-surface-soft focus:bg-lk-surface text-xs sm:text-sm text-lk-ink placeholder:text-lk-ink-subtle focus:outline-none focus:border-lk-accent-line resize-none"
               />
+
+              {/* Quick Text Font & Glow Controls when Caption is present or Text Story */}
+              {(storyType === 'text' || caption.trim().length > 0) && (
+                <div className="p-2.5 rounded-xl border border-lk-border bg-lk-surface-soft space-y-2">
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                    {STORY_TEXT_FONT_OPTIONS.map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setTextFont(f.id)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] shrink-0 border cursor-pointer transition-colors ${f.className} ${
+                          textFont === f.id
+                            ? 'bg-lk-primary text-white border-lk-primary'
+                            : 'bg-lk-surface text-lk-ink border-lk-border'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+                      {STORY_TEXT_EFFECT_OPTIONS.map((ef) => (
+                        <button
+                          key={ef.id}
+                          type="button"
+                          onClick={() => setTextEffect(ef.id)}
+                          className={`px-2 py-1 rounded-lg text-[10.5px] font-semibold shrink-0 border cursor-pointer ${
+                            textEffect === ef.id
+                              ? 'bg-lk-accent-tint/20 border-lk-accent-line text-lk-accent'
+                              : 'bg-lk-surface border-lk-border text-lk-ink-muted'
+                          }`}
+                        >
+                          {ef.label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {STORY_TEXT_COLORS.slice(0, 5).map((c) => (
+                        <button
+                          key={c.hex}
+                          type="button"
+                          onClick={() => setTextColor(c.hex)}
+                          aria-label={c.label}
+                          className={`w-5 h-5 rounded-full border cursor-pointer ${
+                            textColor === c.hex ? 'border-lk-accent scale-115 shadow' : 'border-lk-border'
+                          }`}
+                          style={{ backgroundColor: c.hex }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
 
               <div className="flex items-center gap-1.5 text-[10.5px] text-lk-ink-muted">
                 <ShieldCheck className="w-3.5 h-3.5 text-lk-accent shrink-0" aria-hidden="true" />

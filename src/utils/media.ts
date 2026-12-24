@@ -38,7 +38,7 @@ export interface PhotoEditParams {
   textOverlays?: PhotoTextOverlay[];
 }
 
-function encodeSourceUnderLimit(
+export function encodeSourceUnderLimit(
   source: CanvasImageSource,
   srcWidth: number,
   srcHeight: number,

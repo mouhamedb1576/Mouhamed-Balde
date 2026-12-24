@@ -247,6 +247,9 @@ export interface VoiceCallRecord {
 
 export type StoryType = 'photo' | 'video' | 'text';
 export type StoryBgStyle = 'emerald' | 'gold' | 'sunset' | 'midnight' | 'crimson';
+export type StoryMusicStyle = 'card' | 'vinyl' | 'lyrics' | 'minimal';
+export type StoryTextFont = 'modern' | 'classic' | 'script' | 'mono' | 'poster';
+export type StoryTextEffect = 'none' | 'glow' | 'box' | 'translucent' | 'outline';
 
 export interface Story {
   id: string;
@@ -263,6 +266,15 @@ export interface Story {
   youtubeVideoId?: string;
   youtubeTitle?: string;
   youtubeStartSec?: number;
+  musicStyle?: StoryMusicStyle;
+  musicPosX?: number;
+  musicPosY?: number;
+  textFont?: StoryTextFont;
+  textEffect?: StoryTextEffect;
+  textColor?: string;
+  textScale?: number;
+  textPosX?: number;
+  textPosY?: number;
   roomId: string;
   roomTitle: string;
   expiresAtMs: number;

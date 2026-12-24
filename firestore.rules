@@ -430,7 +430,10 @@ service cloud.firestore {
       data.keys().hasOnly([
         'authorUid', 'authorName', 'authorPhotoUrl', 'isOfficialManager',
         'storyType', 'caption', 'bgStyle', 'mediaUrl', 'mediaDurationSec',
-        'musicLabel', 'youtubeVideoId', 'youtubeTitle', 'youtubeStartSec', 'roomId', 'roomTitle',
+        'musicLabel', 'youtubeVideoId', 'youtubeTitle', 'youtubeStartSec',
+        'musicStyle', 'musicPosX', 'musicPosY',
+        'textFont', 'textEffect', 'textColor', 'textScale', 'textPosX', 'textPosY',
+        'roomId', 'roomTitle',
         'expiresAtMs', 'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.authorUid) &&
@@ -460,6 +463,45 @@ service cloud.firestore {
         data.youtubeStartSec is int &&
         data.youtubeStartSec >= 0 &&
         data.youtubeStartSec <= 1800
+      )) &&
+      (!('musicStyle' in data) || (
+        data.musicStyle in ['card', 'vinyl', 'lyrics', 'minimal']
+      )) &&
+      (!('musicPosX' in data) || (
+        data.musicPosX is number &&
+        data.musicPosX >= 0.05 &&
+        data.musicPosX <= 0.95
+      )) &&
+      (!('musicPosY' in data) || (
+        data.musicPosY is number &&
+        data.musicPosY >= 0.08 &&
+        data.musicPosY <= 0.92
+      )) &&
+      (!('textFont' in data) || (
+        data.textFont in ['modern', 'classic', 'script', 'mono', 'poster']
+      )) &&
+      (!('textEffect' in data) || (
+        data.textEffect in ['none', 'glow', 'box', 'translucent', 'outline']
+      )) &&
+      (!('textColor' in data) || (
+        data.textColor is string &&
+        data.textColor.size() == 7 &&
+        data.textColor.matches('^#[0-9A-Fa-f]{6}$')
+      )) &&
+      (!('textScale' in data) || (
+        data.textScale is number &&
+        data.textScale >= 0.65 &&
+        data.textScale <= 1.85
+      )) &&
+      (!('textPosX' in data) || (
+        data.textPosX is number &&
+        data.textPosX >= 0.05 &&
+        data.textPosX <= 0.95
+      )) &&
+      (!('textPosY' in data) || (
+        data.textPosY is number &&
+        data.textPosY >= 0.08 &&
+        data.textPosY <= 0.92
       )) &&
       data.roomId is string && data.roomId.size() <= 128 && data.roomId.matches('^[a-zA-Z0-9_\\-]*$') &&
       data.roomTitle is string && data.roomTitle.size() <= 120 &&

@@ -1,0 +1,586 @@
+import { useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import { AudioLines, Disc3, GripHorizontal, Music2 } from 'lucide-react';
+import type { StoryMusicStyle, StoryTextEffect, StoryTextFont } from '../types';
+import { formatSecondsMmSs, getYouTubeThumbnailUrl } from '../utils/youtube';
+
+export const STORY_MUSIC_STYLE_OPTIONS: { id: StoryMusicStyle; label: string }[] = [
+  { id: 'card', label: 'Carte' },
+  { id: 'vinyl', label: 'Platine' },
+  { id: 'lyrics', label: 'Défilé' },
+  { id: 'minimal', label: 'Minimal' },
+];
+
+export const STORY_TEXT_FONT_OPTIONS: { id: StoryTextFont; label: string; className: string }[] = [
+  { id: 'modern', label: 'Moderne', className: 'story-font-modern font-bold' },
+  { id: 'classic', label: 'Classique', className: 'story-font-classic font-bold' },
+  { id: 'script', label: 'Script', className: 'story-font-script font-normal' },
+  { id: 'mono', label: 'Machine', className: 'story-font-mono font-semibold' },
+  { id: 'poster', label: 'Poster', className: 'story-font-poster font-bold' },
+];
+
+export const STORY_TEXT_EFFECT_OPTIONS: { id: StoryTextEffect; label: string }[] = [
+  { id: 'none', label: 'Net' },
+  { id: 'glow', label: 'Néon' },
+  { id: 'box', label: 'Fond' },
+  { id: 'translucent', label: 'Verre' },
+  { id: 'outline', label: 'Contour' },
+];
+
+export const STORY_TEXT_COLORS: { hex: string; label: string }[] = [
+  { hex: '#FFFFFF', label: 'Blanc' },
+  { hex: '#FDE047', label: 'Jaune' },
+  { hex: '#34D399', label: 'Émeraude' },
+  { hex: '#38BDF8', label: 'Bleu' },
+  { hex: '#F472B6', label: 'Rose' },
+  { hex: '#FB923C', label: 'Orange' },
+  { hex: '#EF4444', label: 'Rouge' },
+  { hex: '#111827', label: 'Noir' },
+];
+
+export function cycleStoryMusicStyle(current: StoryMusicStyle): StoryMusicStyle {
+  const order: StoryMusicStyle[] = ['card', 'vinyl', 'lyrics', 'minimal'];
+  const idx = order.indexOf(current);
+  return order[(idx + 1) % order.length];
+}
+
+function clampCoord(val: number, min: number, max: number): number {
+  return Math.round(Math.max(min, Math.min(max, val)) * 1000) / 1000;
+}
+
+function getContrastingTextForBox(hex: string): string {
+  const normalized = hex.toUpperCase();
+  if (normalized === '#111827') return '#FFFFFF';
+  if (normalized === '#EF4444') return '#FFFFFF';
+  return '#09110E';
+}
+
+export function getStoryTextTypographyStyle(
+  font: StoryTextFont,
+  effect: StoryTextEffect,
+  color: string,
+  scale = 1
+): { className: string; style: CSSProperties } {
+  const fontEntry =
+    STORY_TEXT_FONT_OPTIONS.find((item) => item.id === font) ?? STORY_TEXT_FONT_OPTIONS[0];
+  const safeHex = /^#[0-9A-Fa-f]{6}$/.test(color) ? color : '#FFFFFF';
+  const clampedScale = Math.max(0.65, Math.min(1.85, scale || 1));
+
+  const baseStyle: CSSProperties = {
+    fontSize: `${Math.round(22 * clampedScale)}px`,
+    lineHeight: 1.24,
+  };
+
+  if (effect === 'glow') {
+    return {
+      className: `${fontEntry.className} px-3 py-1.5 rounded-2xl`,
+      style: {
+        ...baseStyle,
+        color: safeHex === '#111827' ? '#FFFFFF' : '#FFFFFF',
+        textShadow: `0 0 6px ${safeHex}, 0 0 16px ${safeHex}, 0 0 32px ${safeHex}, 0 2px 6px rgba(0,0,0,0.65)`,
+      },
+    };
+  }
+
+  if (effect === 'box') {
+    return {
+      className: `${fontEntry.className} px-3.5 py-2 rounded-2xl shadow-lg`,
+      style: {
+        ...baseStyle,
+        backgroundColor: safeHex,
+        color: getContrastingTextForBox(safeHex),
+      },
+    };
+  }
+
+  if (effect === 'translucent') {
+    return {
+      className: `${fontEntry.className} px-3.5 py-2 rounded-2xl backdrop-blur-md border border-white/25 shadow-lg`,
+      style: {
+        ...baseStyle,
+        backgroundColor: 'rgba(10, 14, 18, 0.56)',
+        color: safeHex,
+      },
+    };
+  }
+
+  if (effect === 'outline') {
+    return {
+      className: `${fontEntry.className} px-3 py-1.5 rounded-2xl`,
+      style: {
+        ...baseStyle,
+        color: safeHex,
+        WebkitTextStroke: safeHex === '#111827' ? '1px #FFFFFF' : '1px rgba(0,0,0,0.72)',
+        textShadow: '0 2px 10px rgba(0,0,0,0.85), 0 0 2px rgba(0,0,0,0.9)',
+      },
+    };
+  }
+
+  return {
+    className: `${fontEntry.className} px-3 py-1 rounded-xl`,
+    style: {
+      ...baseStyle,
+      color: safeHex,
+      textShadow: '0 2px 12px rgba(0,0,0,0.85), 0 1px 3px rgba(0,0,0,0.75)',
+    },
+  };
+}
+
+interface DraggableContainerProps {
+  stageRef: RefObject<HTMLDivElement | null>;
+  posX: number;
+  posY: number;
+  editable: boolean;
+  selected?: boolean;
+  onMove?: (nextX: number, nextY: number) => void;
+  onTap?: () => void;
+  ariaLabel: string;
+  children: React.ReactNode;
+}
+
+function DraggableStickerSlot({
+  stageRef,
+  posX,
+  posY,
+  editable,
+  selected = false,
+  onMove,
+  onTap,
+  ariaLabel,
+  children,
+}: DraggableContainerProps) {
+  const dragStateRef = useRef<{
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    startPosX: number;
+    startPosY: number;
+    moved: boolean;
+  } | null>(null);
+  const [dragging, setDragging] = useState(false);
+
+  const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    if (!editable) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragStateRef.current = {
+      pointerId: e.pointerId,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      startPosX: posX,
+      startPosY: posY,
+      moved: false,
+    };
+    setDragging(true);
+  };
+
+  const handlePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragStateRef.current;
+    if (!drag || drag.pointerId !== e.pointerId || !editable || !onMove) return;
+    e.stopPropagation();
+    const dx = e.clientX - drag.startClientX;
+    const dy = e.clientY - drag.startClientY;
+    if (!drag.moved && Math.hypot(dx, dy) > 6) {
+      drag.moved = true;
+    }
+    if (!drag.moved) return;
+    const rect = stageRef.current?.getBoundingClientRect();
+    const w = Math.max(120, rect?.width || 360);
+    const h = Math.max(200, rect?.height || 640);
+    onMove(
+      clampCoord(drag.startPosX + dx / w, 0.14, 0.86),
+      clampCoord(drag.startPosY + dy / h, 0.16, 0.84)
+    );
+  };
+
+  const handlePointerEnd = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragStateRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    e.stopPropagation();
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore
+    }
+    const wasTap = !drag.moved;
+    dragStateRef.current = null;
+    setDragging(false);
+    if (wasTap && onTap) {
+      onTap();
+    }
+  };
+
+  return (
+    <div
+      role={editable ? 'button' : undefined}
+      tabIndex={editable ? 0 : undefined}
+      aria-label={ariaLabel}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerEnd}
+      onPointerCancel={handlePointerEnd}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (!editable && onTap) {
+          onTap();
+        }
+      }}
+      onKeyDown={(e) => {
+        if (editable && (e.key === 'Enter' || e.key === ' ') && onTap) {
+          e.preventDefault();
+          e.stopPropagation();
+          onTap();
+        }
+      }}
+      style={{
+        left: `${Math.round(posX * 1000) / 10}%`,
+        top: `${Math.round(posY * 1000) / 10}%`,
+        transform: `translate(-50%, -50%) scale(${dragging ? 1.04 : 1})`,
+      }}
+      className={`absolute z-20 max-w-[84%] select-none touch-none transition-transform duration-100 ${
+        editable
+          ? `cursor-grab active:cursor-grabbing ${
+              selected ? 'ring-2 ring-white/80 ring-offset-2 ring-offset-black/40 rounded-2xl' : ''
+            }`
+          : onTap
+            ? 'cursor-pointer'
+            : 'pointer-events-none'
+      }`}
+    >
+      {children}
+      {editable && selected && (
+        <span className="pointer-events-none -bottom-5 left-1/2 -translate-x-1/2 absolute inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/75 text-white/90 text-[9.5px] font-semibold whitespace-nowrap border border-white/15">
+          <GripHorizontal className="w-2.5 h-2.5" aria-hidden="true" />
+          <span>Glisser · Appuyer = style</span>
+        </span>
+      )}
+    </div>
+  );
+}
+
+interface MusicStickerProps {
+  youtubeVideoId?: string;
+  title: string;
+  subtitle?: string;
+  durationSec?: number;
+  startSec?: number;
+  musicStyle: StoryMusicStyle;
+  isPlaying: boolean;
+  isMuted: boolean;
+  ytAutoplayBlocked?: boolean;
+  statusHint?: string;
+}
+
+export function StoryMusicStickerCard({
+  youtubeVideoId,
+  title,
+  durationSec = 20,
+  startSec = 0,
+  musicStyle,
+  isPlaying,
+  isMuted,
+  ytAutoplayBlocked = false,
+  statusHint,
+}: MusicStickerProps) {
+  const thumbUrl = youtubeVideoId ? getYouTubeThumbnailUrl(youtubeVideoId) : '';
+  const activeSound = isPlaying && !isMuted && !ytAutoplayBlocked;
+  const cleanTitle = title.trim() || 'Ambiance musicale';
+
+  if (musicStyle === 'vinyl') {
+    return (
+      <div
+        className={`inline-flex items-center gap-2.5 pl-1.5 pr-3.5 py-1.5 rounded-full backdrop-blur-md border shadow-2xl ${
+          ytAutoplayBlocked && !isMuted
+            ? 'bg-amber-600/85 border-amber-200/60 text-white'
+            : 'bg-black/68 border-white/20 text-white'
+        }`}
+      >
+        <div
+          className="relative w-11 h-11 rounded-full shrink-0 flex items-center justify-center shadow-lg border border-white/25 animate-story-vinyl"
+          style={{
+            background:
+              'radial-gradient(circle, #18181b 26%, #27272a 32%, #09090b 48%, #27272a 66%, #09090b 84%, #18181b 100%)',
+            animationPlayState: activeSound ? 'running' : 'paused',
+          }}
+        >
+          {thumbUrl ? (
+            <img
+              src={thumbUrl}
+              alt=""
+              referrerPolicy="no-referrer"
+              className="w-5 h-5 rounded-full object-cover border border-white/60"
+            />
+          ) : (
+            <Disc3 className="w-5 h-5 text-[#FDE68A]" aria-hidden="true" />
+          )}
+          <span className="absolute w-1.5 h-1.5 rounded-full bg-black border border-white/80" />
+        </div>
+
+        <div className="min-w-0 max-w-[175px] text-left">
+          <div className="flex items-center gap-1.5">
+            <span className="text-xs font-bold truncate">{cleanTitle}</span>
+            <div className="flex items-end gap-[2px] h-3 shrink-0" aria-hidden="true">
+              {[0, 0.18, 0.34].map((delay, idx) => (
+                <span
+                  key={idx}
+                  className={`w-[2.5px] rounded-full bg-[#FDE68A] ${
+                    activeSound ? 'animate-story-eq h-full' : 'h-1.5 opacity-60'
+                  }`}
+                  style={activeSound ? { animationDelay: `${delay}s` } : undefined}
+                />
+              ))}
+            </div>
+          </div>
+          <p className="text-[10px] text-white/80 truncate tabular-nums">
+            {statusHint ||
+              (startSec > 0
+                ? `${formatSecondsMmSs(startSec)}–${formatSecondsMmSs(startSec + durationSec)}`
+                : 'Disque platine')}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (musicStyle === 'lyrics') {
+    const line1 = cleanTitle;
+    const line2 =
+      startSec > 0
+        ? `Extrait ${formatSecondsMmSs(startSec)} – ${formatSecondsMmSs(startSec + durationSec)}`
+        : 'Musique de story · Kolda';
+    const line3 = `♪ ${cleanTitle} ♪`;
+    return (
+      <div
+        className={`w-[235px] sm:w-[255px] px-3.5 py-2.5 rounded-2xl backdrop-blur-md border shadow-2xl text-left ${
+          ytAutoplayBlocked && !isMuted
+            ? 'bg-amber-600/85 border-amber-200/60 text-white'
+            : 'bg-black/62 border-white/20 text-white'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2 mb-1.5">
+          <div className="flex items-center gap-1.5 min-w-0">
+            {thumbUrl ? (
+              <img
+                src={thumbUrl}
+                alt=""
+                referrerPolicy="no-referrer"
+                className="w-5 h-5 rounded-md object-cover shrink-0 border border-white/30"
+              />
+            ) : (
+              <AudioLines className="w-4 h-4 text-[#FDE68A] shrink-0" aria-hidden="true" />
+            )}
+            <span className="text-[10px] font-bold uppercase tracking-wider text-[#FDE68A] truncate">
+              En écoute
+            </span>
+          </div>
+          {statusHint && (
+            <span className="text-[9.5px] text-white/75 shrink-0">{statusHint}</span>
+          )}
+        </div>
+
+        {/* Scrolling Instagram-style Kinetic Track Ticker */}
+        <div className="relative h-12 overflow-hidden [mask-image:linear-gradient(to_bottom,transparent,black_20%,black_80%,transparent)]">
+          <div
+            className="animate-story-lyrics-y space-y-1.5"
+            style={{ animationPlayState: activeSound ? 'running' : 'paused' }}
+          >
+            {[line1, line2, line3, line1, line2, line3].map((text, idx) => (
+              <p
+                key={idx}
+                className={`text-xs leading-snug truncate ${
+                  idx % 3 === 0
+                    ? 'font-extrabold text-white'
+                    : idx % 3 === 1
+                      ? 'font-medium text-white/80'
+                      : 'font-bold text-[#FDE68A]'
+                }`}
+              >
+                {text}
+              </p>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (musicStyle === 'minimal') {
+    return (
+      <div
+        className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full backdrop-blur-sm border shadow-lg ${
+          ytAutoplayBlocked && !isMuted
+            ? 'bg-amber-600/85 border-amber-200/60 text-white'
+            : 'bg-black/50 border-white/20 text-white'
+        }`}
+      >
+        <Music2
+          className={`w-3.5 h-3.5 text-[#FDE68A] shrink-0 ${activeSound ? 'animate-pulse' : ''}`}
+          aria-hidden="true"
+        />
+        <span className="text-xs font-bold truncate max-w-[190px]">{cleanTitle}</span>
+      </div>
+    );
+  }
+
+  // Default Instagram 'card' style
+  return (
+    <div
+      className={`inline-flex items-center gap-2.5 p-2 pr-3.5 rounded-2xl backdrop-blur-md border shadow-2xl max-w-full ${
+        ytAutoplayBlocked && !isMuted
+          ? 'bg-amber-600/85 border-amber-200/60 text-white'
+          : 'bg-black/68 border-white/20 text-white'
+      }`}
+    >
+      {thumbUrl ? (
+        <img
+          src={thumbUrl}
+          alt=""
+          referrerPolicy="no-referrer"
+          className="w-10 h-10 rounded-xl object-cover shrink-0 border border-white/25 shadow"
+        />
+      ) : (
+        <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-500 to-amber-500 text-white flex items-center justify-center shrink-0">
+          <Music2 className="w-5 h-5" aria-hidden="true" />
+        </span>
+      )}
+      <div className="min-w-0 max-w-[180px] text-left">
+        <div className="flex items-center gap-1.5">
+          <span className="text-xs font-bold truncate">{cleanTitle}</span>
+          <div className="flex items-end gap-[2px] h-3 shrink-0" aria-hidden="true">
+            {[0, 0.2, 0.35].map((delay, idx) => (
+              <span
+                key={idx}
+                className={`w-[2.5px] rounded-full bg-[#FDE68A] ${
+                  activeSound ? 'animate-story-eq h-full' : 'h-1.5 opacity-60'
+                }`}
+                style={activeSound ? { animationDelay: `${delay}s` } : undefined}
+              />
+            ))}
+          </div>
+        </div>
+        <p className="text-[10.5px] text-white/75 truncate tabular-nums">
+          {statusHint ||
+            (startSec > 0
+              ? `${formatSecondsMmSs(startSec)}–${formatSecondsMmSs(startSec + durationSec)}`
+              : `${durationSec}s · Audio`)}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+interface StoryStickerOverlayProps {
+  stageRef: RefObject<HTMLDivElement | null>;
+  editable: boolean;
+  caption: string;
+  textFont: StoryTextFont;
+  textEffect: StoryTextEffect;
+  textColor: string;
+  textScale?: number;
+  textPosX: number;
+  textPosY: number;
+  hasMusic: boolean;
+  youtubeVideoId?: string;
+  musicTitle: string;
+  musicDurationSec?: number;
+  musicStartSec?: number;
+  musicStyle: StoryMusicStyle;
+  musicPosX: number;
+  musicPosY: number;
+  isPlaying: boolean;
+  isMuted: boolean;
+  ytAutoplayBlocked?: boolean;
+  musicStatusHint?: string;
+  selectedSticker?: 'none' | 'text' | 'music';
+  onTextPosChange?: (x: number, y: number) => void;
+  onTextTap?: () => void;
+  onMusicPosChange?: (x: number, y: number) => void;
+  onMusicTap?: () => void;
+}
+
+export function StoryStickerOverlay({
+  stageRef,
+  editable,
+  caption,
+  textFont,
+  textEffect,
+  textColor,
+  textScale = 1,
+  textPosX,
+  textPosY,
+  hasMusic,
+  youtubeVideoId,
+  musicTitle,
+  musicDurationSec = 20,
+  musicStartSec = 0,
+  musicStyle,
+  musicPosX,
+  musicPosY,
+  isPlaying,
+  isMuted,
+  ytAutoplayBlocked = false,
+  musicStatusHint,
+  selectedSticker = 'none',
+  onTextPosChange,
+  onTextTap,
+  onMusicPosChange,
+  onMusicTap,
+}: StoryStickerOverlayProps) {
+  const cleanCaption = caption.trim();
+  const { className: textClass, style: textStyle } = getStoryTextTypographyStyle(
+    textFont,
+    textEffect,
+    textColor,
+    textScale
+  );
+
+  return (
+    <>
+      {cleanCaption && (
+        <DraggableStickerSlot
+          stageRef={stageRef}
+          posX={textPosX}
+          posY={textPosY}
+          editable={editable}
+          selected={selectedSticker === 'text'}
+          onMove={onTextPosChange}
+          onTap={onTextTap}
+          ariaLabel="Texte de la story"
+        >
+          <p
+            className={`text-center break-words leading-snug max-w-[290px] sm:max-w-[330px] ${textClass}`}
+            style={textStyle}
+          >
+            {cleanCaption}
+          </p>
+        </DraggableStickerSlot>
+      )}
+
+      {hasMusic && (
+        <DraggableStickerSlot
+          stageRef={stageRef}
+          posX={musicPosX}
+          posY={musicPosY}
+          editable={editable}
+          selected={selectedSticker === 'music'}
+          onMove={onMusicPosChange}
+          onTap={onMusicTap}
+          ariaLabel={editable ? 'Sticker musical (glisser ou toucher pour changer de style)' : 'Musique de la story'}
+        >
+          <StoryMusicStickerCard
+            youtubeVideoId={youtubeVideoId}
+            title={musicTitle}
+            durationSec={musicDurationSec}
+            startSec={musicStartSec}
+            musicStyle={musicStyle}
+            isPlaying={isPlaying}
+            isMuted={isMuted}
+            ytAutoplayBlocked={ytAutoplayBlocked}
+            statusHint={musicStatusHint}
+          />
+        </DraggableStickerSlot>
+      )}
+    </>
+  );
+}

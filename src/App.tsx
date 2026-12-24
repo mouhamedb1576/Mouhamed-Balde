@@ -142,7 +142,10 @@ import {
   type Story,
   type StoryBgStyle,
   type StoryLike,
+  type StoryMusicStyle,
   type StoryShare,
+  type StoryTextEffect,
+  type StoryTextFont,
   type StoryType,
   type StoryView,
   type UserAuthMethod,
@@ -1671,6 +1674,37 @@ export default function App() {
             const typeRaw = String(data.storyType ?? 'photo');
             const storyType: StoryType =
               typeRaw === 'video' || typeRaw === 'text' ? typeRaw : 'photo';
+            const musicStyleRaw = String(data.musicStyle ?? '');
+            const musicStyle: StoryMusicStyle | undefined =
+              musicStyleRaw === 'card' ||
+              musicStyleRaw === 'vinyl' ||
+              musicStyleRaw === 'lyrics' ||
+              musicStyleRaw === 'minimal'
+                ? musicStyleRaw
+                : undefined;
+            const textFontRaw = String(data.textFont ?? '');
+            const textFont: StoryTextFont | undefined =
+              textFontRaw === 'modern' ||
+              textFontRaw === 'classic' ||
+              textFontRaw === 'script' ||
+              textFontRaw === 'mono' ||
+              textFontRaw === 'poster'
+                ? textFontRaw
+                : undefined;
+            const textEffectRaw = String(data.textEffect ?? '');
+            const textEffect: StoryTextEffect | undefined =
+              textEffectRaw === 'none' ||
+              textEffectRaw === 'glow' ||
+              textEffectRaw === 'box' ||
+              textEffectRaw === 'translucent' ||
+              textEffectRaw === 'outline'
+                ? textEffectRaw
+                : undefined;
+            const textColorRaw = String(data.textColor ?? '');
+            const textColor = /^#[0-9A-Fa-f]{6}$/.test(textColorRaw)
+              ? textColorRaw
+              : undefined;
+
             return {
               id: d.id,
               authorUid: String(data.authorUid ?? ''),
@@ -1689,6 +1723,25 @@ export default function App() {
                 0,
                 Math.min(1800, Math.round(Number(data.youtubeStartSec ?? 0)))
               ),
+              ...(musicStyle ? { musicStyle } : {}),
+              ...(typeof data.musicPosX === 'number'
+                ? { musicPosX: Math.max(0.05, Math.min(0.95, data.musicPosX)) }
+                : {}),
+              ...(typeof data.musicPosY === 'number'
+                ? { musicPosY: Math.max(0.08, Math.min(0.92, data.musicPosY)) }
+                : {}),
+              ...(textFont ? { textFont } : {}),
+              ...(textEffect ? { textEffect } : {}),
+              ...(textColor ? { textColor } : {}),
+              ...(typeof data.textScale === 'number'
+                ? { textScale: Math.max(0.65, Math.min(1.85, data.textScale)) }
+                : {}),
+              ...(typeof data.textPosX === 'number'
+                ? { textPosX: Math.max(0.05, Math.min(0.95, data.textPosX)) }
+                : {}),
+              ...(typeof data.textPosY === 'number'
+                ? { textPosY: Math.max(0.08, Math.min(0.92, data.textPosY)) }
+                : {}),
               roomId: String(data.roomId ?? ''),
               roomTitle: String(data.roomTitle ?? ''),
               expiresAtMs,
@@ -3819,6 +3872,15 @@ export default function App() {
     youtubeVideoId: string;
     youtubeTitle: string;
     youtubeStartSec: number;
+    musicStyle?: StoryMusicStyle;
+    musicPosX?: number;
+    musicPosY?: number;
+    textFont?: StoryTextFont;
+    textEffect?: StoryTextEffect;
+    textColor?: string;
+    textScale?: number;
+    textPosX?: number;
+    textPosY?: number;
     roomId: string;
     roomTitle: string;
   }) => {
@@ -3851,6 +3913,34 @@ export default function App() {
       : 0;
     const expiresAtMs = Date.now() + 24 * 60 * 60 * 1000;
 
+    const validMusicStyle =
+      payload.musicStyle === 'card' ||
+      payload.musicStyle === 'vinyl' ||
+      payload.musicStyle === 'lyrics' ||
+      payload.musicStyle === 'minimal'
+        ? payload.musicStyle
+        : undefined;
+    const validTextFont =
+      payload.textFont === 'modern' ||
+      payload.textFont === 'classic' ||
+      payload.textFont === 'script' ||
+      payload.textFont === 'mono' ||
+      payload.textFont === 'poster'
+        ? payload.textFont
+        : undefined;
+    const validTextEffect =
+      payload.textEffect === 'none' ||
+      payload.textEffect === 'glow' ||
+      payload.textEffect === 'box' ||
+      payload.textEffect === 'translucent' ||
+      payload.textEffect === 'outline'
+        ? payload.textEffect
+        : undefined;
+    const validTextColor =
+      typeof payload.textColor === 'string' && /^#[0-9A-Fa-f]{6}$/.test(payload.textColor)
+        ? payload.textColor
+        : undefined;
+
     await addDoc(collection(db, 'stories'), {
       authorUid: user.uid,
       authorName: authorName || 'Membre Kolda',
@@ -3865,6 +3955,25 @@ export default function App() {
       youtubeVideoId: safeYoutubeVideoId,
       youtubeTitle: safeYoutubeTitle,
       youtubeStartSec: safeYoutubeStartSec,
+      ...(validMusicStyle ? { musicStyle: validMusicStyle } : {}),
+      ...(typeof payload.musicPosX === 'number' && Number.isFinite(payload.musicPosX)
+        ? { musicPosX: Math.round(Math.max(0.05, Math.min(0.95, payload.musicPosX)) * 1000) / 1000 }
+        : {}),
+      ...(typeof payload.musicPosY === 'number' && Number.isFinite(payload.musicPosY)
+        ? { musicPosY: Math.round(Math.max(0.08, Math.min(0.92, payload.musicPosY)) * 1000) / 1000 }
+        : {}),
+      ...(validTextFont ? { textFont: validTextFont } : {}),
+      ...(validTextEffect ? { textEffect: validTextEffect } : {}),
+      ...(validTextColor ? { textColor: validTextColor } : {}),
+      ...(typeof payload.textScale === 'number' && Number.isFinite(payload.textScale)
+        ? { textScale: Math.round(Math.max(0.65, Math.min(1.85, payload.textScale)) * 100) / 100 }
+        : {}),
+      ...(typeof payload.textPosX === 'number' && Number.isFinite(payload.textPosX)
+        ? { textPosX: Math.round(Math.max(0.05, Math.min(0.95, payload.textPosX)) * 1000) / 1000 }
+        : {}),
+      ...(typeof payload.textPosY === 'number' && Number.isFinite(payload.textPosY)
+        ? { textPosY: Math.round(Math.max(0.08, Math.min(0.92, payload.textPosY)) * 1000) / 1000 }
+        : {}),
       roomId: payload.roomId.trim().slice(0, 128),
       roomTitle: safeRoomTitle,
       expiresAtMs,
