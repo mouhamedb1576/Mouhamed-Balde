@@ -7,6 +7,7 @@ interface StorySegmentedRingProps {
   children: ReactNode;
   sizePx?: number;
   emptyRingClassName?: string;
+  isOwn?: boolean;
 }
 
 function polarToCartesian(cx: number, cy: number, radius: number, angleDeg: number) {
@@ -36,6 +37,7 @@ export function StorySegmentedRing({
   children,
   sizePx = 58,
   emptyRingClassName = 'border-2 border-lk-border',
+  isOwn = false,
 }: StorySegmentedRingProps) {
   const totalCount = stories.length;
   const center = sizePx / 2;
@@ -57,11 +59,11 @@ export function StorySegmentedRing({
   const maxSegments = 20;
   const segmentStates: boolean[] =
     totalCount <= maxSegments
-      ? stories.map((st) => !viewedByMeSet.has(st.id))
+      ? stories.map((st) => isOwn || !viewedByMeSet.has(st.id))
       : Array.from({ length: maxSegments }, (_, idx) => {
           const startIdx = Math.floor((idx * totalCount) / maxSegments);
           const endIdx = Math.max(startIdx + 1, Math.floor(((idx + 1) * totalCount) / maxSegments));
-          return stories.slice(startIdx, endIdx).some((st) => !viewedByMeSet.has(st.id));
+          return isOwn || stories.slice(startIdx, endIdx).some((st) => !viewedByMeSet.has(st.id));
         });
 
   const segmentCount = segmentStates.length;

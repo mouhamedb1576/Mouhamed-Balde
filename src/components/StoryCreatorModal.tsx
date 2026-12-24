@@ -191,7 +191,7 @@ export function StoryCreatorModal({
     photoItems.length > 0 ? Math.min(activePhotoIdx, photoItems.length - 1) : 0;
   const activePhotoItem = photoItems[safeActiveIdx] ?? null;
 
-  const { dragOffsetX, isDragging, swipeHandlers } = usePhotoSwipe({
+  const { dragOffsetX, isDragging, consumeDidSwipe, swipeHandlers } = usePhotoSwipe({
     count: storyType === 'photo' ? photoItems.length : 0,
     activeIndex: safeActiveIdx,
     onChangeIndex: setActivePhotoIdx,
@@ -376,18 +376,21 @@ export function StoryCreatorModal({
     const pickedFiles = pickedSnapshot.slice(0, remainingSlots);
     setProcessingMedia(true);
     try {
+      const compressedList = await Promise.all(
+        pickedFiles.map((file) =>
+          compressImageFile(file, 1080, MAX_STORY_IMAGE_DATA_URL_CHARS).catch(() => '')
+        )
+      );
       const newDrafts: StoryPhotoDraft[] = [];
-      for (const file of pickedFiles) {
-        const compressed = await compressImageFile(file, 1080, MAX_STORY_IMAGE_DATA_URL_CHARS);
-        if (!compressed || compressed.length > 225000) {
-          continue;
-        }
+      pickedFiles.forEach((file, i) => {
+        const compressed = compressedList[i];
+        if (!compressed || compressed.length > 225000) return;
         newDrafts.push({
           id: makePhotoDraftId(),
           rawSource: file,
           dataUrl: compressed,
         });
-      }
+      });
 
       if (newDrafts.length === 0) {
         setErrorMsg('Image trop volumineuse après compression. Essayez une autre photo.');
@@ -834,15 +837,26 @@ export function StoryCreatorModal({
           <div
             className={`relative w-full h-full sm:h-[92vh] sm:max-w-[430px] sm:rounded-3xl overflow-hidden shadow-2xl ${currentBg.gradientClass} flex flex-col justify-between touch-pan-y`}
             {...swipeHandlers}
+            onClick={(e) => {
+              if (consumeDidSwipe()) return;
+              if (storyType !== 'photo' || photoItems.length <= 1) return;
+              const rect = e.currentTarget.getBoundingClientRect();
+              const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
+              if (relX < 0.28) {
+                setActivePhotoIdx((i) => Math.max(0, i - 1));
+              } else if (relX > 0.72) {
+                setActivePhotoIdx((i) => Math.min(photoItems.length - 1, i + 1));
+              }
+            }}
           >
             {/* Full-screen preview media */}
             {storyType === 'photo' && photoItems.length > 0 && (
               <div
-                className={`absolute inset-0 flex ${
-                  isDragging ? 'transition-none' : 'transition-transform duration-300 ease-out'
+                className={`absolute inset-0 flex will-change-transform ${
+                  isDragging ? 'transition-none' : 'transition-transform duration-250 ease-out'
                 }`}
                 style={{
-                  transform: `translateX(calc(-${safeActiveIdx * 100}% + ${dragOffsetX}px))`,
+                  transform: `translate3d(calc(-${safeActiveIdx * 100}% + ${dragOffsetX}px), 0px, 0px)`,
                 }}
               >
                 {photoItems.map((item, idx) => (
@@ -1659,7 +1673,7 @@ export function StoryCreatorModal({
                     <StoryYouTubePicker
                       value={storyMusic}
                       onChange={setStoryMusic}
-                      theme="dark"
+                      theme="light"
                       onPhoneError={(msg) => {
                         if (msg) {
                           setDetectedSources((prev) => ({ ...prev, text: true }));

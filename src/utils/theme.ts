@@ -1,4 +1,4 @@
-export type AppThemeId = 'emerald-night' | 'sage' | 'sand' | 'white';
+export type AppThemeId = 'emerald-night' | 'instagram-dark' | 'sage' | 'sand' | 'white';
 
 export interface AppThemeOption {
   id: AppThemeId;
@@ -38,6 +38,23 @@ export const APP_THEMES: AppThemeOption[] = [
       inkMuted: '#A3BEB1',
       primary: '#146B52',
       accent: '#6EE7B7',
+    },
+  },
+  {
+    id: 'instagram-dark',
+    name: 'Noir Instagram',
+    mood: 'Noir pur OLED & contraste net',
+    isDark: true,
+    themeColor: '#000000',
+    preview: {
+      canvas: '#000000',
+      surface: '#121212',
+      surfaceSoft: '#262626',
+      border: '#363636',
+      ink: '#F5F5F5',
+      inkMuted: '#A8A8A8',
+      primary: '#0095F6',
+      accent: '#4BB4FF',
     },
   },
   {

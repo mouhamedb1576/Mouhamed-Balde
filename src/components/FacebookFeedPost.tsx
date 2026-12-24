@@ -2,26 +2,31 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import {
   BadgeCheck,
   BedDouble,
+  Bookmark,
   Check,
   ChevronLeft,
   ChevronRight,
   Copy,
+  ExternalLink,
   Heart,
   MapPin,
   MessageCircle,
   MessageSquare,
   MessageSquareText,
+  MoreHorizontal,
   Music2,
   Pencil,
   Phone,
-  Play,
-  Share2,
+  Send,
   ShieldCheck,
-  Square,
   Trash2,
+  UserCheck,
+  UserMinus,
+  UserPlus,
   Video,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
-import { FollowOwnerButton } from './FollowOwnerButton';
 import { getPublicPublisherName, PublisherAvatar } from './PublisherAvatar';
 import { usePhotoSwipe } from '../hooks/usePhotoSwipe';
 import { ROOM_CATEGORY_LABELS, type Room, type RoomShareChannel } from '../types';
@@ -56,6 +61,8 @@ interface FacebookFeedPostProps {
   isRecent?: boolean;
   isFirstPost?: boolean;
   isLiked?: boolean;
+  isSaved?: boolean;
+  hasActiveStory?: boolean;
   likeCount?: number;
   shareCount?: number;
   isFollowingOwner?: boolean;
@@ -64,9 +71,11 @@ interface FacebookFeedPostProps {
   onRentRequest: (room: Room) => void;
   onOpenChat?: (room: Room) => void;
   onOpenPublisherProfile?: (ownerUid: string, ownerName: string) => void;
+  onOpenAuthorStory?: (authorUid: string) => void;
   onAdminChatOwner?: (ownerUid: string, ownerName: string, room: Room) => void;
   onContactTrack?: (room: Room) => void;
   onToggleLike?: (room: Room) => void;
+  onToggleSave?: (room: Room) => void;
   onShare?: (room: Room, channel?: RoomShareChannel) => void;
   onDwell?: (room: Room, durationMs: number) => void;
   onToggleFollowOwner?: (ownerUid: string, ownerName?: string) => void;
@@ -105,6 +114,8 @@ export function FacebookFeedPost({
   isRecent,
   isFirstPost = false,
   isLiked = false,
+  isSaved = false,
+  hasActiveStory = false,
   likeCount = 0,
   shareCount = 0,
   isFollowingOwner = false,
@@ -113,9 +124,11 @@ export function FacebookFeedPost({
   onRentRequest,
   onOpenChat,
   onOpenPublisherProfile,
+  onOpenAuthorStory,
   onAdminChatOwner,
   onContactTrack,
   onToggleLike,
+  onToggleSave,
   onShare,
   onDwell,
   onToggleFollowOwner,
@@ -129,9 +142,13 @@ export function FacebookFeedPost({
   const [expandedText, setExpandedText] = useState(false);
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
   const [playingMusic, setPlayingMusic] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [unfollowConfirmOpen, setUnfollowConfirmOpen] = useState(false);
 
   const postRef = useRef<HTMLElement | null>(null);
   const ytIframeRef = useRef<HTMLIFrameElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const followRef = useRef<HTMLDivElement | null>(null);
   const visibleSinceRef = useRef<number | null>(null);
   const onDwellRef = useRef(onDwell);
   const roomRef = useRef(room);
@@ -140,6 +157,37 @@ export function FacebookFeedPost({
     onDwellRef.current = onDwell;
     roomRef.current = room;
   }, [onDwell, room]);
+
+  useEffect(() => {
+    if (!isFollowingOwner) {
+      setUnfollowConfirmOpen(false);
+    }
+  }, [isFollowingOwner]);
+
+  useEffect(() => {
+    if (!menuOpen && !unfollowConfirmOpen) return;
+    const handleOutside = (e: globalThis.MouseEvent) => {
+      const target = e.target as Node;
+      if (menuOpen && menuRef.current && !menuRef.current.contains(target)) {
+        setMenuOpen(false);
+      }
+      if (unfollowConfirmOpen && followRef.current && !followRef.current.contains(target)) {
+        setUnfollowConfirmOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMenuOpen(false);
+        setUnfollowConfirmOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [menuOpen, unfollowConfirmOpen]);
 
   useEffect(() => {
     if (!playingMusic) return;
@@ -227,6 +275,8 @@ export function FacebookFeedPost({
   useEffect(() => {
     setActivePhotoIdx(0);
     setFailedPhotoMap({});
+    setMenuOpen(false);
+    setExpandedText(false);
   }, [room.id]);
 
   const { dragOffsetX, isDragging, consumeDidSwipe, swipeHandlers } = usePhotoSwipe({
@@ -245,7 +295,14 @@ export function FacebookFeedPost({
     isAdmin && room.ownerUid && room.ownerUid !== currentUserUid && onAdminChatOwner
   );
   const relativeTime = formatRelativeFeedTime(room.createdAtMs);
-  const hasLongDesc = (room.description || '').trim().length > 150;
+  const fullCaption = `${room.title}${room.description ? ` — ${room.description.trim()}` : ''}`;
+  const hasLongCaption = fullCaption.length > 105;
+
+  const headerSubline = recommendationReason
+    ? recommendationReason
+    : isRecent
+      ? `Nouveau · ${room.neighborhood.split(',')[0]}`
+      : `${room.neighborhood.split(',')[0]} · ${relativeTime}`;
 
   const handleCopyShareText = async () => {
     try {
@@ -267,166 +324,37 @@ export function FacebookFeedPost({
     setActivePhotoIdx((prev) => (prev + 1) % totalPhotos);
   };
 
+  const handleAvatarTap = (e: MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    if (hasActiveStory && room.ownerUid && onOpenAuthorStory) {
+      onOpenAuthorStory(room.ownerUid);
+      return;
+    }
+    if (onOpenPublisherProfile) {
+      onOpenPublisherProfile(room.ownerUid || '', publisherName);
+    } else {
+      onInspect(room);
+    }
+  };
+
+  const handleAuthorNameTap = (e: MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    if (onOpenPublisherProfile) {
+      onOpenPublisherProfile(room.ownerUid || '', publisherName);
+    } else {
+      onInspect(room);
+    }
+  };
+
   return (
     <article
       ref={postRef}
       id={isFirstPost ? 'first-feed-post' : undefined}
-      className="bg-lk-surface border border-lk-border rounded-2xl overflow-hidden shadow-[0_6px_24px_rgba(0,0,0,0.45)]"
+      className="-mx-2.5 sm:mx-0 bg-lk-surface border-y sm:border border-lk-border sm:rounded-2xl overflow-hidden shadow-[0_6px_24px_rgba(0,0,0,0.32)]"
     >
-      {/* Branded Listing Header (matches top page header with logo background) */}
-      <div className="relative overflow-hidden bg-[#0B3A2C] border-b border-[#FDE68A]/35 px-4 sm:px-5 pt-3.5 pb-3.5 flex items-center justify-between gap-3">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 overflow-hidden"
-        >
-          <img
-            src="/logo-labyrinthe-kolda.png"
-            alt=""
-            className="w-full h-full object-cover object-[50%_42%] scale-125 blur-[4px] brightness-90 saturate-125 select-none"
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#062118]/84 via-[#0F4C3A]/66 to-[#062118]/84" />
-        </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            if (onOpenPublisherProfile) {
-              onOpenPublisherProfile(room.ownerUid || '', publisherName);
-            } else {
-              onInspect(room);
-            }
-          }}
-          className="relative z-10 flex items-center gap-3 min-w-0 text-left cursor-pointer group/pub"
-        >
-          <span className="rounded-full ring-2 ring-[#FDE68A]/85 shadow-md shrink-0">
-            <PublisherAvatar
-              name={publisherName}
-              size="md"
-              photoUrl={publisherPhotoUrl}
-            />
-          </span>
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <span className="text-sm sm:text-[15px] font-bold text-white truncate drop-shadow-[0_1px_2px_rgba(0,0,0,0.5)] group-hover/pub:text-[#FDE68A] transition-colors">
-                {publisherName}
-              </span>
-              {room.verifiedOnSite && (
-                <BadgeCheck
-                  className="w-4 h-4 text-lk-info shrink-0 drop-shadow-[0_1px_2px_rgba(0,0,0,0.4)]"
-                  aria-hidden="true"
-                />
-              )}
-            </div>
-            <div className="mt-0.5 text-xs text-white/92 font-medium flex flex-wrap items-center gap-x-1.5 gap-y-0.5 leading-snug drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]">
-              <span>{relativeTime}</span>
-              <span className="text-white/55" aria-hidden="true">·</span>
-              <span className="truncate max-w-[170px] text-white font-medium">
-                {room.neighborhood.split(',')[0]}
-              </span>
-              {proximityLabel && (
-                <>
-                  <span className="text-white/55" aria-hidden="true">·</span>
-                  <span className="text-[#FDE68A] font-semibold">{proximityLabel}</span>
-                </>
-              )}
-              <span className="text-white/55" aria-hidden="true">·</span>
-              <span
-                className={
-                  room.available
-                    ? 'text-[#86EFAC] font-semibold'
-                    : 'text-lk-danger-text font-semibold'
-                }
-              >
-                {room.available ? 'Disponible' : 'Occupée'}
-              </span>
-            </div>
-          </div>
-        </button>
-
-        <div className="relative z-10 flex items-center gap-2 shrink-0">
-          {canFollowOwner && room.ownerUid && onToggleFollowOwner && (
-            <FollowOwnerButton
-              ownerUid={room.ownerUid}
-              ownerName={publisherName}
-              isFollowing={isFollowingOwner}
-              onToggle={onToggleFollowOwner}
-              size="sm"
-              tone="dark"
-            />
-          )}
-        </div>
-      </div>
-
-      {/* Subtle behavioral context strip */}
-      {recommendationReason && (
-        <div className="px-4 sm:px-5 py-1.5 bg-lk-surface-soft border-b border-lk-border flex items-center justify-between gap-2 text-[11px] font-medium text-lk-accent">
-          <span className="truncate">{recommendationReason}</span>
-          {isRecent && (
-            <span className="font-semibold text-[#FDE68A] shrink-0 whitespace-nowrap">
-              Nouveau
-            </span>
-          )}
-        </div>
-      )}
-
-      {/* Facebook Post Text & Key Pricing */}
-      <div className="px-4 sm:px-5 pt-3.5 pb-3.5 space-y-2.5">
-        <button
-          type="button"
-          onClick={() => onInspect(room)}
-          className="block w-full text-left cursor-pointer group/title"
-        >
-          <h3 className="text-base sm:text-lg font-bold text-lk-ink leading-snug group-hover/title:text-lk-accent transition-colors">
-            {room.title}
-          </h3>
-        </button>
-
-        <div className="text-sm sm:text-[15px] text-lk-ink/88 leading-relaxed">
-          <p className={expandedText ? '' : 'line-clamp-3'}>{room.description}</p>
-          {hasLongDesc && (
-            <button
-              type="button"
-              onClick={() => setExpandedText((v) => !v)}
-              className="mt-0.5 text-xs font-semibold text-lk-accent hover:underline cursor-pointer"
-            >
-              {expandedText ? 'Voir moins' : 'Voir plus'}
-            </button>
-          )}
-        </div>
-
-        {/* Clean Unboxed Price & Specs Row */}
-        <div className="pt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs sm:text-[13px] text-lk-ink-muted tabular-nums">
-          <span className="font-mono text-lg sm:text-xl font-bold text-lk-accent">
-            {formatFcfa(room.priceMonthFcfa)}
-            <span className="text-xs font-sans font-medium text-lk-ink-muted"> / mois</span>
-          </span>
-          {room.priceNightFcfa > 0 && (
-            <span className="font-mono text-xs sm:text-sm font-semibold text-lk-ink">
-              {formatFcfa(room.priceNightFcfa)} / nuit
-            </span>
-          )}
-          <span aria-hidden="true">·</span>
-          <span>{ROOM_CATEGORY_LABELS[room.category]}</span>
-          <span aria-hidden="true">·</span>
-          <span>{room.surfaceM2} m²</span>
-          <span aria-hidden="true">·</span>
-          <span>
-            {room.capacity} {room.capacity > 1 ? 'pers.' : 'pers.'}
-          </span>
-          {room.amenities.length > 0 && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span className="truncate max-w-[260px]">
-                {room.amenities.slice(0, 3).join(', ')}
-              </span>
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* Edge-to-edge Facebook Media Stage (swipe strictly inside the photo area) */}
+      {/* Immersive Edge-to-Edge Instagram Media Stage */}
       <div
-        className={`relative aspect-[4/4] sm:aspect-[4/3] w-full bg-lk-canvas overflow-hidden border-y border-lk-border touch-pan-y select-none ${
+        className={`relative aspect-[4/5] sm:aspect-[4/4] w-full bg-lk-canvas overflow-hidden touch-pan-y select-none ${
           totalPhotos > 1 ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : ''
         }`}
         {...swipeHandlers}
@@ -445,7 +373,7 @@ export function FacebookFeedPost({
               className={`flex w-full h-full ${
                 isDragging ? 'transition-none' : 'transition-transform duration-300 ease-out'
               }`}
-              style={{ transform: `translateX(calc(-${safeIdx * 100}% + ${dragOffsetX}px))` }}
+              style={{ transform: `translate3d(calc(-${safeIdx * 100}% + ${dragOffsetX}px), 0, 0)` }}
             >
               {allPhotos.map((photoUrl, idx) => (
                 <div key={`${room.id}-slide-${idx}`} className="w-full h-full shrink-0">
@@ -453,7 +381,7 @@ export function FacebookFeedPost({
                     <img
                       src={photoUrl}
                       alt={`${room.title} à ${room.neighborhood} — photo ${idx + 1}`}
-                      loading={idx === 0 ? 'lazy' : 'eager'}
+                      loading={idx === 0 ? 'eager' : 'lazy'}
                       draggable={false}
                       referrerPolicy="no-referrer"
                       onError={() =>
@@ -477,37 +405,300 @@ export function FacebookFeedPost({
             </div>
           )}
 
+          {/* Top & Bottom Contrast Scrims (guarantee legibility on any photo) */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/70 via-black/20 to-transparent"
+            className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/72 via-black/32 to-transparent"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/78 via-black/28 to-transparent"
           />
 
-          <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5">
-            {room.verifiedOnSite && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-black/60 backdrop-blur-sm text-white text-[11px] font-semibold">
-                <ShieldCheck className="w-3.5 h-3.5 text-lk-accent" aria-hidden="true" />
-                <span>Vérifié sur place</span>
+          {/* Bottom-left subtle price & location caption inside media */}
+          <div className="absolute bottom-3 left-3.5 right-16 flex flex-col gap-0.5 text-white">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="font-mono text-base sm:text-lg font-bold tracking-tight text-white tabular-nums drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
+                {formatFcfa(room.priceMonthFcfa)}
+                <span className="font-sans text-[11px] font-medium text-white/85"> / mois</span>
               </span>
-            )}
-            {room.videoUrl && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-black/60 backdrop-blur-sm text-[#FDE68A] text-[11px] font-semibold">
-                <Video className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Vidéo</span>
+              {room.videoUrl && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-black/55 backdrop-blur-xs text-[#FDE68A] text-[10.5px] font-semibold">
+                  <Video className="w-3 h-3" aria-hidden="true" />
+                  <span>Vidéo</span>
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5 text-xs text-white/92 font-medium truncate drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">
+              <MapPin className="w-3 h-3 text-[#FDE68A] shrink-0" aria-hidden="true" />
+              <span className="truncate">
+                {room.neighborhood}
+                {room.locationDetails ? ` — ${room.locationDetails}` : ''}
               </span>
-            )}
-          </div>
-
-          <div className="absolute bottom-2.5 left-3.5 right-3.5 flex items-center justify-between gap-2 text-white text-xs">
-            <span className="truncate font-medium drop-shadow-[0_1px_2px_rgba(0,0,0,0.75)]">
-              {room.neighborhood}
-              {room.locationDetails ? ` — ${room.locationDetails}` : ''}
-            </span>
+            </div>
           </div>
         </button>
 
+        {/* INSTAGRAM OVERLAY TOP BAR (Avatar + Verified Name + Subline + Suivre + More Menu) */}
+        <div
+          className="absolute top-0 inset-x-0 z-20 px-3 sm:px-3.5 pt-3 pb-2 flex items-center justify-between gap-2.5"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={handleAvatarTap}
+              aria-label={
+                hasActiveStory
+                  ? `Voir la story de ${publisherName}`
+                  : `Ouvrir le profil de ${publisherName}`
+              }
+              className={`shrink-0 rounded-full cursor-pointer transition-transform active:scale-95 ${
+                hasActiveStory
+                  ? 'p-[2px] bg-gradient-to-tr from-[#F58529] via-[#DD2A7B] to-[#8134AF] shadow-md'
+                  : 'ring-1 ring-white/40 shadow-sm'
+              }`}
+            >
+              <span
+                className={`block rounded-full ${hasActiveStory ? 'p-[1.5px] bg-black/75' : ''}`}
+              >
+                <PublisherAvatar
+                  name={publisherName}
+                  size="sm"
+                  photoUrl={publisherPhotoUrl}
+                />
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleAuthorNameTap}
+              className="min-w-0 text-left cursor-pointer group/author"
+            >
+              <div className="flex items-center gap-1 min-w-0">
+                <span className="text-[13.5px] font-bold text-white truncate drop-shadow-[0_1px_2px_rgba(0,0,0,0.75)] group-hover/author:underline">
+                  {publisherName}
+                </span>
+                {room.verifiedOnSite && (
+                  <BadgeCheck
+                    className="w-4 h-4 text-[#3897F0] fill-[#3897F0]/20 shrink-0 drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]"
+                    aria-hidden="true"
+                  />
+                )}
+              </div>
+              <p className="text-[11.5px] text-white/90 font-normal truncate leading-tight drop-shadow-[0_1px_2px_rgba(0,0,0,0.75)]">
+                {headerSubline}
+              </p>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {canFollowOwner && room.ownerUid && onToggleFollowOwner && (
+              <div ref={followRef} className="relative">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (!isFollowingOwner) {
+                      onToggleFollowOwner(room.ownerUid!, publisherName);
+                    } else {
+                      setUnfollowConfirmOpen((prev) => !prev);
+                    }
+                  }}
+                  aria-pressed={isFollowingOwner}
+                  aria-expanded={isFollowingOwner ? unfollowConfirmOpen : undefined}
+                  className={`min-h-[32px] px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap backdrop-blur-xs transition-colors cursor-pointer inline-flex items-center gap-1 ${
+                    isFollowingOwner
+                      ? 'bg-white/20 border border-white/55 text-white hover:bg-white/30'
+                      : 'bg-black/25 border border-white/85 text-white hover:bg-white/15'
+                  }`}
+                >
+                  {isFollowingOwner ? (
+                    <>
+                      <UserCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>Abonné</span>
+                    </>
+                  ) : (
+                    <>
+                      <UserPlus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>Suivre</span>
+                    </>
+                  )}
+                </button>
+
+                {isFollowingOwner && unfollowConfirmOpen && (
+                  <div
+                    role="menu"
+                    onClick={(e) => e.stopPropagation()}
+                    className="absolute right-0 top-[calc(100%+6px)] z-40 w-44 bg-lk-surface border border-lk-border rounded-xl shadow-[0_12px_32px_rgba(0,0,0,0.55)] p-1.5"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setUnfollowConfirmOpen(false);
+                        onToggleFollowOwner(room.ownerUid!, publisherName);
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-lk-danger-text hover:bg-lk-danger-bg/80 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <UserMinus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>Ne plus suivre</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setUnfollowConfirmOpen(false);
+                      }}
+                      className="w-full mt-0.5 flex items-center justify-center px-3 py-1.5 text-[11px] font-medium text-lk-ink-muted hover:bg-lk-track rounded-lg transition-colors cursor-pointer"
+                    >
+                      Annuler
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Top-right Instagram `···` Options Popover */}
+            <div ref={menuRef} className="relative">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setMenuOpen((prev) => !prev);
+                }}
+                aria-label="Options de la publication"
+                aria-expanded={menuOpen}
+                className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-full text-white hover:bg-black/35 transition-colors cursor-pointer"
+              >
+                <MoreHorizontal className="w-5 h-5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.7)]" />
+              </button>
+
+              {menuOpen && (
+                <div
+                  role="menu"
+                  onClick={(e) => e.stopPropagation()}
+                  className="absolute right-0 top-[calc(100%+4px)] z-40 w-52 bg-lk-surface border border-lk-border rounded-xl shadow-[0_14px_36px_rgba(0,0,0,0.55)] p-1.5 text-xs text-lk-ink"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onInspect(room);
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg hover:bg-lk-track font-medium cursor-pointer"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5 text-lk-accent shrink-0" />
+                    <span>Ouvrir l’annonce</span>
+                  </button>
+
+                  {(room.locationDetails || room.locationCoords) && (
+                    <a
+                      href={mapsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      role="menuitem"
+                      onClick={() => setMenuOpen(false)}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg hover:bg-lk-track font-medium"
+                    >
+                      <MapPin className="w-3.5 h-3.5 text-lk-accent shrink-0" />
+                      <span>Voir sur la carte</span>
+                    </a>
+                  )}
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      void handleCopyShareText();
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg hover:bg-lk-track font-medium cursor-pointer"
+                  >
+                    {copied ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-lk-accent shrink-0" />
+                        <span className="text-lk-accent">Texte copié</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5 text-lk-ink-muted shrink-0" />
+                        <span>Copier l’annonce</span>
+                      </>
+                    )}
+                  </button>
+
+                  {isAdmin && room.inFirestore && onToggleVerified && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onToggleVerified(room);
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg hover:bg-lk-track font-medium text-lk-accent cursor-pointer"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                      <span>{room.verifiedOnSite ? 'Retirer vérif.' : 'Vérifier sur place'}</span>
+                    </button>
+                  )}
+
+                  {canManage && onEdit && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onEdit(room);
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg hover:bg-lk-track font-medium cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5 text-lk-accent shrink-0" />
+                      <span>Modifier</span>
+                    </button>
+                  )}
+
+                  {canManage && onToggleAvailability && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onToggleAvailability(room);
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg hover:bg-lk-track font-medium cursor-pointer"
+                    >
+                      <Check className="w-3.5 h-3.5 text-lk-ok shrink-0" />
+                      <span>{room.available ? 'Marquer occupée' : 'Marquer libre'}</span>
+                    </button>
+                  )}
+
+                  {canManage && onDelete && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onDelete(room);
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg hover:bg-lk-danger-bg/80 font-medium text-lk-danger-text cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>Supprimer</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Multi-photo counter & carousel navigation */}
         {totalPhotos > 1 && (
           <>
-            <span className="pointer-events-none absolute top-3 right-3 px-2 py-0.5 rounded-lg bg-black/60 backdrop-blur-sm text-white text-[11px] font-mono tabular-nums">
+            <span className="pointer-events-none absolute top-14 right-3 z-10 px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-sm text-white text-[11px] font-mono tabular-nums">
               {safeIdx + 1}/{totalPhotos}
             </span>
             <button
@@ -515,25 +706,25 @@ export function FacebookFeedPost({
               onPointerDown={(e) => e.stopPropagation()}
               onClick={handlePrevPhoto}
               aria-label="Photo précédente"
-              className="absolute left-2.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/50 hover:bg-black/75 text-white flex items-center justify-center backdrop-blur-xs transition-colors cursor-pointer"
+              className="hidden sm:flex absolute left-2.5 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-black/50 hover:bg-black/75 text-white items-center justify-center backdrop-blur-xs transition-colors cursor-pointer"
             >
-              <ChevronLeft className="w-5 h-5" />
+              <ChevronLeft className="w-4 h-4" />
             </button>
             <button
               type="button"
               onPointerDown={(e) => e.stopPropagation()}
               onClick={handleNextPhoto}
               aria-label="Photo suivante"
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/50 hover:bg-black/75 text-white flex items-center justify-center backdrop-blur-xs transition-colors cursor-pointer"
+              className="hidden sm:flex absolute right-2.5 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-black/50 hover:bg-black/75 text-white items-center justify-center backdrop-blur-xs transition-colors cursor-pointer"
             >
-              <ChevronRight className="w-5 h-5" />
+              <ChevronRight className="w-4 h-4" />
             </button>
-            <div className="pointer-events-none absolute bottom-1.5 inset-x-0 flex items-center justify-center gap-1">
+            <div className="pointer-events-none absolute bottom-1.5 inset-x-0 z-10 flex items-center justify-center gap-1">
               {allPhotos.slice(0, 8).map((_, idx) => (
                 <span
                   key={`${room.id}-fdot-${idx}`}
                   className={`h-1.5 rounded-full transition-all ${
-                    idx === safeIdx ? 'w-4 bg-[#FDE68A]' : 'w-1.5 bg-white/55'
+                    idx === safeIdx ? 'w-4 bg-white' : 'w-1.5 bg-white/50'
                   }`}
                 />
               ))}
@@ -541,42 +732,43 @@ export function FacebookFeedPost({
           </>
         )}
 
+        {/* Instagram-style Bottom-Right Circular Speaker / Music Toggle */}
         {isValidYouTubeVideoId(room.youtubeVideoId) && (() => {
           const ytId = room.youtubeVideoId!.trim();
           return (
             <>
-              <button
-                type="button"
+              <div
+                className="absolute bottom-3 right-3 z-20 flex items-center gap-2"
                 onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setPlayingMusic((p) => !p);
-                }}
-                aria-label={playingMusic ? 'Arrêter la chanson' : 'Écouter la chanson de l’annonce'}
-                className="absolute bottom-11 left-3 z-10 max-w-[calc(100%-24px)] inline-flex items-center gap-1.5 pl-1.5 pr-2.5 py-1 rounded-full bg-black/70 hover:bg-black/85 border border-white/15 backdrop-blur-sm text-white text-[11px] font-medium shadow-md cursor-pointer"
               >
-                <img
-                  src={getYouTubeThumbnailUrl(ytId)}
-                  alt=""
-                  referrerPolicy="no-referrer"
-                  className="w-5 h-5 rounded-full object-cover shrink-0 border border-white/30"
-                />
-                <Music2
-                  className={`w-3.5 h-3.5 text-[#FDE68A] shrink-0 ${playingMusic ? 'animate-pulse' : ''}`}
-                  aria-hidden="true"
-                />
-                <span className="truncate">{room.youtubeTitle || 'Musique'}</span>
-                <span className="text-[10px] text-white/75 shrink-0">
-                  Complète
-                </span>
-                <span className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center shrink-0">
+                {playingMusic && (
+                  <span className="max-w-[165px] inline-flex items-center gap-1.5 pl-1.5 pr-2.5 py-1 rounded-full bg-black/70 border border-white/15 backdrop-blur-sm text-white text-[11px] font-medium shadow-md">
+                    <img
+                      src={getYouTubeThumbnailUrl(ytId)}
+                      alt=""
+                      referrerPolicy="no-referrer"
+                      className="w-4 h-4 rounded-full object-cover shrink-0"
+                    />
+                    <Music2 className="w-3 h-3 text-[#FDE68A] shrink-0 animate-pulse" />
+                    <span className="truncate">{room.youtubeTitle || 'Musique'}</span>
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setPlayingMusic((p) => !p);
+                  }}
+                  aria-label={playingMusic ? 'Couper le son' : 'Activer la musique de l’annonce'}
+                  className="w-8 h-8 rounded-full bg-black/65 hover:bg-black/85 border border-white/20 backdrop-blur-sm text-white flex items-center justify-center shadow-md cursor-pointer transition-colors"
+                >
                   {playingMusic ? (
-                    <Square className="w-2.5 h-2.5 fill-white text-white" aria-hidden="true" />
+                    <Volume2 className="w-4 h-4" aria-hidden="true" />
                   ) : (
-                    <Play className="w-2.5 h-2.5 fill-white text-white ml-0.5" aria-hidden="true" />
+                    <VolumeX className="w-4 h-4" aria-hidden="true" />
                   )}
-                </span>
-              </button>
+                </button>
+              </div>
 
               {playingMusic && (
                 <iframe
@@ -612,9 +804,181 @@ export function FacebookFeedPost({
         })()}
       </div>
 
+      {/* INSTAGRAM ACTION BAR BELOW MEDIA (Heart, Chat/Visiter, Send, WhatsApp + Bookmark right) */}
+      <div className="px-3 sm:px-4 pt-1.5 pb-1 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+          <button
+            type="button"
+            onClick={() => onToggleLike?.(room)}
+            aria-pressed={isLiked}
+            aria-label={isLiked ? "Retirer le J'aime" : "Aimer cette annonce"}
+            className="min-h-[44px] inline-flex items-center gap-1.5 text-lk-ink hover:opacity-80 transition-opacity cursor-pointer"
+          >
+            <Heart
+              className={`w-[23px] h-[23px] shrink-0 transition-transform active:scale-125 ${
+                isLiked ? 'fill-[#FF3040] text-[#FF3040]' : 'text-lk-ink'
+              }`}
+              strokeWidth={1.9}
+              aria-hidden="true"
+            />
+            {likeCount > 0 && (
+              <span className="text-[13.5px] font-semibold tabular-nums text-lk-ink">
+                {likeCount}
+              </span>
+            )}
+          </button>
+
+          {onOpenChat ? (
+            <button
+              type="button"
+              onClick={() => onOpenChat(room)}
+              aria-label="Ouvrir le chat de l'annonce"
+              className="min-h-[44px] inline-flex items-center gap-1.5 text-lk-ink hover:text-lk-accent transition-colors cursor-pointer"
+            >
+              <MessageCircle className="w-[22px] h-[22px] shrink-0" strokeWidth={1.9} aria-hidden="true" />
+              <span className="text-[13px] font-semibold">Chat</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onRentRequest(room)}
+              aria-label="Demander une visite"
+              className="min-h-[44px] inline-flex items-center gap-1.5 text-lk-ink hover:text-lk-accent transition-colors cursor-pointer"
+            >
+              <MessageCircle className="w-[22px] h-[22px] shrink-0" strokeWidth={1.9} aria-hidden="true" />
+              <span className="text-[13px] font-semibold">Visiter</span>
+            </button>
+          )}
+
+          <a
+            href={shareUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(e) => {
+              void handleVerifiedAnchorShare(
+                e,
+                {
+                  title: room.title,
+                  text: buildRoomShareText(room, appUrl),
+                  url: resolvePublicShareUrl(appUrl),
+                },
+                (channel) => {
+                  onShare?.(room, channel);
+                }
+              );
+            }}
+            aria-label="Partager cette annonce"
+            className="min-h-[44px] inline-flex items-center gap-1.5 text-lk-ink hover:text-lk-accent transition-colors"
+          >
+            <Send className="w-[21px] h-[21px] shrink-0 -rotate-6" strokeWidth={1.9} aria-hidden="true" />
+            {shareCount > 0 && (
+              <span className="text-[13.5px] font-semibold tabular-nums text-lk-ink">
+                {shareCount}
+              </span>
+            )}
+          </a>
+
+          <a
+            href={contactUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => onContactTrack?.(room)}
+            className="min-h-[44px] inline-flex items-center gap-1 text-xs font-semibold text-lk-ok hover:opacity-85 transition-opacity whitespace-nowrap"
+          >
+            <Phone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>WhatsApp</span>
+          </a>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onToggleSave?.(room)}
+          aria-pressed={isSaved}
+          aria-label={isSaved ? "Retirer des annonces enregistrées" : "Enregistrer l'annonce"}
+          className="min-h-[44px] min-w-[44px] flex items-center justify-end text-lk-ink hover:opacity-80 transition-opacity cursor-pointer"
+        >
+          <Bookmark
+            className={`w-[22px] h-[22px] transition-transform active:scale-110 ${
+              isSaved ? 'fill-lk-accent text-lk-accent' : 'text-lk-ink'
+            }`}
+            strokeWidth={1.9}
+            aria-hidden="true"
+          />
+        </button>
+      </div>
+
+      {/* INSTAGRAM INLINE CAPTION & SPECS BLOCK */}
+      <div className="px-3.5 sm:px-4 pb-3.5 space-y-1.5">
+        {/* Inline bold publisher name + title & description (... plus) */}
+        <div className="text-[13.5px] sm:text-sm text-lk-ink leading-snug">
+          <div className={expandedText ? '' : 'line-clamp-2'}>
+            <button
+              type="button"
+              onClick={() => {
+                if (onOpenPublisherProfile) {
+                  onOpenPublisherProfile(room.ownerUid || '', publisherName);
+                } else {
+                  onInspect(room);
+                }
+              }}
+              className="font-bold text-lk-ink hover:text-lk-accent mr-1.5 cursor-pointer inline"
+            >
+              {publisherName}
+            </button>
+            <span
+              onClick={() => onInspect(room)}
+              className="font-semibold text-lk-ink cursor-pointer hover:underline"
+            >
+              {room.title}
+            </span>
+            {room.description ? (
+              <span className="text-lk-ink/88 font-normal"> — {room.description}</span>
+            ) : null}
+          </div>
+          {hasLongCaption && (
+            <button
+              type="button"
+              onClick={() => setExpandedText((v) => !v)}
+              className="text-xs font-medium text-lk-ink-muted hover:text-lk-ink cursor-pointer mt-0.5"
+            >
+              {expandedText ? 'moins' : '... plus'}
+            </button>
+          )}
+        </div>
+
+        {/* Clean Unboxed Key Specs + Timestamp + Open Link */}
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11.5px] text-lk-ink-muted tabular-nums pt-0.5">
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <span>{ROOM_CATEGORY_LABELS[room.category]}</span>
+            <span aria-hidden="true">·</span>
+            <span>{room.surfaceM2} m²</span>
+            <span aria-hidden="true">·</span>
+            <span className={room.available ? 'text-lk-ok font-semibold' : 'text-lk-danger-text font-semibold'}>
+              {room.available ? 'Disponible' : 'Occupée'}
+            </span>
+            {proximityLabel && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="text-lk-accent font-medium">{proximityLabel}</span>
+              </>
+            )}
+            <span aria-hidden="true">·</span>
+            <span>{relativeTime}</span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onInspect(room)}
+            className="font-semibold text-lk-accent hover:underline whitespace-nowrap cursor-pointer"
+          >
+            Voir l’annonce →
+          </button>
+        </div>
+      </div>
+
       {/* Admin-only quick landlord bar */}
       {isAdmin && (hasLandlordPhone || canAdminChatOwner) && (
-        <div className="px-4 py-2.5 bg-lk-surface-soft border-b border-lk-border flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="px-3.5 sm:px-4 py-2.5 bg-lk-surface-soft border-t border-lk-border flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="min-w-0">
             <span className="text-lk-ink-muted">Propriétaire : </span>
             <strong className="text-lk-ink">{room.contactName || publisherName}</strong>
@@ -665,164 +1029,6 @@ export function FacebookFeedPost({
           </div>
         </div>
       )}
-
-      {/* Action Footer (exact counters live directly on the buttons) */}
-      <div className="px-2 sm:px-3 py-1.5 grid grid-cols-4 gap-1 border-t border-b border-lk-track">
-        <button
-          type="button"
-          onClick={() => onToggleLike?.(room)}
-          aria-pressed={isLiked}
-          className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-            isLiked
-              ? 'text-lk-danger-text bg-lk-danger-bg/75'
-              : 'text-lk-ink-muted hover:bg-lk-track hover:text-lk-ink'
-          }`}
-        >
-          <Heart
-            className={`w-4 h-4 shrink-0 ${isLiked ? 'fill-lk-danger-border text-lk-danger-border' : ''}`}
-            aria-hidden="true"
-          />
-          <span className="truncate tabular-nums">
-            {isLiked ? 'Aimé' : "J'aime"} · {likeCount}
-          </span>
-        </button>
-
-        {onOpenChat ? (
-          <button
-            type="button"
-            onClick={() => onOpenChat(room)}
-            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl text-xs font-semibold text-lk-accent hover:bg-lk-accent-tint/12 transition-colors cursor-pointer"
-          >
-            <MessageSquare className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span className="truncate">Chat</span>
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => onRentRequest(room)}
-            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl text-xs font-semibold text-lk-accent hover:bg-lk-accent-tint/12 transition-colors cursor-pointer"
-          >
-            <MessageSquare className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span className="truncate">Visiter</span>
-          </button>
-        )}
-
-        <a
-          href={contactUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={() => onContactTrack?.(room)}
-          className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl text-xs font-semibold text-lk-ok hover:bg-lk-accent-tint/12 transition-colors"
-        >
-          <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span className="truncate">WhatsApp</span>
-        </a>
-
-        <a
-          href={shareUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={(e) => {
-            void handleVerifiedAnchorShare(
-              e,
-              {
-                title: room.title,
-                text: buildRoomShareText(room, appUrl),
-                url: resolvePublicShareUrl(appUrl),
-              },
-              (channel) => {
-                onShare?.(room, channel);
-              }
-            );
-          }}
-          className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl text-xs font-semibold text-lk-ink-muted hover:bg-lk-track hover:text-lk-ink transition-colors"
-        >
-          <Share2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span className="truncate tabular-nums">Partager · {shareCount}</span>
-        </a>
-      </div>
-
-      {/* Quiet Secondary Footer (Maps / Copy / Owner Controls) */}
-      <div className="px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-lk-ink-muted">
-        <div className="flex items-center gap-3">
-          {(room.locationDetails || room.locationCoords) && (
-            <a
-              href={mapsUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 hover:text-lk-accent font-medium"
-            >
-              <MapPin className="w-3.5 h-3.5 text-lk-accent" aria-hidden="true" />
-              <span>Carte</span>
-            </a>
-          )}
-          <button
-            type="button"
-            onClick={handleCopyShareText}
-            className="inline-flex items-center gap-1 hover:text-lk-ink font-medium cursor-pointer"
-          >
-            {copied ? (
-              <>
-                <Check className="w-3.5 h-3.5 text-lk-accent" aria-hidden="true" />
-                <span className="text-lk-accent">Texte copié</span>
-              </>
-            ) : (
-              <>
-                <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Copier</span>
-              </>
-            )}
-          </button>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          {isAdmin && room.inFirestore && onToggleVerified && (
-            <button
-              type="button"
-              onClick={() => onToggleVerified(room)}
-              className="font-medium text-lk-accent hover:underline cursor-pointer"
-            >
-              {room.verifiedOnSite ? 'Retirer vérif.' : 'Vérifier'}
-            </button>
-          )}
-          {canManage && onEdit && (
-            <button
-              type="button"
-              onClick={() => onEdit(room)}
-              className="inline-flex items-center gap-1 font-medium text-lk-accent hover:underline cursor-pointer"
-            >
-              <Pencil className="w-3 h-3" aria-hidden="true" />
-              <span>Modifier</span>
-            </button>
-          )}
-          {canManage && onToggleAvailability && (
-            <button
-              type="button"
-              onClick={() => onToggleAvailability(room)}
-              className="font-medium text-lk-ink-muted hover:text-lk-ink underline underline-offset-2 cursor-pointer"
-            >
-              {room.available ? 'Occupée' : 'Libre'}
-            </button>
-          )}
-          {canManage && onDelete && (
-            <button
-              type="button"
-              onClick={() => onDelete(room)}
-              className="p-1 text-lk-ink-muted hover:text-lk-danger-text cursor-pointer"
-              aria-label={`Supprimer ${room.title}`}
-            >
-              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => onInspect(room)}
-            className="font-semibold text-lk-accent hover:underline cursor-pointer"
-          >
-            Ouvrir l’annonce →
-          </button>
-        </div>
-      </div>
     </article>
   );
 }

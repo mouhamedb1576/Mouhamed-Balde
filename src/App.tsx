@@ -340,6 +340,16 @@ export default function App() {
   const [locatingUser, setLocatingUser] = useState(false);
   const [locationNotice, setLocationNotice] = useState<string | null>(null);
   const [userHabits, setUserHabits] = useState<UserHabitsData>(() => createEmptyHabits());
+  const [savedRoomIds, setSavedRoomIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('lk-saved-rooms');
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
   const [feedMode, setFeedMode] = useState<FeedMode>('for_you');
   const [suggestionTrack, setSuggestionTrack] = useState<SuggestionTrack>('all');
   const [feedRefreshNonce, setFeedRefreshNonce] = useState(0);
@@ -2917,6 +2927,26 @@ export default function App() {
     );
   };
 
+  const handleToggleSaveRoom = useCallback((room: Room) => {
+    setSavedRoomIds((prev) => {
+      const exists = prev.includes(room.id);
+      const next = exists ? prev.filter((id) => id !== room.id) : [room.id, ...prev];
+      try {
+        localStorage.setItem('lk-saved-rooms', JSON.stringify(next));
+      } catch {
+        // Ignore storage quota issues
+      }
+      showBriefToast(
+        exists ? 'Retirée des favoris' : 'Annonce enregistrée',
+        exists
+          ? `${room.title} a été retirée de vos annonces enregistrées.`
+          : `${room.title} a été enregistrée sur cet appareil.`,
+        1400
+      );
+      return next;
+    });
+  }, []);
+
   const handleShareRoom = useCallback(
     (room: Room, channel: RoomShareChannel = 'whatsapp') => {
       const uid = user?.uid || '';
@@ -3424,6 +3454,8 @@ export default function App() {
     [likeDocsReady, user?.uid, socialStats.myFirestoreLikedRoomIds, userHabits.likedRoomIds]
   );
 
+  const savedRoomSet = useMemo(() => new Set(savedRoomIds), [savedRoomIds]);
+
   const storyLikesSummary = useMemo(() => {
     const counts: Record<string, number> = {};
     const likedSet = new Set<string>();
@@ -3453,6 +3485,9 @@ export default function App() {
     const currentUid = user?.uid ?? '';
     for (const v of firestoreStoryViews) {
       if (!v.storyId) continue;
+      if (v.viewerUid && v.storyAuthorUid && v.viewerUid === v.storyAuthorUid) {
+        continue;
+      }
       if (!byStoryId[v.storyId]) byStoryId[v.storyId] = [];
       byStoryId[v.storyId].push(v);
       if (currentUid && v.viewerUid === currentUid) {
@@ -3475,7 +3510,7 @@ export default function App() {
       byAuthor[st.authorUid].push(st);
     }
     const groups: StoryAuthorGroup[] = Object.entries(byAuthor).map(([authorUid, list]) => {
-      // Oldest -> newest within a creator's story sequence (like TikTok/IG)
+      // Oldest -> newest within a creator's story sequence (WhatsApp Status order)
       const chronological = [...list].sort((a, b) => a.createdAtMs - b.createdAtMs);
       const latest = chronological[chronological.length - 1];
       const hasUnseen = chronological.some(
@@ -3494,13 +3529,13 @@ export default function App() {
 
     const currentUid = user?.uid ?? '';
     groups.sort((a, b) => {
-      // Official manager pinned first, then current user, then unseen, then followed, then newest
-      if (a.isOfficialManager !== b.isOfficialManager) return a.isOfficialManager ? -1 : 1;
+      // WhatsApp-style order: current user's status first, then unseen statuses (official/followed/recent), then seen statuses
       if (currentUid) {
         if (a.authorUid === currentUid && b.authorUid !== currentUid) return -1;
         if (b.authorUid === currentUid && a.authorUid !== currentUid) return 1;
       }
       if (a.hasUnseen !== b.hasUnseen) return a.hasUnseen ? -1 : 1;
+      if (a.isOfficialManager !== b.isOfficialManager) return a.isOfficialManager ? -1 : 1;
       const aFollowed = followedOwnerSet.has(a.authorUid);
       const bFollowed = followedOwnerSet.has(b.authorUid);
       if (aFollowed !== bFollowed) return aFollowed ? -1 : 1;
@@ -3853,6 +3888,7 @@ export default function App() {
   const handleRecordStoryView = useCallback(
     (story: Story) => {
       if (!user || !story.id || !story.authorUid) return;
+      if (story.authorUid === user.uid) return;
       const viewId = `${story.id}_${user.uid}`;
       if (
         recordedStoryViewIdsRef.current.has(viewId) ||
@@ -3939,21 +3975,6 @@ export default function App() {
     },
     [user?.uid]
   );
-
-  const handleReplyStoryAuthor = (story: Story) => {
-    const linked = story.roomId
-      ? rooms.find((r) => r.id === story.roomId)
-      : undefined;
-    if (story.isOfficialManager) {
-      openDirectChat(linked);
-      return;
-    }
-    if (isAdmin && story.authorUid && story.authorUid !== user?.uid) {
-      handleAdminChatOwner(story.authorUid, story.authorName, linked);
-      return;
-    }
-    handleOpenPublisherProfile(story.authorUid, story.authorName, story.isOfficialManager);
-  };
 
   const handleOpenMenuDrawer = () => {
     setShowNavDrawer(true);
@@ -5491,7 +5512,7 @@ export default function App() {
                 onTouchStart={handleFeedTouchStart}
                 onTouchMove={handleFeedTouchMove}
                 onTouchEnd={handleFeedTouchEnd}
-                className="h-full min-h-0 overflow-y-auto feed-glide-scroll py-3.5 sm:py-5 lg:pr-1 space-y-4"
+                className="h-full min-h-0 overflow-y-auto overflow-x-hidden feed-glide-scroll py-3.5 sm:py-5 lg:pr-1 space-y-4"
               >
                 {/* Pull-to-Refresh Bar right above the News Feed / First Post */}
                 {(feedPullDistance > 0 || isRefreshingFeed) && (
@@ -5630,8 +5651,8 @@ export default function App() {
                       </button>
                     </div>
 
-                    <div className="flex items-start gap-3 overflow-x-auto pb-1">
-                      {/* Own Story / Create Story Tile (always ONE grouped block for all your stories) */}
+                    <div className="flex items-start gap-3 overflow-x-auto pb-1 no-scrollbar scroll-smooth">
+                      {/* Own Story / Create Story Tile (WhatsApp Mon statut style) */}
                       <div className="flex flex-col items-center gap-1.5 shrink-0 w-[68px]">
                         <div className="relative">
                           <button
@@ -5646,13 +5667,14 @@ export default function App() {
                             className="transition-transform active:scale-95 cursor-pointer flex items-center justify-center rounded-full"
                             aria-label={
                               myActiveStories.length > 0
-                                ? `Voir mes stories (${myActiveStories.length})`
+                                ? `Voir mon statut (${myActiveStories.length})`
                                 : 'Créer une story'
                             }
                           >
                             <StorySegmentedRing
                               stories={myActiveStories}
                               viewedByMeSet={storyViewsSummary.viewedByMeSet}
+                              isOwn
                             >
                               {userProfile?.photoUrl || user?.photoURL ? (
                                 <img
@@ -5678,7 +5700,7 @@ export default function App() {
                           </button>
                         </div>
                         <span className="text-[11px] font-medium text-lk-ink truncate w-full text-center">
-                          {myActiveStories.length > 0 ? 'Ma story' : 'Créer'}
+                          {myActiveStories.length > 0 ? 'Mon statut' : 'Créer'}
                         </span>
                       </div>
 
@@ -5960,6 +5982,10 @@ export default function App() {
                               isRecent={recentIdsSet.has(room.id)}
                               isFirstPost={idx === 0}
                               isLiked={likedRoomSet.has(room.id)}
+                              isSaved={savedRoomSet.has(room.id)}
+                              hasActiveStory={Boolean(
+                                room.ownerUid && storiesByAuthorUid[room.ownerUid]?.length
+                              )}
                               likeCount={socialStats.likesCountByRoomId[room.id] ?? 0}
                               shareCount={socialStats.sharesCountByRoomId[room.id] ?? 0}
                               isFollowingOwner={Boolean(
@@ -5968,10 +5994,12 @@ export default function App() {
                               canFollowOwner={canFollowOwner}
                               onToggleFollowOwner={handleToggleFollowOwner}
                               onOpenPublisherProfile={handleOpenPublisherProfile}
+                              onOpenAuthorStory={handleOpenStoriesForAuthor}
                               onAdminChatOwner={handleAdminChatOwner}
                               onEdit={handleEditRoom}
                               onContactTrack={handleTrackContact}
                               onToggleLike={handleToggleLikeRoom}
+                              onToggleSave={handleToggleSaveRoom}
                               onShare={handleShareRoom}
                               onDwell={(r, ms) => handleRoomDwell(r, ms, 'feed')}
                               onInspect={handleInspectRoom}
@@ -7935,7 +7963,6 @@ export default function App() {
             onOpenAuthorProfile={handleOpenPublisherProfile}
             onOpenRoom={handleInspectRoom}
             onOpenCreateStory={handleOpenCreateStory}
-            onReplyAuthor={handleReplyStoryAuthor}
           />
         )}
 

@@ -618,7 +618,7 @@ export function UserSpaceModal({
                   <div className="min-w-0">
                     <div className="text-sm font-semibold text-lk-ink">Apparence & Thèmes</div>
                     <div className="text-xs text-lk-ink-muted truncate">
-                      Nuit Émeraude, Sauge, Sable ou Blanc
+                      Nuit Émeraude, Noir Instagram, Sauge, Sable…
                     </div>
                   </div>
                 </div>

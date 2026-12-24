@@ -72,6 +72,41 @@
   --lk-scrollbar-hover: rgba(110, 231, 183, 0.45);
 }
 
+[data-theme="instagram-dark"] {
+  color-scheme: dark;
+  --lk-canvas: #000000;
+  --lk-canvas-alt: #0B0B0B;
+  --lk-surface: #121212;
+  --lk-surface-soft: #1B1B1B;
+  --lk-track: #262626;
+  --lk-track-hover: #323232;
+  --lk-border: #262626;
+  --lk-border-strong: #363636;
+  --lk-ink: #F5F5F5;
+  --lk-ink-muted: #A8A8A8;
+  --lk-ink-subtle: #787878;
+  --lk-accent: #4BB4FF;
+  --lk-accent-line: #0095F6;
+  --lk-accent-tint: #0095F6;
+  --lk-primary: #0084E0;
+  --lk-primary-hover: #0095F6;
+  --lk-ok: #4ADE80;
+  --lk-ok-soft: #0F291A;
+  --lk-info: #38BDF8;
+  --lk-warn-bg: #2D2106;
+  --lk-warn-border: #FDE68A;
+  --lk-warn-text: #FDE68A;
+  --lk-warn-strong: #FBBF24;
+  --lk-danger-bg: #3B1216;
+  --lk-danger-hover: #52181E;
+  --lk-danger-border: #ED4956;
+  --lk-danger-text: #FF8590;
+  --lk-selection-bg: rgba(0, 149, 246, 0.28);
+  --lk-focus-ring: rgba(0, 149, 246, 0.78);
+  --lk-scrollbar: rgba(255, 255, 255, 0.2);
+  --lk-scrollbar-hover: rgba(255, 255, 255, 0.36);
+}
+
 [data-theme="sage"] {
   color-scheme: light;
   --lk-canvas: #ECF3EF;
@@ -413,6 +448,67 @@
   will-change: transform, opacity;
 }
 
+@keyframes storySlideFromRight {
+  from {
+    opacity: 0.72;
+    transform: translate3d(28px, 0, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes storySlideFromLeft {
+  from {
+    opacity: 0.72;
+    transform: translate3d(-28px, 0, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes storyMediaFade {
+  from {
+    opacity: 0.84;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes storySheetUp {
+  from {
+    opacity: 0.5;
+    transform: translate3d(0, 100%, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-story-slide-right {
+  animation: storySlideFromRight 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.animate-story-slide-left {
+  animation: storySlideFromLeft 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.animate-story-media-fade {
+  animation: storyMediaFade 160ms ease-out both;
+}
+
+.animate-story-sheet-up {
+  animation: storySheetUp 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-brand-sheen,
   .animate-emblem-float,
@@ -420,7 +516,11 @@
   .animate-brand-brief,
   .animate-gentle-orbit,
   .animate-brief-preview-above,
-  .animate-brief-preview-below {
+  .animate-brief-preview-below,
+  .animate-story-slide-right,
+  .animate-story-slide-left,
+  .animate-story-media-fade,
+  .animate-story-sheet-up {
     animation: none !important;
   }
 }
