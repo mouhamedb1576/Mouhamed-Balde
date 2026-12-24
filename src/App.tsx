@@ -7867,6 +7867,7 @@ export default function App() {
             myRooms={myRooms}
             allRooms={availableRooms}
             onClose={() => setShowStoryCreator(false)}
+            onSwitchToAd={openPublishModal}
             onPublishStory={handlePublishStory}
             onRequireAuth={handleOpenEntryPage}
           />
@@ -7946,6 +7947,7 @@ export default function App() {
               setShowAddRoomModal(false);
               setEditingRoom(null);
             }}
+            onSwitchToStory={handleOpenCreateStory}
             onSignIn={handleSignIn}
             onOpenAuthPage={handleOpenEntryPage}
             onReloadUser={handleReloadUser}

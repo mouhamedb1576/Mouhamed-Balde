@@ -5,10 +5,11 @@ import {
   Building2,
   Camera,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Film,
   ImagePlus,
+  Layers,
   Loader2,
   Music2,
   Palette,
@@ -52,6 +53,7 @@ interface StoryCreatorModalProps {
   myRooms: Room[];
   allRooms: Room[];
   onClose: () => void;
+  onSwitchToAd?: () => void;
   onPublishStory: (payload: {
     storyType: StoryType;
     caption: string;
@@ -138,6 +140,7 @@ export function StoryCreatorModal({
   myRooms,
   allRooms,
   onClose,
+  onSwitchToAd,
   onPublishStory,
   onRequireAuth,
 }: StoryCreatorModalProps) {
@@ -1204,336 +1207,428 @@ export function StoryCreatorModal({
         </div>
       ) : (
         <div
-          className="bg-lk-surface w-full h-full sm:h-auto sm:max-h-[92vh] sm:max-w-2xl sm:rounded-2xl border border-lk-border shadow-2xl overflow-hidden flex flex-col"
+          className="bg-lk-surface w-full h-full sm:h-auto sm:max-h-[92vh] sm:max-w-lg sm:rounded-3xl border border-lk-border shadow-2xl overflow-hidden flex flex-col"
           onClick={(e) => e.stopPropagation()}
         >
-          {/* Compact Header */}
-          <div className="px-4 py-3 border-b border-lk-border flex items-center justify-between gap-3 bg-lk-canvas-alt shrink-0">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className="w-8 h-8 rounded-xl bg-gradient-to-tr from-[#0F4C3A] via-[#15803D] to-[#D97706] text-white flex items-center justify-center shrink-0">
-                <Film className="w-4 h-4" aria-hidden="true" />
-              </span>
-              <h2 className="text-sm sm:text-base font-bold text-lk-ink truncate">
-                Nouvelle story · 24 h
-              </h2>
-              {storyType === 'photo' && photoItems.length > 0 && (
-                <span className="px-2 py-0.5 rounded-full bg-lk-accent-tint/15 border border-lk-accent-line/30 text-lk-accent text-[11px] font-semibold tabular-nums shrink-0">
-                  {photoItems.length} photo{photoItems.length > 1 ? 's' : ''}
-                </span>
-              )}
-            </div>
+          {/* Instagram-style Add-to-Story Top Bar */}
+          <div className="px-3.5 py-2.5 border-b border-lk-border flex items-center justify-between gap-2 bg-lk-canvas shrink-0">
             <button
               type="button"
               onClick={onClose}
-              className="w-10 h-10 flex items-center justify-center rounded-lg text-lk-ink-muted hover:text-lk-ink hover:bg-lk-track transition-colors cursor-pointer shrink-0"
+              className="w-11 h-11 flex items-center justify-center rounded-full text-lk-ink hover:bg-lk-track transition-colors cursor-pointer shrink-0"
               aria-label="Fermer"
             >
-              <X className="w-5 h-5" aria-hidden="true" />
+              <X className="w-6 h-6" aria-hidden="true" />
+            </button>
+
+            <h2 className="text-base font-bold text-lk-ink tracking-tight truncate text-center">
+              Ajouter une story
+            </h2>
+
+            <button
+              type="button"
+              onClick={() => toggleDrawer('color')}
+              aria-label="Couleurs de fond"
+              title="Couleurs de fond"
+              className={`w-11 h-11 flex items-center justify-center rounded-full transition-colors cursor-pointer shrink-0 ${
+                activeDrawer === 'color'
+                  ? 'bg-lk-accent-tint/18 text-lk-accent'
+                  : 'text-lk-ink hover:bg-lk-track'
+              }`}
+            >
+              <Palette className="w-5 h-5" aria-hidden="true" />
             </button>
           </div>
 
-          {/* Streamlined Content */}
-          <form onSubmit={(e) => void handleVerifyThenOpenPreview(e)} className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
-            {/* Format Tabs (Compact) */}
-            <div className="grid grid-cols-3 gap-1 p-1 bg-lk-track rounded-xl" role="tablist">
-              {(
-                [
-                  { id: 'photo', label: 'Photo', Icon: Camera },
-                  { id: 'video', label: 'Vidéo', Icon: Video },
-                  { id: 'text', label: 'Texte', Icon: Type },
-                ] as const
-              ).map(({ id, label, Icon }) => (
-                <button
-                  key={id}
-                  type="button"
-                  role="tab"
-                  aria-selected={storyType === id}
-                  onClick={() => {
-                    setStoryType(id);
-                    setErrorMsg(null);
-                    if (id === 'text') setActiveDrawer('none');
-                  }}
-                  className={`min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                    storyType === id
-                      ? 'bg-lk-surface text-lk-accent shadow-sm'
-                      : 'text-lk-ink-muted hover:text-lk-ink'
-                  }`}
-                >
-                  <Icon className="w-4 h-4" aria-hidden="true" />
-                  <span>{label}</span>
-                </button>
-              ))}
+          {/* Scrollable Instagram Story Studio Body */}
+          <form
+            id="story-creator-form"
+            onSubmit={(e) => void handleVerifyThenOpenPreview(e)}
+            className="flex-1 overflow-y-auto bg-lk-canvas flex flex-col"
+          >
+            {/* 4 Square Studio Shortcut Tiles (Modèles · Retoucher · Musique · Annonce) */}
+            <div className="px-3 pt-3 pb-2 grid grid-cols-4 gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setStoryType('text');
+                  setErrorMsg(null);
+                  setActiveDrawer('none');
+                }}
+                className={`rounded-2xl border py-2.5 px-1.5 flex flex-col items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                  storyType === 'text'
+                    ? 'bg-lk-accent-tint/15 border-lk-accent-line text-lk-accent'
+                    : 'bg-lk-surface-soft border-lk-border text-lk-ink hover:bg-lk-track'
+                }`}
+              >
+                <span className="w-8 h-8 rounded-xl bg-lk-track flex items-center justify-center">
+                  <Type className="w-4 h-4 text-lk-accent" aria-hidden="true" />
+                </span>
+                <span className="text-[11px] font-semibold truncate max-w-full">Modèles</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (storyType !== 'photo') {
+                    setStoryType('photo');
+                  }
+                  if (activePhotoItem) {
+                    setEditingPhotoIdx(safeActiveIdx);
+                  } else {
+                    photoInputRef.current?.click();
+                  }
+                }}
+                className={`rounded-2xl border py-2.5 px-1.5 flex flex-col items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                  activePhotoItem
+                    ? 'bg-lk-surface-soft border-lk-accent-line/50 text-lk-ink hover:bg-lk-track'
+                    : 'bg-lk-surface-soft border-lk-border text-lk-ink hover:bg-lk-track'
+                }`}
+              >
+                <span className="w-8 h-8 rounded-xl bg-lk-track flex items-center justify-center">
+                  <Sparkles className="w-4 h-4 text-amber-400" aria-hidden="true" />
+                </span>
+                <span className="text-[11px] font-semibold truncate max-w-full">Effets</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => toggleDrawer('music')}
+                className={`rounded-2xl border py-2.5 px-1.5 flex flex-col items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                  activeDrawer === 'music' || storyMusic.videoId
+                    ? 'bg-lk-accent-tint/15 border-lk-accent-line text-lk-accent'
+                    : 'bg-lk-surface-soft border-lk-border text-lk-ink hover:bg-lk-track'
+                }`}
+              >
+                <span className="relative w-8 h-8 rounded-xl bg-lk-track flex items-center justify-center">
+                  <Music2 className="w-4 h-4 text-rose-400" aria-hidden="true" />
+                  {storyMusic.videoId && (
+                    <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-lk-accent" />
+                  )}
+                </span>
+                <span className="text-[11px] font-semibold truncate max-w-full">Musique</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => toggleDrawer('room')}
+                className={`rounded-2xl border py-2.5 px-1.5 flex flex-col items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                  activeDrawer === 'room' || selectedRoom
+                    ? 'bg-lk-accent-tint/15 border-lk-accent-line text-lk-accent'
+                    : 'bg-lk-surface-soft border-lk-border text-lk-ink hover:bg-lk-track'
+                }`}
+              >
+                <span className="relative w-8 h-8 rounded-xl bg-lk-track flex items-center justify-center">
+                  <Building2 className="w-4 h-4 text-emerald-400" aria-hidden="true" />
+                  {selectedRoom && (
+                    <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-lk-accent" />
+                  )}
+                </span>
+                <span className="text-[11px] font-semibold truncate max-w-full">Annonce</span>
+              </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-start">
-              {/* Direct Interactive 9:16 Preview + Queued Photo Strip */}
-              <div className="sm:col-span-5 flex flex-col items-center gap-2.5">
-                <div
-                  role={storyType !== 'text' ? 'button' : undefined}
-                  tabIndex={storyType !== 'text' ? 0 : undefined}
-                  aria-label={
-                    storyType === 'photo'
-                      ? 'Ajouter une ou plusieurs photos'
-                      : storyType === 'video'
-                        ? 'Choisir une vidéo dans vos dossiers'
-                        : undefined
-                  }
-                  onClick={() => {
-                    if (processingMedia) return;
-                    if (storyType === 'photo') photoInputRef.current?.click();
-                    else if (storyType === 'video') videoInputRef.current?.click();
-                  }}
-                  onKeyDown={(e) => {
-                    if (storyType === 'text' || processingMedia) return;
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      if (storyType === 'photo') photoInputRef.current?.click();
-                      else if (storyType === 'video') videoInputRef.current?.click();
+            {/* Expandable Drawers (Music / Color / Linked Room) */}
+            {activeDrawer === 'music' && (
+              <div className="mx-3 mb-2 p-3 rounded-2xl border border-lk-border bg-lk-surface-soft space-y-2.5">
+                <StoryYouTubePicker
+                  value={storyMusic}
+                  onChange={setStoryMusic}
+                  theme="light"
+                  onPhoneError={(msg) => {
+                    if (msg) {
+                      setDetectedSources((prev) => ({ ...prev, text: true }));
+                      setErrorMsg(msg);
                     }
                   }}
-                  className={`relative w-full max-w-[215px] aspect-[9/16] rounded-3xl overflow-hidden shadow-lg border border-lk-border ${currentBg.gradientClass} flex flex-col justify-between ${
-                    storyType !== 'text'
-                      ? 'cursor-pointer hover:ring-2 hover:ring-lk-accent-line/60 active:scale-[0.99] transition-all'
-                      : ''
-                  }`}
+                />
+                {!storyMusic.videoId && (
+                  <select
+                    value={musicLabel}
+                    onChange={(e) => setMusicLabel(e.target.value)}
+                    aria-label="Étiquette d’ambiance"
+                    className="w-full min-h-[38px] px-3 py-1.5 rounded-xl border border-lk-border bg-lk-canvas-alt text-xs text-lk-ink focus:outline-none focus:border-lk-accent-line"
+                  >
+                    {STORY_MUSIC_TAGS.map((tag) => (
+                      <option key={tag} value={tag}>
+                        {tag}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            )}
+
+            {activeDrawer === 'color' && (
+              <div className="mx-3 mb-2 p-2.5 rounded-2xl border border-lk-border bg-lk-surface-soft flex flex-wrap items-center gap-2">
+                {(Object.keys(STORY_BG_STYLES) as StoryBgStyle[]).map((key) => {
+                  const preset = STORY_BG_STYLES[key];
+                  const active = bgStyle === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setBgStyle(key)}
+                      className={`px-2.5 py-1.5 rounded-full border text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                        active
+                          ? 'border-lk-accent-line bg-lk-track text-lk-ink'
+                          : 'border-lk-border bg-lk-surface text-lk-ink-muted'
+                      }`}
+                    >
+                      <span
+                        className="w-3.5 h-3.5 rounded-full shrink-0"
+                        style={{ backgroundColor: preset.swatchHex }}
+                      />
+                      <span>{preset.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {activeDrawer === 'room' && (
+              <div className="mx-3 mb-2 p-2.5 rounded-2xl border border-lk-border bg-lk-surface-soft">
+                <select
+                  value={selectedRoomId}
+                  onChange={(e) => setSelectedRoomId(e.target.value)}
+                  aria-label="Associer une annonce"
+                  className="w-full min-h-[40px] px-3 py-1.5 rounded-xl border border-lk-border bg-lk-canvas-alt text-xs text-lk-ink focus:outline-none focus:border-lk-accent-line"
                 >
-                  {storyType === 'photo' && activePhotoItem ? (
-                    <img
-                      src={activePhotoItem.dataUrl}
-                      alt={`Aperçu photo ${safeActiveIdx + 1}`}
-                      className="absolute inset-0 w-full h-full object-cover"
-                    />
-                  ) : storyType === 'video' && activeVideoUrl ? (
-                    <video
-                      src={activeVideoUrl}
-                      className="absolute inset-0 w-full h-full object-cover"
-                      autoPlay
-                      muted
-                      loop
-                      playsInline
-                    />
-                  ) : null}
+                  <option value="">Aucune annonce associée</option>
+                  {selectableRooms.map((room) => (
+                    <option key={room.id} value={room.id}>
+                      {room.title} · {formatFcfa(room.priceMonthFcfa)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
-                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/45 via-transparent to-black/70" />
-
-                  {/* Top Progress & Music Badge */}
-                  <div className="relative z-10 p-2.5 space-y-1.5">
-                    {storyType === 'photo' && photoItems.length > 1 ? (
-                      <div className="flex items-center gap-1">
-                        {photoItems.map((item, idx) => (
-                          <div
-                            key={`seg-${item.id}`}
-                            className="flex-1 h-1 rounded-full bg-white/35 overflow-hidden"
-                          >
-                            <div
-                              className={`h-full rounded-full ${
-                                idx <= safeActiveIdx ? 'w-full bg-white' : 'w-0'
-                              }`}
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="h-1 w-full rounded-full bg-white/35 overflow-hidden">
-                        <div className="h-full w-2/3 bg-white rounded-full" />
-                      </div>
-                    )}
-                    <div className="flex items-center justify-between gap-1.5">
-                      {storyMusic.videoId ? (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setActiveDrawer('music');
-                          }}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/60 text-white text-[10px] font-medium max-w-full cursor-pointer"
-                        >
-                          <Music2 className="w-3 h-3 text-[#FDE68A] shrink-0" aria-hidden="true" />
-                          <span className="truncate">{storyMusic.title || 'Musique'}</span>
-                          <span className="text-[#FDE68A] tabular-nums shrink-0">
-                            {storyMusic.startSec > 0
-                              ? `· ${formatSecondsMmSs(storyMusic.startSec)}–${formatSecondsMmSs(
-                                  storyMusic.startSec + (storyMusic.durationSec || 20)
-                                )}`
-                              : `· ${storyMusic.durationSec || 20}s`}
-                          </span>
-                        </button>
-                      ) : (
-                        <span />
+            {/* Instagram "Récents v" + "Sélectionner" Bar */}
+            <div className="px-3.5 py-2 flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                {(
+                  [
+                    { id: 'photo', label: photoItems.length > 0 ? `Récents (${photoItems.length}/${MAX_STORY_PHOTOS_BATCH})` : 'Récents' },
+                    { id: 'video', label: 'Vidéo' },
+                    { id: 'text', label: 'Texte' },
+                  ] as const
+                ).map(({ id, label }) => {
+                  const active = storyType === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => {
+                        setStoryType(id);
+                        setErrorMsg(null);
+                        if (id === 'text') setActiveDrawer('none');
+                      }}
+                      className={`min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-sm font-bold transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
+                        active
+                          ? 'text-lk-ink'
+                          : 'text-lk-ink-muted hover:text-lk-ink'
+                      }`}
+                    >
+                      <span>{label}</span>
+                      {id === 'photo' && (
+                        <ChevronDown className="w-4 h-4 opacity-80" aria-hidden="true" />
                       )}
-                      {storyType === 'photo' && activePhotoItem && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setEditingPhotoIdx(safeActiveIdx);
-                          }}
-                          aria-label="Retoucher cette photo et ajouter la musique"
-                          className="w-8 h-8 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center shrink-0 cursor-pointer"
-                        >
-                          <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Center Prompt / Text */}
-                  <div className="relative z-10 px-3 text-center flex-1 flex items-center justify-center">
-                    {storyType === 'text' ? (
-                      <p className="font-display text-base font-bold text-white leading-snug break-words drop-shadow">
-                        {caption.trim() || 'Votre texte ici…'}
-                      </p>
-                    ) : (storyType === 'photo' && photoItems.length === 0) ||
-                      (storyType === 'video' && !activeVideoUrl) ? (
-                      <div className="text-white/95 text-[11.5px] space-y-1.5 px-2">
-                        {storyType === 'photo' ? (
-                          <ImagePlus className="w-8 h-8 mx-auto text-[#FDE68A]" aria-hidden="true" />
-                        ) : (
-                          <Video className="w-8 h-8 mx-auto text-[#FDE68A]" aria-hidden="true" />
-                        )}
-                        <p className="font-semibold leading-snug">
-                          {storyType === 'photo'
-                            ? 'Touchez pour choisir une ou plusieurs photos'
-                            : 'Touchez pour choisir une vidéo'}
-                        </p>
-                      </div>
-                    ) : null}
-                  </div>
-
-                  {/* Bottom Caption / Room */}
-                  <div className="relative z-10 p-2.5 space-y-1.5">
-                    {storyType !== 'text' && caption.trim() && (
-                      <p className="text-[11px] text-white font-medium leading-snug drop-shadow line-clamp-2">
-                        {caption.trim()}
-                      </p>
-                    )}
-                    {selectedRoom && (
-                      <div className="px-2 py-1 rounded-lg bg-lk-surface/92 border border-lk-border text-lk-ink flex items-center gap-1.5 shadow">
-                        <Building2 className="w-3 h-3 text-lk-accent shrink-0" aria-hidden="true" />
-                        <p className="text-[9.5px] font-bold truncate flex-1">{selectedRoom.title}</p>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Queued Photos Strip (add/remove/select/edit BEFORE publishing) */}
-                {storyType === 'photo' && photoItems.length > 0 && (
-                  <div className="w-full max-w-[235px] flex items-center justify-center gap-1.5 overflow-x-auto py-1 px-0.5">
-                    {photoItems.map((item, idx) => {
-                      const active = idx === safeActiveIdx;
-                      return (
-                        <div key={item.id} className="relative shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => setActivePhotoIdx(idx)}
-                              className={`w-11 h-14 rounded-lg overflow-hidden border-2 transition cursor-pointer ${
-                                active
-                                  ? 'border-lk-accent-line ring-2 ring-lk-accent-line/25'
-                                  : 'border-lk-border opacity-80 hover:opacity-100'
-                              }`}
-                              aria-label={`Sélectionner la photo ${idx + 1}`}
-                            >
-                              <img
-                                src={item.dataUrl}
-                                alt={`Photo ${idx + 1}`}
-                                className="w-full h-full object-cover"
-                              />
-                              <span className="absolute bottom-0.5 left-0.5 px-1 rounded bg-black/65 text-white text-[9px] font-bold tabular-nums">
-                                {idx + 1}
-                              </span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleRemovePhotoAt(idx)}
-                              aria-label={`Retirer la photo ${idx + 1}`}
-                              className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-lk-track border border-lk-border text-white flex items-center justify-center shadow cursor-pointer hover:bg-[#991B1B]"
-                            >
-                              <X className="w-2.5 h-2.5" />
-                            </button>
-                          </div>
-                        );
-                      })}
-                      {photoItems.length < MAX_STORY_PHOTOS_BATCH && (
-                        <button
-                          type="button"
-                          disabled={processingMedia}
-                          onClick={() => photoInputRef.current?.click()}
-                          title="Ajouter une autre photo sans publier"
-                          aria-label="Ajouter une autre photo"
-                          className="w-11 h-14 rounded-lg border-2 border-dashed border-lk-accent-line/45 hover:border-lk-accent-line bg-lk-accent-tint/10 text-lk-accent flex flex-col items-center justify-center gap-0.5 shrink-0 cursor-pointer"
-                        >
-                          <Plus className="w-4 h-4" aria-hidden="true" />
-                          <span className="text-[8.5px] font-bold">Photo</span>
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Quick Camera / Add / Retouch Row */}
-                  {storyType === 'photo' && (
-                    <div className="flex flex-wrap items-center justify-center gap-1.5">
-                      <button
-                        type="button"
-                        disabled={processingMedia}
-                        onClick={() => cameraPhotoInputRef.current?.click()}
-                        className="px-2.5 py-1.5 rounded-lg bg-lk-track hover:bg-lk-track-hover text-[11px] font-semibold text-lk-ink inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <Camera className="w-3.5 h-3.5 text-lk-accent" aria-hidden="true" />
-                        <span>Caméra</span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={processingMedia || photoItems.length >= MAX_STORY_PHOTOS_BATCH}
-                        onClick={() => photoInputRef.current?.click()}
-                        className="px-2.5 py-1.5 rounded-lg bg-lk-track hover:bg-lk-track-hover text-[11px] font-semibold text-lk-ink inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                      >
-                        <Plus className="w-3.5 h-3.5 text-lk-accent" aria-hidden="true" />
-                        <span>{photoItems.length > 0 ? 'Ajouter' : 'Choisir'}</span>
-                      </button>
-                      {activePhotoItem && (
-                        <button
-                          type="button"
-                          onClick={() => setEditingPhotoIdx(safeActiveIdx)}
-                          className="px-2.5 py-1.5 rounded-lg bg-lk-accent-tint/12 hover:bg-lk-accent-tint/20 border border-lk-accent-line/25 text-[11px] font-semibold text-lk-accent inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Retoucher</span>
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                  {storyType === 'video' && (
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        disabled={processingMedia}
-                        onClick={() => cameraVideoInputRef.current?.click()}
-                        className="px-2.5 py-1.5 rounded-lg bg-lk-track hover:bg-lk-track-hover text-[11px] font-semibold text-lk-ink inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <Camera className="w-3.5 h-3.5 text-lk-accent" aria-hidden="true" />
-                        <span>Filmer</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setShowVideoLinkInput((v) => !v)}
-                        className="px-2.5 py-1.5 rounded-lg bg-lk-track hover:bg-lk-track-hover text-[11px] font-semibold text-lk-ink-muted cursor-pointer"
-                      >
-                        {showVideoLinkInput ? 'Masquer lien' : 'Lien HTTPS'}
-                      </button>
-                    </div>
-                  )}
+                    </button>
+                  );
+                })}
               </div>
 
-              {/* Simplified Right Column */}
-              <div className="sm:col-span-7 space-y-3">
-                {storyType === 'photo' && photoItems.length > 1 && (
-                  <p className="text-[11.5px] font-medium text-lk-accent">
-                    {photoItems.length} photos prêtes · touchez une miniature pour la retoucher
-                  </p>
+              {storyType !== 'text' && (
+                <button
+                  type="button"
+                  disabled={processingMedia || (storyType === 'photo' && photoItems.length >= MAX_STORY_PHOTOS_BATCH)}
+                  onClick={() => {
+                    if (storyType === 'photo') photoInputRef.current?.click();
+                    else videoInputRef.current?.click();
+                  }}
+                  className="min-h-[36px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-lk-border bg-lk-surface-soft hover:bg-lk-track text-xs font-semibold text-lk-ink transition-colors cursor-pointer disabled:opacity-50 shrink-0 whitespace-nowrap"
+                >
+                  <Layers className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{storyType === 'photo' ? 'Sélectionner' : 'Choisir vidéo'}</span>
+                </button>
+              )}
+            </div>
+
+            {/* 3-Column Instagram Gallery / Studio Grid */}
+            {storyType === 'photo' && (
+              <div className="px-0.5 grid grid-cols-3 gap-0.5 shrink-0">
+                {/* Tile 1: Dark Camera Capture Tile */}
+                <button
+                  type="button"
+                  disabled={processingMedia || photoItems.length >= MAX_STORY_PHOTOS_BATCH}
+                  onClick={() => cameraPhotoInputRef.current?.click()}
+                  aria-label="Prendre une photo avec la caméra"
+                  className="aspect-[3/4] bg-[#202328] hover:bg-[#282C33] text-white flex flex-col items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <Camera className="w-8 h-8" aria-hidden="true" />
+                  <span className="text-[11px] font-medium text-white/80">Caméra</span>
+                </button>
+
+                {/* Selected Photos inside the 3-column grid */}
+                {photoItems.map((item, idx) => {
+                  const isSelected = idx === safeActiveIdx;
+                  return (
+                    <div
+                      key={item.id}
+                      className={`relative aspect-[3/4] bg-lk-track overflow-hidden group ${
+                        isSelected ? 'ring-2 ring-inset ring-lk-accent-line' : ''
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setActivePhotoIdx(idx)}
+                        className="w-full h-full block cursor-pointer"
+                        aria-label={`Sélectionner la photo ${idx + 1}`}
+                      >
+                        <img
+                          src={item.dataUrl}
+                          alt={`Photo ${idx + 1}`}
+                          className="w-full h-full object-cover"
+                        />
+                      </button>
+
+                      {/* Instagram Multi-select Order Circle */}
+                      <span
+                        className={`pointer-events-none absolute top-1.5 left-1.5 w-6 h-6 rounded-full text-[11px] font-bold tabular-nums flex items-center justify-center shadow ${
+                          isSelected
+                            ? 'bg-lk-primary text-white border border-white/60'
+                            : 'bg-black/60 text-white border border-white/40'
+                        }`}
+                      >
+                        {idx + 1}
+                      </span>
+
+                      {/* Remove Photo X */}
+                      <button
+                        type="button"
+                        onClick={() => handleRemovePhotoAt(idx)}
+                        aria-label={`Retirer la photo ${idx + 1}`}
+                        className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/70 hover:bg-[#991B1B] text-white flex items-center justify-center border border-white/25 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+
+                      {/* Retouch Button */}
+                      <button
+                        type="button"
+                        onClick={() => setEditingPhotoIdx(idx)}
+                        aria-label={`Retoucher la photo ${idx + 1}`}
+                        className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 px-2 py-1 rounded-full bg-black/70 hover:bg-black/90 text-white text-[10px] font-semibold border border-white/20 cursor-pointer"
+                      >
+                        <Pencil className="w-3 h-3" aria-hidden="true" />
+                        <span>Retoucher</span>
+                      </button>
+                    </div>
+                  );
+                })}
+
+                {/* Empty / Add More Tiles matching 3-column Instagram gallery */}
+                {photoItems.length < MAX_STORY_PHOTOS_BATCH && (
+                  <button
+                    type="button"
+                    disabled={processingMedia}
+                    onClick={() => photoInputRef.current?.click()}
+                    className="aspect-[3/4] bg-lk-surface-soft hover:bg-lk-track border border-dashed border-lk-border text-lk-ink flex flex-col items-center justify-center gap-1.5 p-2 text-center cursor-pointer disabled:opacity-50"
+                  >
+                    <ImagePlus className="w-7 h-7 text-lk-accent" aria-hidden="true" />
+                    <span className="text-[11px] font-semibold leading-tight">
+                      {photoItems.length === 0 ? 'Galerie' : 'Ajouter'}
+                    </span>
+                  </button>
                 )}
 
-                {storyType === 'video' && showVideoLinkInput && (
+                {photoItems.length === 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStoryType('text');
+                      setActiveDrawer('none');
+                    }}
+                    className={`aspect-[3/4] ${currentBg.gradientClass} text-white flex flex-col items-center justify-center gap-1.5 p-2 text-center cursor-pointer`}
+                  >
+                    <Type className="w-7 h-7" aria-hidden="true" />
+                    <span className="text-[11px] font-semibold leading-tight drop-shadow">
+                      Story Texte
+                    </span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* Video Mode Stage */}
+            {storyType === 'video' && (
+              <div className="px-3 space-y-2.5">
+                <div className="grid grid-cols-3 gap-1">
+                  <button
+                    type="button"
+                    disabled={processingMedia}
+                    onClick={() => cameraVideoInputRef.current?.click()}
+                    className="aspect-[3/4] rounded-xl bg-[#202328] hover:bg-[#282C33] text-white flex flex-col items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Camera className="w-7 h-7" aria-hidden="true" />
+                    <span className="text-[11px] font-semibold">Filmer</span>
+                  </button>
+
+                  {activeVideoUrl ? (
+                    <div className="col-span-2 relative aspect-[3/2] rounded-xl overflow-hidden bg-black border border-lk-border">
+                      <video
+                        src={activeVideoUrl}
+                        className="w-full h-full object-cover"
+                        autoPlay
+                        muted
+                        loop
+                        playsInline
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setVideoDataUrl('');
+                          setVideoHttpsInput('');
+                          setVideoDurationSec(0);
+                        }}
+                        aria-label="Retirer la vidéo"
+                        className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/75 text-white flex items-center justify-center cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={processingMedia}
+                      onClick={() => videoInputRef.current?.click()}
+                      className="col-span-2 rounded-xl bg-lk-surface-soft hover:bg-lk-track border border-dashed border-lk-border text-lk-ink flex flex-col items-center justify-center gap-1.5 p-4 cursor-pointer"
+                    >
+                      <Video className="w-7 h-7 text-lk-accent" aria-hidden="true" />
+                      <span className="text-xs font-semibold">
+                        Importer une courte vidéo (30s max)
+                      </span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowVideoLinkInput((v) => !v)}
+                    className="text-xs font-semibold text-lk-accent hover:underline cursor-pointer"
+                  >
+                    {showVideoLinkInput ? 'Masquer le lien HTTPS' : '+ Ou coller un lien vidéo HTTPS'}
+                  </button>
+                  {videoDataUrl && (
+                    <span className="text-[11px] font-medium text-lk-accent tabular-nums">
+                      Prête ({videoDurationSec || 12} s)
+                    </span>
+                  )}
+                </div>
+
+                {showVideoLinkInput && (
                   <input
                     type="url"
                     value={videoHttpsInput}
@@ -1545,267 +1640,195 @@ export function StoryCreatorModal({
                     className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-lk-border bg-lk-canvas-alt focus:bg-lk-surface text-xs text-lk-ink placeholder:text-lk-ink-subtle focus:outline-none focus:border-lk-accent-line"
                   />
                 )}
+              </div>
+            )}
 
-                {storyType === 'video' && videoDataUrl && (
-                  <div className="flex items-center justify-between text-[11px] text-lk-accent bg-lk-accent-tint/12 border border-lk-accent-line/25 px-3 py-1.5 rounded-xl">
-                    <span>Vidéo prête ({videoDurationSec || 12} s)</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setVideoDataUrl('');
-                        setVideoDurationSec(0);
-                      }}
-                      className="font-semibold underline cursor-pointer"
-                    >
-                      Retirer
-                    </button>
-                  </div>
-                )}
-
-                {/* Caption */}
-                <div>
-                  <textarea
-                    id="story-caption-input"
-                    rows={storyType === 'text' ? 3 : 2}
-                    maxLength={220}
-                    value={caption}
-                    onChange={(e) => handleCaptionInputChange(e.target.value)}
-                    placeholder={
-                      storyType === 'text'
-                        ? 'Écrivez votre message…'
-                        : 'Ajouter une légende (facultatif)…'
-                    }
-                    className="w-full px-3 py-2.5 rounded-xl border border-lk-border bg-lk-canvas-alt focus:bg-lk-surface text-xs sm:text-sm text-lk-ink placeholder:text-lk-ink-subtle focus:outline-none focus:border-lk-accent-line resize-none"
-                  />
-                  {storyType === 'text' && (
-                    <div className="mt-1.5 flex flex-wrap gap-1.5">
-                      {QUICK_TEXT_PROMPTS.map((sample) => (
-                        <button
-                          key={sample}
-                          type="button"
-                          onClick={() => handleCaptionInputChange(sample)}
-                          className="px-2 py-1 rounded-lg bg-lk-surface-soft hover:bg-lk-track border border-lk-border text-[10.5px] text-lk-ink cursor-pointer"
-                        >
-                          <Sparkles className="w-3 h-3 inline mr-1 text-lk-accent" aria-hidden="true" />
-                          {sample}
-                        </button>
-                      ))}
+            {/* Text Mode Stage */}
+            {storyType === 'text' && (
+              <div className="px-3 space-y-2.5">
+                <div
+                  className={`relative rounded-2xl overflow-hidden ${currentBg.gradientClass} p-5 min-h-[160px] flex flex-col items-center justify-center text-center shadow-inner`}
+                >
+                  <p className="font-display text-lg font-bold text-white leading-snug break-words drop-shadow">
+                    {caption.trim() || 'Votre message ici…'}
+                  </p>
+                  {selectedRoom && (
+                    <div className="mt-3 px-2.5 py-1 rounded-lg bg-lk-surface/92 border border-lk-border text-lk-ink flex items-center gap-1.5 shadow">
+                      <Building2 className="w-3 h-3 text-lk-accent shrink-0" aria-hidden="true" />
+                      <span className="text-[10.5px] font-bold truncate">{selectedRoom.title}</span>
                     </div>
                   )}
                 </div>
 
-                {/* Colors shown directly for Text stories */}
-                {storyType === 'text' && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    {(Object.keys(STORY_BG_STYLES) as StoryBgStyle[]).map((key) => {
-                      const preset = STORY_BG_STYLES[key];
-                      const active = bgStyle === key;
-                      return (
-                        <button
-                          key={key}
-                          type="button"
-                          onClick={() => setBgStyle(key)}
-                          title={preset.label}
-                          className={`w-9 h-9 rounded-full border-2 transition cursor-pointer ${
-                            active ? 'border-lk-accent scale-110 shadow' : 'border-lk-border shadow-sm'
-                          }`}
-                          style={{ backgroundColor: preset.swatchHex }}
-                          aria-label={preset.label}
-                        />
-                      );
-                    })}
-                  </div>
-                )}
-
-                {/* Compact Progressive-Disclosure Option Chips */}
                 <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => toggleDrawer('music')}
-                    className={`min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors cursor-pointer max-w-full ${
-                      activeDrawer === 'music' || storyMusic.videoId
-                        ? 'border-lk-accent-line bg-lk-accent-tint/15 text-lk-accent'
-                        : 'border-lk-border bg-lk-surface-soft text-lk-ink hover:bg-lk-track'
-                    }`}
-                  >
-                    <Music2 className="w-3.5 h-3.5 text-lk-danger-border shrink-0" aria-hidden="true" />
-                    <span className="truncate">
-                      {storyMusic.videoId
-                        ? `${storyMusic.title || 'Musique'} · ${storyMusic.durationSec || 20}s`
-                        : 'Musique YouTube'}
-                    </span>
-                  </button>
+                  {(Object.keys(STORY_BG_STYLES) as StoryBgStyle[]).map((key) => {
+                    const preset = STORY_BG_STYLES[key];
+                    const active = bgStyle === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setBgStyle(key)}
+                        title={preset.label}
+                        className={`w-8 h-8 rounded-full border-2 transition cursor-pointer ${
+                          active ? 'border-lk-accent scale-110 shadow' : 'border-lk-border shadow-sm'
+                        }`}
+                        style={{ backgroundColor: preset.swatchHex }}
+                        aria-label={preset.label}
+                      />
+                    );
+                  })}
+                </div>
 
-                  {storyType !== 'text' && (
+                <div className="flex flex-wrap gap-1.5">
+                  {QUICK_TEXT_PROMPTS.map((sample) => (
+                    <button
+                      key={sample}
+                      type="button"
+                      onClick={() => handleCaptionInputChange(sample)}
+                      className="px-2.5 py-1 rounded-lg bg-lk-surface-soft hover:bg-lk-track border border-lk-border text-[11px] text-lk-ink cursor-pointer"
+                    >
+                      <Sparkles className="w-3 h-3 inline mr-1 text-lk-accent" aria-hidden="true" />
+                      {sample}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Caption + Compact Active Badges + Verification Note */}
+            <div className="p-3 space-y-2.5 mt-auto">
+              {(storyMusic.videoId || selectedRoom) && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {storyMusic.videoId && (
                     <button
                       type="button"
-                      onClick={() => toggleDrawer('color')}
-                      className={`min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors cursor-pointer ${
-                        activeDrawer === 'color'
-                          ? 'border-lk-accent-line bg-lk-accent-tint/15 text-lk-accent'
-                          : 'border-lk-border bg-lk-surface-soft text-lk-ink hover:bg-lk-track'
-                      }`}
+                      onClick={() => toggleDrawer('music')}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-lk-surface-soft border border-lk-border text-[11px] font-semibold text-lk-ink cursor-pointer max-w-full"
                     >
-                      <Palette className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      <span>Fond</span>
+                      <Music2 className="w-3.5 h-3.5 text-rose-400 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{storyMusic.title || 'Musique'}</span>
                     </button>
                   )}
-
-                  <button
-                    type="button"
-                    onClick={() => toggleDrawer('room')}
-                    className={`min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors cursor-pointer max-w-full ${
-                      activeDrawer === 'room' || selectedRoom
-                        ? 'border-lk-accent-line bg-lk-accent-tint/15 text-lk-accent'
-                        : 'border-lk-border bg-lk-surface-soft text-lk-ink hover:bg-lk-track'
-                    }`}
-                  >
-                    <Building2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    <span className="truncate">
-                      {selectedRoom ? selectedRoom.title : 'Annonce'}
-                    </span>
-                  </button>
-                </div>
-
-                {/* Expanded Optional Drawer */}
-                {activeDrawer === 'music' && (
-                  <div className="p-3 rounded-2xl border border-lk-border bg-lk-surface-soft space-y-2.5">
-                    <StoryYouTubePicker
-                      value={storyMusic}
-                      onChange={setStoryMusic}
-                      theme="light"
-                      onPhoneError={(msg) => {
-                        if (msg) {
-                          setDetectedSources((prev) => ({ ...prev, text: true }));
-                          setErrorMsg(msg);
-                        }
-                      }}
-                    />
-                    {!storyMusic.videoId && (
-                      <select
-                        value={musicLabel}
-                        onChange={(e) => setMusicLabel(e.target.value)}
-                        aria-label="Étiquette d’ambiance"
-                        className="w-full min-h-[38px] px-3 py-1.5 rounded-xl border border-lk-border bg-lk-canvas-alt text-xs text-lk-ink focus:outline-none focus:border-lk-accent-line"
-                      >
-                        {STORY_MUSIC_TAGS.map((tag) => (
-                          <option key={tag} value={tag}>
-                            {tag}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                  </div>
-                )}
-
-                {activeDrawer === 'color' && storyType !== 'text' && (
-                  <div className="p-2.5 rounded-xl border border-lk-border bg-lk-surface-soft flex flex-wrap items-center gap-2">
-                    {(Object.keys(STORY_BG_STYLES) as StoryBgStyle[]).map((key) => {
-                      const preset = STORY_BG_STYLES[key];
-                      const active = bgStyle === key;
-                      return (
-                        <button
-                          key={key}
-                          type="button"
-                          onClick={() => setBgStyle(key)}
-                          className={`px-2.5 py-1.5 rounded-full border text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
-                            active
-                              ? 'border-lk-accent-line bg-lk-track text-lk-ink'
-                              : 'border-lk-border bg-lk-surface text-lk-ink-muted'
-                          }`}
-                        >
-                          <span
-                            className="w-3.5 h-3.5 rounded-full shrink-0"
-                            style={{ backgroundColor: preset.swatchHex }}
-                          />
-                          <span>{preset.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {activeDrawer === 'room' && (
-                  <div className="p-2.5 rounded-xl border border-lk-border bg-lk-surface-soft">
-                    <select
-                      value={selectedRoomId}
-                      onChange={(e) => setSelectedRoomId(e.target.value)}
-                      aria-label="Associer une annonce"
-                      className="w-full min-h-[40px] px-3 py-1.5 rounded-xl border border-lk-border bg-lk-canvas-alt text-xs text-lk-ink focus:outline-none focus:border-lk-accent-line"
+                  {selectedRoom && (
+                    <button
+                      type="button"
+                      onClick={() => toggleDrawer('room')}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-lk-surface-soft border border-lk-border text-[11px] font-semibold text-lk-ink cursor-pointer max-w-full"
                     >
-                      <option value="">Aucune annonce associée</option>
-                      {selectableRooms.map((room) => (
-                        <option key={room.id} value={room.id}>
-                          {room.title} · {formatFcfa(room.priceMonthFcfa)}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-
-                {/* Compact Security Notice */}
-                <div className="flex items-center gap-1.5 text-[10.5px] text-lk-ink-muted">
-                  <ShieldCheck className="w-3.5 h-3.5 text-lk-accent shrink-0" aria-hidden="true" />
-                  <span>
-                    {analyzingMedia
-                      ? 'Vérification en cours…'
-                      : 'Sans numéro personnel sur la story.'}
-                  </span>
+                      <Building2 className="w-3.5 h-3.5 text-lk-accent shrink-0" aria-hidden="true" />
+                      <span className="truncate">{selectedRoom.title}</span>
+                    </button>
+                  )}
                 </div>
+              )}
 
-                {errorMsg && (
-                  <div
-                    role="alert"
-                    className="px-3 py-2.5 rounded-xl bg-lk-danger-bg/80 border border-lk-danger-border/35 text-xs font-medium text-lk-danger-text space-y-1"
-                  >
-                    {(detectedSources.photo || detectedSources.video || detectedSources.text) && (
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <ShieldAlert className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        <span className="font-bold">Numéro détecté</span>
-                        {detectedSources.photo && <span>(photo)</span>}
-                        {detectedSources.video && <span>(vidéo)</span>}
-                        {detectedSources.text && <span>(texte)</span>}
-                      </div>
-                    )}
-                    <p className="leading-snug">{errorMsg}</p>
-                  </div>
-                )}
+              <textarea
+                id="story-caption-input"
+                rows={storyType === 'text' ? 3 : 2}
+                maxLength={220}
+                value={caption}
+                onChange={(e) => handleCaptionInputChange(e.target.value)}
+                placeholder={
+                  storyType === 'text'
+                    ? 'Écrivez votre message…'
+                    : 'Ajouter une légende (facultatif)…'
+                }
+                className="w-full px-3 py-2 rounded-xl border border-lk-border bg-lk-surface-soft focus:bg-lk-surface text-xs sm:text-sm text-lk-ink placeholder:text-lk-ink-subtle focus:outline-none focus:border-lk-accent-line resize-none"
+              />
+
+              <div className="flex items-center gap-1.5 text-[10.5px] text-lk-ink-muted">
+                <ShieldCheck className="w-3.5 h-3.5 text-lk-accent shrink-0" aria-hidden="true" />
+                <span>
+                  {analyzingMedia
+                    ? 'Vérification en cours…'
+                    : 'Sans numéro personnel sur la story.'}
+                </span>
               </div>
-            </div>
 
-            {/* Action Bar: Add Another Photo (without publishing) + TikTok Preview Step */}
-            <div className="pt-2 border-t border-lk-border flex flex-wrap items-center justify-end gap-2">
+              {errorMsg && (
+                <div
+                  role="alert"
+                  className="px-3 py-2 rounded-xl bg-lk-danger-bg/80 border border-lk-danger-border/35 text-xs font-medium text-lk-danger-text space-y-1"
+                >
+                  {(detectedSources.photo || detectedSources.video || detectedSources.text) && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <ShieldAlert className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span className="font-bold">Numéro détecté</span>
+                      {detectedSources.photo && <span>(photo)</span>}
+                      {detectedSources.video && <span>(vidéo)</span>}
+                      {detectedSources.text && <span>(texte)</span>}
+                    </div>
+                  )}
+                  <p className="leading-snug">{errorMsg}</p>
+                </div>
+              )}
+            </div>
+          </form>
+
+          {/* Instagram Floating-Style Bottom Bar: [ANNONCE | STORY] Mode Pill + Publish CTA */}
+          <div className="px-3 py-2.5 border-t border-lk-border bg-lk-canvas/95 backdrop-blur-md flex items-center justify-between gap-2.5 shrink-0">
+            {onSwitchToAd ? (
+              <div
+                className="inline-flex items-center p-1 rounded-full bg-[#1C1E22] border border-white/10 shadow-md"
+                role="tablist"
+                aria-label="Mode de publication"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={false}
+                  onClick={() => {
+                    onClose();
+                    onSwitchToAd();
+                  }}
+                  className="min-h-[34px] px-3.5 rounded-full text-[11px] font-bold tracking-wider uppercase text-white/60 hover:text-white transition-colors cursor-pointer"
+                >
+                  Annonce
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={true}
+                  className="min-h-[34px] px-3.5 rounded-full text-[11px] font-bold tracking-wider uppercase bg-white/15 text-white shadow-sm cursor-default"
+                >
+                  Story
+                </button>
+              </div>
+            ) : (
               <button
                 type="button"
                 onClick={onClose}
-                className="min-h-[42px] px-4 rounded-xl border border-lk-border bg-lk-track hover:bg-lk-track-hover text-xs font-semibold text-lk-ink cursor-pointer"
+                className="min-h-[40px] px-3.5 rounded-full border border-lk-border bg-lk-track hover:bg-lk-track-hover text-xs font-semibold text-lk-ink cursor-pointer"
               >
                 Annuler
               </button>
-              <button
-                type="submit"
-                disabled={submitting || processingMedia || verifyingForPreview}
-                className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-5 rounded-xl bg-lk-primary hover:bg-lk-primary-hover border border-lk-accent-line/25 text-white text-xs font-semibold cursor-pointer disabled:opacity-60 shadow-sm"
-              >
-                {processingMedia || verifyingForPreview ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                    <span>{verifyingForPreview ? 'Vérification…' : 'Préparation…'}</span>
-                  </>
-                ) : (
-                  <>
-                    <Send className="w-4 h-4" aria-hidden="true" />
-                    <span>
-                      Publier
-                      {storyType === 'photo' && photoItems.length > 1
-                        ? ` (${photoItems.length})`
-                        : ''}
-                    </span>
-                  </>
-                )}
-              </button>
-            </div>
-          </form>
+            )}
+
+            <button
+              type="submit"
+              form="story-creator-form"
+              disabled={submitting || processingMedia || verifyingForPreview}
+              className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-5 rounded-full bg-lk-primary hover:bg-lk-primary-hover border border-lk-accent-line/25 text-white text-xs font-bold cursor-pointer disabled:opacity-60 shadow-sm ml-auto whitespace-nowrap"
+            >
+              {processingMedia || verifyingForPreview ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                  <span>{verifyingForPreview ? 'Vérification…' : 'Préparation…'}</span>
+                </>
+              ) : (
+                <>
+                  <Send className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>
+                    Suivant
+                    {storyType === 'photo' && photoItems.length > 1
+                      ? ` (${photoItems.length})`
+                      : ''}
+                  </span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
       )}
 
