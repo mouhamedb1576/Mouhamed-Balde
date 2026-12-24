@@ -48,17 +48,17 @@ interface AspectOption {
 }
 
 const LISTING_ASPECT_OPTIONS: AspectOption[] = [
+  { id: 'free', label: 'Libre', ratio: null },
   { id: '4:3', label: '4:3', ratio: 4 / 3 },
   { id: '1:1', label: '1:1', ratio: 1 },
   { id: '16:9', label: '16:9', ratio: 16 / 9 },
-  { id: 'free', label: 'Libre', ratio: null },
 ];
 
 const STORY_ASPECT_OPTIONS: AspectOption[] = [
+  { id: 'free', label: 'Libre', ratio: null },
   { id: '9:16', label: '9:16', ratio: 9 / 16 },
   { id: '4:5', label: '4:5', ratio: 4 / 5 },
   { id: '1:1', label: '1:1', ratio: 1 },
-  { id: 'free', label: 'Libre', ratio: null },
 ];
 
 interface FilterPreset {
@@ -126,16 +126,16 @@ function computeDefaultCropBox(
   targetRatio: number | null
 ): CropBox {
   if (!targetRatio || imgW <= 0 || imgH <= 0) {
-    return { x: 0.04, y: 0.04, w: 0.92, h: 0.92 };
+    return { x: 0, y: 0, w: 1, h: 1 };
   }
   const imgRatio = imgW / imgH;
-  let w = 0.92;
-  let h = 0.92;
+  let w = 1;
+  let h = 1;
   if (imgRatio > targetRatio) {
-    h = 0.92;
+    h = 1;
     w = (h * targetRatio) / imgRatio;
   } else {
-    w = 0.92;
+    w = 1;
     h = (w * imgRatio) / targetRatio;
   }
   w = Math.min(1, Math.max(MIN_CROP_FRAC, w));
@@ -165,10 +165,8 @@ export function PhotoEditorModal({
   const [saving, setSaving] = useState(false);
 
   const aspectOptions = mode === 'story' ? STORY_ASPECT_OPTIONS : LISTING_ASPECT_OPTIONS;
-  const defaultAspectId: AspectPresetId =
-    mode === 'profile' ? '1:1' : mode === 'story' ? '9:16' : '4:3';
-  const defaultAspectRatio: number =
-    mode === 'profile' ? 1 : mode === 'story' ? 9 / 16 : 4 / 3;
+  const defaultAspectId: AspectPresetId = mode === 'profile' ? '1:1' : 'free';
+  const defaultAspectRatio: number | null = mode === 'profile' ? 1 : null;
 
   const [activeTool, setActiveTool] = useState<EditorTool>('crop');
   const [aspectId, setAspectId] = useState<AspectPresetId>(defaultAspectId);
@@ -177,10 +175,10 @@ export function PhotoEditorModal({
   const [brightness, setBrightness] = useState(100);
   const [contrast, setContrast] = useState(100);
   const [saturate, setSaturate] = useState(100);
-  const [cropBox, setCropBox] = useState<CropBox>({ x: 0.05, y: 0.05, w: 0.9, h: 0.9 });
+  const [cropBox, setCropBox] = useState<CropBox>({ x: 0, y: 0, w: 1, h: 1 });
   const [baseCropSize, setBaseCropSize] = useState<{ w: number; h: number }>({
-    w: 0.92,
-    h: 0.92,
+    w: 1,
+    h: 1,
   });
 
   // Drawing state
@@ -195,8 +193,10 @@ export function PhotoEditorModal({
   const [textBackdrop, setTextBackdrop] = useState(true);
   const [selectedTextId, setSelectedTextId] = useState<string | null>(null);
 
+  const stageViewportRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [stageArea, setStageArea] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
 
   const cropDragRef = useRef<{
     handle: DragHandle;
@@ -230,6 +230,40 @@ export function PhotoEditorModal({
     const swap = rotationDeg === 90 || rotationDeg === 270;
     return { w: swap ? natH : natW, h: swap ? natW : natH };
   }, [loadedImg, rotationDeg]);
+
+  // Measure available center viewport so the entire photo fits cleanly with handle padding
+  useEffect(() => {
+    const el = stageViewportRef.current;
+    if (!el || !source) return;
+    const measure = () => {
+      const style = window.getComputedStyle(el);
+      const padX = parseFloat(style.paddingLeft || '0') + parseFloat(style.paddingRight || '0');
+      const padY = parseFloat(style.paddingTop || '0') + parseFloat(style.paddingBottom || '0');
+      const w = Math.max(0, Math.floor(el.clientWidth - padX));
+      const h = Math.max(0, Math.floor(el.clientHeight - padY));
+      setStageArea((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+    };
+    measure();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(measure);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [source, activeTool]);
+
+  const fittedStageSize = useMemo(() => {
+    if (stageArea.w <= 0 || stageArea.h <= 0) return null;
+    const imgRatio = orientedDimensions.w / Math.max(1, orientedDimensions.h);
+    const areaRatio = stageArea.w / stageArea.h;
+    if (areaRatio > imgRatio) {
+      const h = stageArea.h;
+      return { w: Math.max(1, Math.round(h * imgRatio)), h };
+    }
+    const w = stageArea.w;
+    return { w, h: Math.max(1, Math.round(w / imgRatio)) };
+  }, [stageArea, orientedDimensions]);
 
   // Derived zoom level (100%..250%) from current crop box relative to max fit
   const currentZoomPct = useMemo(() => {
@@ -711,7 +745,6 @@ export function PhotoEditorModal({
   };
 
   const handleResetAll = () => {
-    const defaultAspect: AspectPresetId = mode === 'profile' ? '1:1' : '4:3';
     setRotationDeg(0);
     setFlipX(false);
     setBrightness(100);
@@ -763,6 +796,12 @@ export function PhotoEditorModal({
 
   if (!source || typeof document === 'undefined') return null;
 
+  const isCropped =
+    Math.abs(cropBox.w - baseCropSize.w) > 0.015 ||
+    Math.abs(cropBox.h - baseCropSize.h) > 0.015 ||
+    (Math.abs(baseCropSize.w - 1) < 0.01 && cropBox.x > 0.015) ||
+    (Math.abs(baseCropSize.h - 1) < 0.01 && cropBox.y > 0.015);
+
   const hasEdits =
     rotationDeg !== 0 ||
     flipX ||
@@ -771,7 +810,8 @@ export function PhotoEditorModal({
     saturate !== 100 ||
     strokes.length > 0 ||
     textOverlays.length > 0 ||
-    currentZoomPct > 100;
+    currentZoomPct > 100 ||
+    isCropped;
 
   const showSideColorPalette = activeTool === 'draw' || activeTool === 'text';
 
@@ -931,7 +971,10 @@ export function PhotoEditorModal({
       </div>
 
       {/* Center Full-Screen Photo Stage */}
-      <div className="relative flex-1 min-h-0 flex items-center justify-center px-3 py-2 sm:p-5 overflow-hidden bg-black">
+      <div
+        ref={stageViewportRef}
+        className="relative flex-1 min-h-0 flex items-center justify-center p-5 sm:p-7 overflow-hidden bg-black"
+      >
         {/* Floating Instagram-Style Music Pill with Cover Thumbnail */}
         {storyMusic?.value.videoId && loadedImg && !loadError && (
           <button
@@ -1013,20 +1056,44 @@ export function PhotoEditorModal({
             onPointerMove={handleStagePointerMove}
             onPointerUp={handleStagePointerUp}
             onPointerCancel={handleStagePointerUp}
-            className={`relative inline-block max-w-full max-h-full touch-none overflow-hidden rounded-md ${
+            className={`relative touch-none overflow-visible ${
               activeTool === 'draw' ? 'cursor-crosshair' : ''
             }`}
-            style={{
-              aspectRatio: `${orientedDimensions.w} / ${orientedDimensions.h}`,
-              maxHeight: '100%',
-            }}
+            style={
+              fittedStageSize
+                ? { width: `${fittedStageSize.w}px`, height: `${fittedStageSize.h}px` }
+                : {
+                    aspectRatio: `${orientedDimensions.w} / ${orientedDimensions.h}`,
+                    maxWidth: '100%',
+                    maxHeight: '100%',
+                  }
+            }
           >
-            <canvas
-              ref={previewCanvasRef}
-              className="block w-full h-full object-contain pointer-events-none"
-            />
+            {/* Clipped photo canvas + outside dark crop scrim */}
+            <div className="relative w-full h-full overflow-hidden rounded-sm">
+              <canvas
+                ref={previewCanvasRef}
+                className="block w-full h-full pointer-events-none"
+              />
+              <div
+                aria-hidden="true"
+                style={{
+                  left: `${cropBox.x * 100}%`,
+                  top: `${cropBox.y * 100}%`,
+                  width: `${cropBox.w * 100}%`,
+                  height: `${cropBox.h * 100}%`,
+                  boxShadow:
+                    mode === 'profile'
+                      ? '0 0 0 9999px rgba(0, 0, 0, 0.66)'
+                      : '0 0 0 9999px rgba(0, 0, 0, 0.62)',
+                }}
+                className={`pointer-events-none absolute ${
+                  mode === 'profile' ? 'rounded-full' : ''
+                }`}
+              />
+            </div>
 
-            {/* Crop Frame & WhatsApp Circular Profile Cutout */}
+            {/* Crop Frame & Interactive Handles (outside overflow-hidden so edge/corner handles stay unclipped) */}
             {mode === 'profile' ? (
               <div
                 onPointerDown={(e) => handleStartCropDrag(e, 'move')}
@@ -1035,7 +1102,6 @@ export function PhotoEditorModal({
                   top: `${cropBox.y * 100}%`,
                   width: `${cropBox.w * 100}%`,
                   height: `${cropBox.h * 100}%`,
-                  boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.66)',
                 }}
                 className={`absolute rounded-full border-2 ${
                   activeTool === 'crop'
@@ -1073,7 +1139,6 @@ export function PhotoEditorModal({
                   top: `${cropBox.y * 100}%`,
                   width: `${cropBox.w * 100}%`,
                   height: `${cropBox.h * 100}%`,
-                  boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.62)',
                 }}
                 className={`absolute ${
                   activeTool === 'crop'
