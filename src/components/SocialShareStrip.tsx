@@ -179,7 +179,7 @@ export function SocialShareStrip({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div
           className={`inline-flex items-center gap-1.5 text-xs font-semibold ${
-            isDark ? 'text-[#FDE68A]' : 'text-[#13201B]'
+            isDark ? 'text-[#FDE68A]' : 'text-[#ECF7F1]'
           }`}
         >
           <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -193,12 +193,12 @@ export function SocialShareStrip({
             className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${
               isDark
                 ? 'bg-white/10 text-white hover:bg-white/20 border border-white/15'
-                : 'bg-[#E0ECE5] text-[#13201B] hover:bg-[#D3E1D9]'
+                : 'bg-[#163227] text-[#ECF7F1] hover:bg-[#204235] border border-[#204235]'
             }`}
           >
             {copiedLink ? (
               <>
-                <Check className="w-3 h-3" aria-hidden="true" />
+                <Check className="w-3 h-3 text-[#6EE7B7]" aria-hidden="true" />
                 <span>Copié</span>
               </>
             ) : (
@@ -216,7 +216,7 @@ export function SocialShareStrip({
               className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors ${
                 isDark
                   ? 'bg-white/10 text-white hover:bg-white/20 border border-white/15'
-                  : 'bg-[#E0ECE5] text-[#13201B] hover:bg-[#D3E1D9]'
+                  : 'bg-[#163227] text-[#ECF7F1] hover:bg-[#204235] border border-[#204235]'
               }`}
             >
               <Download className="w-3 h-3" aria-hidden="true" />
@@ -254,7 +254,7 @@ export function SocialShareStrip({
           className={`w-full inline-flex items-center justify-center gap-2 min-h-[40px] px-3 py-2 text-xs font-semibold rounded-xl transition-colors cursor-pointer ${
             isDark
               ? 'bg-[#FDE68A] text-[#082B20] hover:bg-[#F6D365]'
-              : 'bg-[#0F4C3A]/10 text-[#0F4C3A] hover:bg-[#0F4C3A]/16 border border-[#0F4C3A]/20'
+              : 'bg-[#10B981]/15 text-[#6EE7B7] hover:bg-[#10B981]/25 border border-[#34D399]/30'
           }`}
         >
           <Share2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -291,7 +291,7 @@ export function SocialShareStrip({
           className={`inline-flex items-center justify-center gap-2 min-h-[42px] px-3 py-2 text-white text-xs font-medium rounded-xl transition-colors cursor-pointer whitespace-nowrap ${
             isDark
               ? 'bg-black/45 hover:bg-black/65 border border-white/15'
-              : 'bg-[#13201B] hover:bg-[#1E322A]'
+              : 'bg-[#193A2E] hover:bg-[#214B3C] border border-[#2A5947]'
           }`}
         >
           <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -320,7 +320,7 @@ export function SocialShareStrip({
           className={`p-3.5 rounded-xl space-y-2.5 text-xs ${
             isDark
               ? 'bg-white/12 border border-white/20 text-white'
-              : 'bg-[#0F4C3A]/8 border border-[#0F4C3A]/20 text-[#13201B]'
+              : 'bg-[#122920] border border-[#204235] text-[#ECF7F1]'
           }`}
         >
           <p className="leading-relaxed">
@@ -359,7 +359,7 @@ export function SocialShareStrip({
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer whitespace-nowrap ${
                 isDark
                   ? 'bg-[#FDE68A] text-[#082B20] hover:bg-[#F6D365]'
-                  : 'bg-[#0F4C3A] text-white hover:bg-[#0B3A2C]'
+                  : 'bg-[#146B52] text-white hover:bg-[#198264] border border-[#34D399]/25'
               }`}
             >
               <ImageIcon className="w-3.5 h-3.5" aria-hidden="true" />
@@ -372,12 +372,12 @@ export function SocialShareStrip({
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer whitespace-nowrap ${
                 isDark
                   ? 'bg-white/15 text-white hover:bg-white/25'
-                  : 'bg-[#FFFFFF] border border-[#D3E1D9] text-[#13201B] hover:bg-[#ECF3EF]'
+                  : 'bg-[#0E2019] border border-[#204235] text-[#ECF7F1] hover:bg-[#163227]'
               }`}
             >
               {copiedPromo ? (
                 <>
-                  <Check className="w-3.5 h-3.5 text-[#15803D]" aria-hidden="true" />
+                  <Check className="w-3.5 h-3.5 text-[#4ADE80]" aria-hidden="true" />
                   <span>Texte copié !</span>
                 </>
               ) : (
@@ -393,7 +393,7 @@ export function SocialShareStrip({
               target="_blank"
               rel="noopener noreferrer"
               className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold hover:underline whitespace-nowrap shrink-0 ${
-                isDark ? 'text-[#FDE68A]' : 'text-[#0F4C3A]'
+                isDark ? 'text-[#FDE68A]' : 'text-[#6EE7B7]'
               }`}
             >
               <span>Ouvrir {socialNotice.network}</span>

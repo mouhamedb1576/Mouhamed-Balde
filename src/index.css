@@ -15,8 +15,9 @@
   }
 
   body {
-    background-color: #ECF3EF;
-    color: #13201B;
+    background-color: #07130E;
+    color: #ECF7F1;
+    color-scheme: dark;
     padding-bottom: env(safe-area-inset-bottom);
   }
 
@@ -36,12 +37,12 @@
   }
 
   ::selection {
-    background-color: rgba(15, 76, 58, 0.18);
-    color: #0B3A2C;
+    background-color: rgba(52, 211, 153, 0.25);
+    color: #ECF7F1;
   }
 
   :focus-visible {
-    outline: 2px solid rgba(15, 76, 58, 0.65);
+    outline: 2px solid rgba(52, 211, 153, 0.78);
     outline-offset: 2px;
   }
 
@@ -70,7 +71,7 @@
   overscroll-behavior-y: contain;
   touch-action: pan-x pan-y;
   scrollbar-width: thin;
-  scrollbar-color: rgba(15, 76, 58, 0.24) transparent;
+  scrollbar-color: rgba(110, 231, 183, 0.26) transparent;
 }
 
 .feed-glide-scroll::-webkit-scrollbar {
@@ -82,12 +83,12 @@
 }
 
 .feed-glide-scroll::-webkit-scrollbar-thumb {
-  background-color: rgba(15, 76, 58, 0.24);
+  background-color: rgba(110, 231, 183, 0.26);
   border-radius: 9999px;
 }
 
 .feed-glide-scroll::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(15, 76, 58, 0.44);
+  background-color: rgba(110, 231, 183, 0.45);
 }
 
 @keyframes brandSheen {

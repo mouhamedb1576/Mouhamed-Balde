@@ -271,7 +271,7 @@ export function FacebookFeedPost({
     <article
       ref={postRef}
       id={isFirstPost ? 'first-feed-post' : undefined}
-      className="bg-[#FFFFFF] border border-[#D3E1D9] rounded-2xl overflow-hidden shadow-[0_2px_12px_rgba(19,32,27,0.05)]"
+      className="bg-[#0E2019] border border-[#204235] rounded-2xl overflow-hidden shadow-[0_6px_24px_rgba(0,0,0,0.45)]"
     >
       {/* Branded Listing Header (matches top page header with logo background) */}
       <div className="relative overflow-hidden bg-[#0B3A2C] border-b border-[#FDE68A]/35 px-4 sm:px-5 pt-3.5 pb-3.5 flex items-center justify-between gap-3">
@@ -359,10 +359,10 @@ export function FacebookFeedPost({
 
       {/* Subtle behavioral context strip */}
       {recommendationReason && (
-        <div className="px-4 sm:px-5 py-1.5 bg-[#F3F8F5] border-b border-[#D3E1D9] flex items-center justify-between gap-2 text-[11px] font-medium text-[#0F4C3A]">
+        <div className="px-4 sm:px-5 py-1.5 bg-[#122920] border-b border-[#204235] flex items-center justify-between gap-2 text-[11px] font-medium text-[#6EE7B7]">
           <span className="truncate">{recommendationReason}</span>
           {isRecent && (
-            <span className="font-semibold text-[#8C3B2B] shrink-0 whitespace-nowrap">
+            <span className="font-semibold text-[#FDE68A] shrink-0 whitespace-nowrap">
               Nouveau
             </span>
           )}
@@ -376,18 +376,18 @@ export function FacebookFeedPost({
           onClick={() => onInspect(room)}
           className="block w-full text-left cursor-pointer group/title"
         >
-          <h3 className="text-base sm:text-lg font-bold text-[#13201B] leading-snug group-hover/title:text-[#0F4C3A] transition-colors">
+          <h3 className="text-base sm:text-lg font-bold text-[#ECF7F1] leading-snug group-hover/title:text-[#6EE7B7] transition-colors">
             {room.title}
           </h3>
         </button>
 
-        <div className="text-sm sm:text-[15px] text-[#13201B]/90 leading-relaxed">
+        <div className="text-sm sm:text-[15px] text-[#ECF7F1]/88 leading-relaxed">
           <p className={expandedText ? '' : 'line-clamp-3'}>{room.description}</p>
           {hasLongDesc && (
             <button
               type="button"
               onClick={() => setExpandedText((v) => !v)}
-              className="mt-0.5 text-xs font-semibold text-[#0F4C3A] hover:underline cursor-pointer"
+              className="mt-0.5 text-xs font-semibold text-[#6EE7B7] hover:underline cursor-pointer"
             >
               {expandedText ? 'Voir moins' : 'Voir plus'}
             </button>
@@ -395,13 +395,13 @@ export function FacebookFeedPost({
         </div>
 
         {/* Clean Unboxed Price & Specs Row */}
-        <div className="pt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs sm:text-[13px] text-[#4B5D55] tabular-nums">
-          <span className="font-mono text-lg sm:text-xl font-bold text-[#0F4C3A]">
+        <div className="pt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs sm:text-[13px] text-[#A3BEB1] tabular-nums">
+          <span className="font-mono text-lg sm:text-xl font-bold text-[#6EE7B7]">
             {formatFcfa(room.priceMonthFcfa)}
-            <span className="text-xs font-sans font-medium text-[#4B5D55]"> / mois</span>
+            <span className="text-xs font-sans font-medium text-[#A3BEB1]"> / mois</span>
           </span>
           {room.priceNightFcfa > 0 && (
-            <span className="font-mono text-xs sm:text-sm font-semibold text-[#13201B]">
+            <span className="font-mono text-xs sm:text-sm font-semibold text-[#ECF7F1]">
               {formatFcfa(room.priceNightFcfa)} / nuit
             </span>
           )}
@@ -426,7 +426,7 @@ export function FacebookFeedPost({
 
       {/* Edge-to-edge Facebook Media Stage (swipe strictly inside the photo area) */}
       <div
-        className={`relative aspect-[4/4] sm:aspect-[4/3] w-full bg-[#14171A] overflow-hidden border-y border-[#D3E1D9] touch-pan-y select-none ${
+        className={`relative aspect-[4/4] sm:aspect-[4/3] w-full bg-[#07130E] overflow-hidden border-y border-[#204235] touch-pan-y select-none ${
           totalPhotos > 1 ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : ''
         }`}
         {...swipeHandlers}
@@ -614,12 +614,12 @@ export function FacebookFeedPost({
 
       {/* Admin-only quick landlord bar */}
       {isAdmin && (hasLandlordPhone || canAdminChatOwner) && (
-        <div className="px-4 py-2.5 bg-[#F3F8F5] border-b border-[#D3E1D9] flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="px-4 py-2.5 bg-[#122920] border-b border-[#204235] flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="min-w-0">
-            <span className="text-[#4B5D55]">Propriétaire : </span>
-            <strong className="text-[#13201B]">{room.contactName || publisherName}</strong>
+            <span className="text-[#A3BEB1]">Propriétaire : </span>
+            <strong className="text-[#ECF7F1]">{room.contactName || publisherName}</strong>
             {hasLandlordPhone && (
-              <span className="ml-2 font-mono font-semibold text-[#0F4C3A] tabular-nums">
+              <span className="ml-2 font-mono font-semibold text-[#6EE7B7] tabular-nums">
                 {formatPhoneDisplay(room.contactPhone)}
               </span>
             )}
@@ -629,7 +629,7 @@ export function FacebookFeedPost({
               <button
                 type="button"
                 onClick={() => onAdminChatOwner?.(room.ownerUid!, room.contactName || publisherName, room)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#13201B] text-white text-[11px] font-semibold rounded-lg cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#193A2E] hover:bg-[#214B3C] border border-[#2A5947] text-white text-[11px] font-semibold rounded-lg cursor-pointer"
               >
                 <MessageSquare className="w-3 h-3" aria-hidden="true" />
                 <span>Chat publieur</span>
@@ -655,9 +655,9 @@ export function FacebookFeedPost({
                 </a>
                 <a
                   href={buildTelHref(room.contactPhone)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#FFFFFF] border border-[#D3E1D9] text-[#13201B] text-[11px] font-semibold rounded-lg"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#0E2019] border border-[#204235] text-[#ECF7F1] hover:bg-[#163227] text-[11px] font-semibold rounded-lg"
                 >
-                  <Phone className="w-3 h-3 text-[#0F4C3A]" aria-hidden="true" />
+                  <Phone className="w-3 h-3 text-[#6EE7B7]" aria-hidden="true" />
                   <span>Appeler</span>
                 </a>
               </>
@@ -667,19 +667,19 @@ export function FacebookFeedPost({
       )}
 
       {/* Action Footer (exact counters live directly on the buttons) */}
-      <div className="px-2 sm:px-3 py-1.5 grid grid-cols-4 gap-1 border-t border-b border-[#E0ECE5]">
+      <div className="px-2 sm:px-3 py-1.5 grid grid-cols-4 gap-1 border-t border-b border-[#163227]">
         <button
           type="button"
           onClick={() => onToggleLike?.(room)}
           aria-pressed={isLiked}
           className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
             isLiked
-              ? 'text-[#B91C1C] bg-[#FEF2F2]'
-              : 'text-[#4B5D55] hover:bg-[#ECF3EF] hover:text-[#13201B]'
+              ? 'text-[#FCA5A5] bg-[#451418]/75'
+              : 'text-[#A3BEB1] hover:bg-[#163227] hover:text-[#ECF7F1]'
           }`}
         >
           <Heart
-            className={`w-4 h-4 shrink-0 ${isLiked ? 'fill-[#B91C1C] text-[#B91C1C]' : ''}`}
+            className={`w-4 h-4 shrink-0 ${isLiked ? 'fill-[#F87171] text-[#F87171]' : ''}`}
             aria-hidden="true"
           />
           <span className="truncate tabular-nums">
@@ -691,7 +691,7 @@ export function FacebookFeedPost({
           <button
             type="button"
             onClick={() => onOpenChat(room)}
-            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl text-xs font-semibold text-[#0F4C3A] hover:bg-[#0F4C3A]/10 transition-colors cursor-pointer"
+            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl text-xs font-semibold text-[#6EE7B7] hover:bg-[#10B981]/12 transition-colors cursor-pointer"
           >
             <MessageSquare className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span className="truncate">Chat</span>
@@ -700,7 +700,7 @@ export function FacebookFeedPost({
           <button
             type="button"
             onClick={() => onRentRequest(room)}
-            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl text-xs font-semibold text-[#0F4C3A] hover:bg-[#0F4C3A]/10 transition-colors cursor-pointer"
+            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl text-xs font-semibold text-[#6EE7B7] hover:bg-[#10B981]/12 transition-colors cursor-pointer"
           >
             <MessageSquare className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span className="truncate">Visiter</span>
@@ -712,7 +712,7 @@ export function FacebookFeedPost({
           target="_blank"
           rel="noopener noreferrer"
           onClick={() => onContactTrack?.(room)}
-          className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl text-xs font-semibold text-[#15803D] hover:bg-[#15803D]/10 transition-colors"
+          className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl text-xs font-semibold text-[#4ADE80] hover:bg-[#10B981]/12 transition-colors"
         >
           <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span className="truncate">WhatsApp</span>
@@ -735,7 +735,7 @@ export function FacebookFeedPost({
               }
             );
           }}
-          className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl text-xs font-semibold text-[#4B5D55] hover:bg-[#ECF3EF] hover:text-[#13201B] transition-colors"
+          className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl text-xs font-semibold text-[#A3BEB1] hover:bg-[#163227] hover:text-[#ECF7F1] transition-colors"
         >
           <Share2 className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span className="truncate tabular-nums">Partager · {shareCount}</span>
@@ -743,28 +743,28 @@ export function FacebookFeedPost({
       </div>
 
       {/* Quiet Secondary Footer (Maps / Copy / Owner Controls) */}
-      <div className="px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#4B5D55]">
+      <div className="px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#A3BEB1]">
         <div className="flex items-center gap-3">
           {(room.locationDetails || room.locationCoords) && (
             <a
               href={mapsUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 hover:text-[#0F4C3A] font-medium"
+              className="inline-flex items-center gap-1 hover:text-[#6EE7B7] font-medium"
             >
-              <MapPin className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
+              <MapPin className="w-3.5 h-3.5 text-[#6EE7B7]" aria-hidden="true" />
               <span>Carte</span>
             </a>
           )}
           <button
             type="button"
             onClick={handleCopyShareText}
-            className="inline-flex items-center gap-1 hover:text-[#13201B] font-medium cursor-pointer"
+            className="inline-flex items-center gap-1 hover:text-[#ECF7F1] font-medium cursor-pointer"
           >
             {copied ? (
               <>
-                <Check className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
-                <span className="text-[#0F4C3A]">Texte copié</span>
+                <Check className="w-3.5 h-3.5 text-[#6EE7B7]" aria-hidden="true" />
+                <span className="text-[#6EE7B7]">Texte copié</span>
               </>
             ) : (
               <>
@@ -780,7 +780,7 @@ export function FacebookFeedPost({
             <button
               type="button"
               onClick={() => onToggleVerified(room)}
-              className="font-medium text-[#0F4C3A] hover:underline cursor-pointer"
+              className="font-medium text-[#6EE7B7] hover:underline cursor-pointer"
             >
               {room.verifiedOnSite ? 'Retirer vérif.' : 'Vérifier'}
             </button>
@@ -789,7 +789,7 @@ export function FacebookFeedPost({
             <button
               type="button"
               onClick={() => onEdit(room)}
-              className="inline-flex items-center gap-1 font-medium text-[#0F4C3A] hover:underline cursor-pointer"
+              className="inline-flex items-center gap-1 font-medium text-[#6EE7B7] hover:underline cursor-pointer"
             >
               <Pencil className="w-3 h-3" aria-hidden="true" />
               <span>Modifier</span>
@@ -799,7 +799,7 @@ export function FacebookFeedPost({
             <button
               type="button"
               onClick={() => onToggleAvailability(room)}
-              className="font-medium text-[#4B5D55] hover:text-[#13201B] underline underline-offset-2 cursor-pointer"
+              className="font-medium text-[#A3BEB1] hover:text-[#ECF7F1] underline underline-offset-2 cursor-pointer"
             >
               {room.available ? 'Occupée' : 'Libre'}
             </button>
@@ -808,7 +808,7 @@ export function FacebookFeedPost({
             <button
               type="button"
               onClick={() => onDelete(room)}
-              className="p-1 text-[#4B5D55] hover:text-[#8C3B2B] cursor-pointer"
+              className="p-1 text-[#A3BEB1] hover:text-[#FCA5A5] cursor-pointer"
               aria-label={`Supprimer ${room.title}`}
             >
               <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -817,7 +817,7 @@ export function FacebookFeedPost({
           <button
             type="button"
             onClick={() => onInspect(room)}
-            className="font-semibold text-[#0F4C3A] hover:underline cursor-pointer"
+            className="font-semibold text-[#6EE7B7] hover:underline cursor-pointer"
           >
             Ouvrir l’annonce →
           </button>

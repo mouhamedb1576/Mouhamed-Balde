@@ -11,7 +11,7 @@ export function ShareAppSection({ appUrl, availableCount }: ShareAppSectionProps
   const { isIOS } = usePWAInstall();
 
   return (
-    <section id="partager" className="py-10 sm:py-14 bg-[#ECF3EF]">
+    <section id="partager" className="py-10 sm:py-14 bg-[#07130E]">
       <div className="max-w-6xl mx-auto px-5 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         <div className="lg:col-span-6 space-y-5">
           <div className="flex items-center gap-4">
@@ -19,19 +19,19 @@ export function ShareAppSection({ appUrl, availableCount }: ShareAppSectionProps
               src="/logo-labyrinthe-kolda.png"
               alt="Logo Le Labyrinthe Kolda"
               referrerPolicy="no-referrer"
-              className="w-16 h-16 rounded-full border-2 border-[#0F4C3A]/20 bg-[#F4EED6] object-cover shrink-0 shadow-sm"
+              className="w-16 h-16 rounded-full border-2 border-[#34D399]/35 bg-[#F4EED6] object-cover shrink-0 shadow-sm"
             />
             <div>
-              <p className="text-xs font-medium text-[#0F4C3A]">
+              <p className="text-xs font-medium text-[#6EE7B7]">
                 Application mobile & Partage
               </p>
-              <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#13201B] tracking-[-0.02em]">
-                Emportez <em className="italic font-medium text-[#0F4C3A]">Le Labyrinthe Kolda</em>
+              <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#ECF7F1] tracking-[-0.02em]">
+                Emportez <em className="italic font-medium text-[#6EE7B7]">Le Labyrinthe Kolda</em>
               </h2>
             </div>
           </div>
 
-          <p className="text-sm text-[#4B5D55] leading-relaxed max-w-xl">
+          <p className="text-sm text-[#A3BEB1] leading-relaxed max-w-xl">
             Installez l’application directement sur votre téléphone Android ou iPhone, et partagez le lien sur WhatsApp, Facebook, TikTok et Instagram.
           </p>
 
@@ -131,7 +131,7 @@ export function ShareAppSection({ appUrl, availableCount }: ShareAppSectionProps
           </div>
         </div>
 
-        <div className="lg:col-span-6 bg-[#FFFFFF] border border-[#D3E1D9] rounded-2xl p-5 sm:p-6 shadow-xs">
+        <div className="lg:col-span-6 bg-[#0E2019] border border-[#204235] rounded-2xl p-5 sm:p-6 shadow-[0_12px_32px_rgba(0,0,0,0.4)]">
           <SocialShareStrip
             appUrl={appUrl}
             availableCount={availableCount}

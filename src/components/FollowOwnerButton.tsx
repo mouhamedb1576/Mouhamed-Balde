@@ -104,9 +104,9 @@ export function FollowOwnerButton({
               : 'bg-white text-[#0F4C3A] hover:bg-[#FDE68A] shadow-sm'
             : isFollowing
               ? hovered
-                ? 'bg-[#FDF2F0] text-[#B42318] border border-[#F3C5BF]'
-                : 'bg-[#E0ECE5] text-[#13201B] border border-[#D3E1D9]'
-              : 'bg-[#0F4C3A] text-white hover:bg-[#0B3A2C]'
+                ? 'bg-[#451418]/85 text-[#FCA5A5] border border-[#F87171]/40'
+                : 'bg-[#163227] text-[#ECF7F1] border border-[#204235]'
+              : 'bg-[#146B52] text-white hover:bg-[#198264] border border-[#34D399]/25'
         }`}
       >
         {isFollowing ? (
@@ -118,7 +118,7 @@ export function FollowOwnerButton({
           ) : (
             <>
               <UserCheck
-                className={`w-3.5 h-3.5 shrink-0 ${tone === 'dark' ? 'text-[#86EFAC]' : 'text-[#0F4C3A]'}`}
+                className={`w-3.5 h-3.5 shrink-0 ${tone === 'dark' ? 'text-[#86EFAC]' : 'text-[#6EE7B7]'}`}
                 aria-hidden="true"
               />
               <span>Abonné</span>
@@ -135,14 +135,14 @@ export function FollowOwnerButton({
       {isFollowing && confirmOpen && (
         <div
           role="menu"
-          className="absolute right-0 top-[calc(100%+6px)] z-40 w-44 bg-[#FFFFFF] border border-[#D3E1D9] rounded-xl shadow-[0_10px_28px_rgba(19,32,27,0.14)] p-1.5"
+          className="absolute right-0 top-[calc(100%+6px)] z-40 w-44 bg-[#0E2019] border border-[#204235] rounded-xl shadow-[0_12px_32px_rgba(0,0,0,0.55)] p-1.5"
           onClick={(e) => e.stopPropagation()}
         >
           <button
             type="button"
             role="menuitem"
             onClick={handleConfirmUnfollow}
-            className="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-[#B42318] hover:bg-[#FDF2F0] rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+            className="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-[#FCA5A5] hover:bg-[#451418]/80 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
           >
             <UserMinus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>Ne plus suivre</span>
@@ -151,7 +151,7 @@ export function FollowOwnerButton({
             type="button"
             role="menuitem"
             onClick={handleCancel}
-            className="w-full mt-0.5 flex items-center justify-center px-3 py-1.5 text-[11px] font-medium text-[#4B5D55] hover:bg-[#E0ECE5] rounded-lg transition-colors cursor-pointer"
+            className="w-full mt-0.5 flex items-center justify-center px-3 py-1.5 text-[11px] font-medium text-[#A3BEB1] hover:bg-[#163227] rounded-lg transition-colors cursor-pointer"
           >
             Annuler
           </button>

@@ -144,18 +144,18 @@ export function NavigationDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex justify-end bg-black/65 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-label="Menu de navigation"
       onClick={onClose}
     >
       <aside
-        className="w-full max-w-xs sm:max-w-sm bg-[#FFFFFF] h-full flex flex-col shadow-2xl border-l border-[#D3E1D9]"
+        className="w-full max-w-xs sm:max-w-sm bg-[#0E2019] h-full flex flex-col shadow-2xl border-l border-[#204235]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Drawer Header with Profile shortcut */}
-        <div className="px-5 py-4 border-b border-[#D3E1D9] flex items-center justify-between gap-3 bg-[#ECF3EF]">
+        <div className="px-5 py-4 border-b border-[#204235] flex items-center justify-between gap-3 bg-[#0A1A14]">
           <button
             type="button"
             onClick={() => {
@@ -168,7 +168,7 @@ export function NavigationDrawer({
             }}
             className="flex items-center gap-3 min-w-0 text-left cursor-pointer group"
           >
-            <div className="w-11 h-11 rounded-full overflow-hidden border border-[#0F4C3A]/30 bg-[#0F4C3A] text-white flex items-center justify-center shrink-0">
+            <div className="w-11 h-11 rounded-full overflow-hidden border border-[#34D399]/35 bg-[#146B52] text-white flex items-center justify-center shrink-0">
               {photoUrl ? (
                 <img
                   src={photoUrl}
@@ -181,10 +181,10 @@ export function NavigationDrawer({
               )}
             </div>
             <div className="min-w-0">
-              <div className="text-sm font-semibold text-[#13201B] truncate">
+              <div className="text-sm font-semibold text-[#ECF7F1] truncate">
                 {displayName}
               </div>
-              <div className="text-xs text-[#4B5D55] truncate">{subtitle}</div>
+              <div className="text-xs text-[#A3BEB1] truncate">{subtitle}</div>
             </div>
           </button>
 
@@ -192,14 +192,14 @@ export function NavigationDrawer({
             type="button"
             onClick={onClose}
             aria-label="Fermer le menu"
-            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#4B5D55] hover:text-[#13201B] rounded-lg hover:bg-[#FFFFFF] cursor-pointer shrink-0"
+            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#A3BEB1] hover:text-[#ECF7F1] rounded-lg hover:bg-[#163227] cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Organized Navigation List */}
-        <nav className="flex-1 overflow-y-auto divide-y divide-[#E0ECE5] px-2 py-2">
+        <nav className="flex-1 overflow-y-auto divide-y divide-[#163227] px-2 py-2">
           {menuItems.map((item) => {
             const Icon = item.icon;
             return (
@@ -209,32 +209,32 @@ export function NavigationDrawer({
                 onClick={item.onClick}
                 className={`w-full min-h-[58px] px-3 py-2.5 flex items-center justify-between gap-3 rounded-xl text-left transition-colors cursor-pointer ${
                   item.active
-                    ? 'bg-[#0F4C3A]/8 text-[#0F4C3A]'
-                    : 'text-[#13201B] hover:bg-[#ECF3EF]'
+                    ? 'bg-[#10B981]/15 text-[#6EE7B7]'
+                    : 'text-[#ECF7F1] hover:bg-[#122920]'
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div
                     className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
                       item.active
-                        ? 'bg-[#0F4C3A] text-white'
-                        : 'bg-[#E0ECE5] text-[#0F4C3A]'
+                        ? 'bg-[#146B52] text-white'
+                        : 'bg-[#163227] text-[#6EE7B7]'
                     }`}
                   >
                     <Icon className="w-4 h-4" aria-hidden="true" />
                   </div>
                   <div className="min-w-0">
                     <div className="text-sm font-medium truncate">{item.label}</div>
-                    <div className="text-[11px] text-[#4B5D55] truncate">{item.hint}</div>
+                    <div className="text-[11px] text-[#A3BEB1] truncate">{item.hint}</div>
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   {item.badge && (
-                    <span className="text-xs font-mono font-semibold text-[#0F4C3A] tabular-nums">
+                    <span className="text-xs font-mono font-semibold text-[#6EE7B7] tabular-nums">
                       {item.badge}
                     </span>
                   )}
-                  <ChevronRight className="w-4 h-4 text-[#778980]" aria-hidden="true" />
+                  <ChevronRight className="w-4 h-4 text-[#769486]" aria-hidden="true" />
                 </div>
               </button>
             );
@@ -247,35 +247,35 @@ export function NavigationDrawer({
               onClose();
               onOpenProfile('menu');
             }}
-            className="w-full min-h-[54px] px-3 py-2.5 flex items-center justify-between gap-3 rounded-xl text-left text-[#13201B] hover:bg-[#ECF3EF] transition-colors cursor-pointer"
+            className="w-full min-h-[54px] px-3 py-2.5 flex items-center justify-between gap-3 rounded-xl text-left text-[#ECF7F1] hover:bg-[#122920] transition-colors cursor-pointer"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-lg bg-[#E0ECE5] text-[#0F4C3A] flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-lg bg-[#163227] text-[#6EE7B7] flex items-center justify-center shrink-0">
                 <UserIcon className="w-4 h-4" aria-hidden="true" />
               </div>
               <span className="text-sm font-medium">Mon Profil & Publications</span>
             </div>
-            <ChevronRight className="w-4 h-4 text-[#778980]" aria-hidden="true" />
+            <ChevronRight className="w-4 h-4 text-[#769486]" aria-hidden="true" />
           </button>
 
           <a
             href={buildCoordinatorContactUrl()}
             target="_blank"
             rel="noopener noreferrer"
-            className="w-full min-h-[54px] px-3 py-2.5 flex items-center justify-between gap-3 rounded-xl text-left text-[#13201B] hover:bg-[#ECF3EF] transition-colors"
+            className="w-full min-h-[54px] px-3 py-2.5 flex items-center justify-between gap-3 rounded-xl text-left text-[#ECF7F1] hover:bg-[#122920] transition-colors"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-lg bg-[#15803D]/12 text-[#15803D] flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-lg bg-[#10B981]/15 text-[#4ADE80] flex items-center justify-center shrink-0">
                 <MessageCircle className="w-4 h-4" aria-hidden="true" />
               </div>
               <div className="min-w-0">
                 <div className="text-sm font-medium">Liaison WhatsApp</div>
-                <div className="text-[11px] font-mono text-[#4B5D55] tabular-nums">
+                <div className="text-[11px] font-mono text-[#A3BEB1] tabular-nums">
                   {COORDINATOR_WHATSAPP_DISPLAY}
                 </div>
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-[#778980]" aria-hidden="true" />
+            <ChevronRight className="w-4 h-4 text-[#769486]" aria-hidden="true" />
           </a>
 
           <button
@@ -284,27 +284,27 @@ export function NavigationDrawer({
               onClose();
               onOpenPrivacy();
             }}
-            className="w-full min-h-[52px] px-3 py-2.5 flex items-center justify-between gap-3 rounded-xl text-left text-[#4B5D55] hover:text-[#13201B] hover:bg-[#ECF3EF] transition-colors cursor-pointer"
+            className="w-full min-h-[52px] px-3 py-2.5 flex items-center justify-between gap-3 rounded-xl text-left text-[#A3BEB1] hover:text-[#ECF7F1] hover:bg-[#122920] transition-colors cursor-pointer"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-lg bg-[#E0ECE5] text-[#4B5D55] flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-lg bg-[#163227] text-[#A3BEB1] flex items-center justify-center shrink-0">
                 <ShieldCheck className="w-4 h-4" aria-hidden="true" />
               </div>
               <span className="text-sm font-medium">Confidentialité & Conditions</span>
             </div>
-            <ChevronRight className="w-4 h-4 text-[#778980]" aria-hidden="true" />
+            <ChevronRight className="w-4 h-4 text-[#769486]" aria-hidden="true" />
           </button>
         </nav>
 
         {/* Bottom Red Sign Out */}
-        <div className="p-4 border-t border-[#D3E1D9] bg-[#FFFFFF]">
+        <div className="p-4 border-t border-[#204235] bg-[#0A1A14]">
           <button
             type="button"
             onClick={async () => {
               onClose();
               await onSignOut();
             }}
-            className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FECACA] text-[#B91C1C] text-sm font-semibold rounded-xl transition-colors cursor-pointer"
+            className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#451418]/80 hover:bg-[#5C1A20] border border-[#F87171]/35 text-[#FCA5A5] text-sm font-semibold rounded-xl transition-colors cursor-pointer"
           >
             <LogOut className="w-4 h-4" aria-hidden="true" />
             <span>Se déconnecter</span>

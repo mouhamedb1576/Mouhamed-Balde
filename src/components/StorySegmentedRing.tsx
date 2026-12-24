@@ -35,7 +35,7 @@ export function StorySegmentedRing({
   viewedByMeSet,
   children,
   sizePx = 58,
-  emptyRingClassName = 'border-2 border-[#D3E1D9]',
+  emptyRingClassName = 'border-2 border-[#204235]',
 }: StorySegmentedRingProps) {
   const totalCount = stories.length;
   const center = sizePx / 2;
@@ -47,7 +47,7 @@ export function StorySegmentedRing({
         className={`relative rounded-full flex items-center justify-center ${emptyRingClassName}`}
         style={{ width: sizePx, height: sizePx }}
       >
-        <div className="w-[calc(100%-6px)] h-[calc(100%-6px)] rounded-full overflow-hidden bg-[#FFFFFF]">
+        <div className="w-[calc(100%-6px)] h-[calc(100%-6px)] rounded-full overflow-hidden bg-[#0E2019]">
           {children}
         </div>
       </div>
@@ -87,7 +87,7 @@ export function StorySegmentedRing({
             cy={center}
             r={radius}
             fill="none"
-            stroke={hasAnyUnseen ? '#16A34A' : '#CBD5E1'}
+            stroke={hasAnyUnseen ? '#34D399' : '#2B5444'}
             strokeWidth={2.6}
           />
         ) : (
@@ -100,7 +100,7 @@ export function StorySegmentedRing({
                 key={idx}
                 d={describeArc(center, center, radius, startAngle, endAngle)}
                 fill="none"
-                stroke={isUnseen ? '#16A34A' : '#CBD5E1'}
+                stroke={isUnseen ? '#34D399' : '#2B5444'}
                 strokeWidth={2.6}
                 strokeLinecap="round"
               />
@@ -109,13 +109,13 @@ export function StorySegmentedRing({
         )}
       </svg>
 
-      <div className="w-[calc(100%-8px)] h-[calc(100%-8px)] rounded-full overflow-hidden bg-[#FFFFFF] p-[1px]">
+      <div className="w-[calc(100%-8px)] h-[calc(100%-8px)] rounded-full overflow-hidden bg-[#0E2019] p-[1px]">
         <div className="w-full h-full rounded-full overflow-hidden">{children}</div>
       </div>
 
       {totalCount > 1 && (
         <span
-          className="pointer-events-none absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#0F4C3A] text-white text-[10px] font-bold border-2 border-[#FFFFFF] flex items-center justify-center shadow-sm tabular-nums"
+          className="pointer-events-none absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#146B52] text-white text-[10px] font-bold border-2 border-[#0E2019] flex items-center justify-center shadow-sm tabular-nums"
           aria-hidden="true"
         >
           {totalCount}
