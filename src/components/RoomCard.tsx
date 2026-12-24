@@ -406,38 +406,6 @@ export function RoomCard({
             <Share2 className="w-[17px] h-[17px]" strokeWidth={1.9} aria-hidden="true" />
             <span>{shareCount}</span>
           </a>
-          {onOpenChat ? (
-            <button
-              type="button"
-              onClick={() => onOpenChat(room)}
-              title="Discuter en direct"
-              aria-label={`Chat direct pour ${room.title}`}
-              className="w-9 h-9 rounded-full flex items-center justify-center text-[#0F4C3A] hover:bg-[#0F4C3A]/10 transition-colors cursor-pointer"
-            >
-              <MessageSquare className="w-[18px] h-[18px]" strokeWidth={1.9} aria-hidden="true" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => onRentRequest(room)}
-              title="Laisser mon numéro"
-              aria-label="Laisser mon numéro"
-              className="w-9 h-9 rounded-full flex items-center justify-center text-[#0F4C3A] hover:bg-[#0F4C3A]/10 transition-colors cursor-pointer"
-            >
-              <MessageSquare className="w-[18px] h-[18px]" strokeWidth={1.9} aria-hidden="true" />
-            </button>
-          )}
-          <a
-            href={contactUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => onContactTrack?.(room)}
-            title="WhatsApp officiel"
-            aria-label={`Contacter sur WhatsApp pour ${room.title}`}
-            className="w-9 h-9 rounded-full flex items-center justify-center text-[#15803D] hover:bg-[#15803D]/10 transition-colors"
-          >
-            <MessageCircle className="w-[18px] h-[18px]" strokeWidth={1.9} aria-hidden="true" />
-          </a>
           {(room.locationDetails || room.locationCoords) && (
             <a
               href={mapsUrl}
@@ -473,15 +441,7 @@ export function RoomCard({
       </div>
 
       {/* Caption & Details Block */}
-      <div className="px-4 pb-4 flex-1 flex flex-col">
-        <div className="mb-1.5 text-[11.5px] font-semibold text-[#14171A] tabular-nums flex items-center gap-2">
-          <span>{likeCount} J&apos;aime</span>
-          <span className="text-[#B8C0BC]" aria-hidden="true">·</span>
-          <span className="text-[#525C58]">
-            <strong className="font-semibold text-[#14171A]">{shareCount}</strong>{' '}
-            {shareCount > 1 ? 'partages' : 'partage'}
-          </span>
-        </div>
+      <div className="px-4 pb-4 pt-1 flex-1 flex flex-col">
         <button
           type="button"
           onClick={() => onInspect(room)}

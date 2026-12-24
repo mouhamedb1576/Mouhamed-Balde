@@ -32,6 +32,16 @@
     -webkit-tap-highlight-color: transparent;
   }
 
+  ::selection {
+    background-color: rgba(15, 76, 58, 0.18);
+    color: #0B3A2C;
+  }
+
+  :focus-visible {
+    outline: 2px solid rgba(15, 76, 58, 0.65);
+    outline-offset: 2px;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     html {
       scroll-behavior: auto;
@@ -41,6 +51,15 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 .feed-glide-scroll {

@@ -7,7 +7,6 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  Eye,
   Film,
   ImagePlus,
   Loader2,
@@ -15,6 +14,7 @@ import {
   Palette,
   Pencil,
   Plus,
+  Send,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -166,6 +166,7 @@ export function StoryCreatorModal({
 
   const [processingMedia, setProcessingMedia] = useState(false);
   const [analyzingMedia, setAnalyzingMedia] = useState(false);
+  const [verifyingForPreview, setVerifyingForPreview] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [publishProgressText, setPublishProgressText] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -182,6 +183,9 @@ export function StoryCreatorModal({
   const previewYtIframeRef = useRef<HTMLIFrameElement | null>(null);
   const preScanSeqRef = useRef(0);
   const verifiedMediaSignaturesRef = useRef<Set<string>>(new Set());
+  const verifiedTextSigRef = useRef<string>('');
+  const photoItemsCountRef = useRef(0);
+  photoItemsCountRef.current = photoItems.length;
 
   const safeActiveIdx =
     photoItems.length > 0 ? Math.min(activePhotoIdx, photoItems.length - 1) : 0;
@@ -298,19 +302,31 @@ export function StoryCreatorModal({
     videoUrl?: string;
   }) => {
     if (!user) return;
+    const photosToScan = (opts.photos || []).filter(
+      (url) => url && !verifiedMediaSignaturesRef.current.has(`${url}|`)
+    );
+    const videoToScan =
+      opts.videoUrl && !verifiedMediaSignaturesRef.current.has(`|${opts.videoUrl}`)
+        ? opts.videoUrl
+        : undefined;
+    if (photosToScan.length === 0 && !videoToScan) return;
+
     const seq = ++preScanSeqRef.current;
-    const photoKey = opts.photos?.[0] || '';
-    const sig = `${photoKey}|${opts.videoUrl || ''}`;
     setAnalyzingMedia(true);
     try {
       const report = await moderateMediaAgainstSenegalPhones({
         user,
-        photos: opts.photos,
-        videoUrl: opts.videoUrl,
+        photos: photosToScan.length > 0 ? photosToScan : undefined,
+        videoUrl: videoToScan,
       });
       if (preScanSeqRef.current !== seq) return;
       if (!report.allowed) {
-        verifiedMediaSignaturesRef.current.delete(sig);
+        for (const url of photosToScan) {
+          verifiedMediaSignaturesRef.current.delete(`${url}|`);
+        }
+        if (videoToScan) {
+          verifiedMediaSignaturesRef.current.delete(`|${videoToScan}`);
+        }
         setDetectedSources((prev) => ({
           photo: report.detectedInPhoto || prev.photo,
           video: report.detectedInVideo || prev.video,
@@ -318,15 +334,20 @@ export function StoryCreatorModal({
         }));
         setErrorMsg(report.messageFr);
       } else {
-        verifiedMediaSignaturesRef.current.add(sig);
+        for (const url of photosToScan) {
+          verifiedMediaSignaturesRef.current.add(`${url}|`);
+        }
+        if (videoToScan) {
+          verifiedMediaSignaturesRef.current.add(`|${videoToScan}`);
+        }
         setDetectedSources((prev) => ({
-          photo: opts.photos ? false : prev.photo,
-          video: opts.videoUrl ? false : prev.video,
+          photo: photosToScan.length > 0 ? false : prev.photo,
+          video: videoToScan ? false : prev.video,
           text: prev.text,
         }));
       }
     } catch {
-      verifiedMediaSignaturesRef.current.delete(sig);
+      // Leave unverified so Publish will verify explicitly
     } finally {
       if (preScanSeqRef.current === seq) {
         setAnalyzingMedia(false);
@@ -335,16 +356,24 @@ export function StoryCreatorModal({
   };
 
   // Appends selected photos to the draft queue without publishing existing ones
-  const handlePhotoFilesSelected = async (fileList: FileList | File[] | null) => {
-    if (!fileList || fileList.length === 0) return;
+  const handlePhotoFilesSelected = async (
+    inputEl: HTMLInputElement | null,
+    fileList: FileList | File[] | null
+  ) => {
+    const pickedSnapshot = fileList ? Array.from(fileList) : [];
+    if (pickedSnapshot.length === 0) {
+      if (inputEl) inputEl.value = '';
+      return;
+    }
     setErrorMsg(null);
     const remainingSlots = Math.max(0, MAX_STORY_PHOTOS_BATCH - photoItems.length);
     if (remainingSlots === 0) {
       setErrorMsg(`Maximum ${MAX_STORY_PHOTOS_BATCH} photos par série de stories.`);
+      if (inputEl) inputEl.value = '';
       return;
     }
 
-    const pickedFiles = Array.from(fileList).slice(0, remainingSlots);
+    const pickedFiles = pickedSnapshot.slice(0, remainingSlots);
     setProcessingMedia(true);
     try {
       const newDrafts: StoryPhotoDraft[] = [];
@@ -365,23 +394,25 @@ export function StoryCreatorModal({
         return;
       }
 
-      const startIdx = photoItems.length;
       setStoryType('photo');
+      const nextStartIdx = photoItemsCountRef.current;
+      photoItemsCountRef.current = nextStartIdx + newDrafts.length;
       setPhotoItems((prev) => [...prev, ...newDrafts]);
-      setActivePhotoIdx(startIdx);
+      setActivePhotoIdx(nextStartIdx);
 
-      // Single photo picked -> open editor immediately so user can crop/draw/add music
-      // Multiple photos picked -> keep them all visible in the strip to edit any of them
+      // Single photo picked -> open Instagram-style editor immediately
+      // Multiple photos picked -> batch-verify in a single request and keep all visible in the strip
       if (newDrafts.length === 1 && !showTikTokPreview) {
-        setEditingPhotoIdx(startIdx);
+        setEditingPhotoIdx(nextStartIdx);
       } else {
-        for (const item of newDrafts) {
-          void runBackgroundMediaPreScan({ photos: [item.dataUrl] });
-        }
+        void runBackgroundMediaPreScan({
+          photos: newDrafts.map((item) => item.dataUrl),
+        });
       }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Impossible de charger cette photo.');
     } finally {
+      if (inputEl) inputEl.value = '';
       setProcessingMedia(false);
     }
   };
@@ -475,6 +506,7 @@ export function StoryCreatorModal({
     setPublishProgressText('');
     setErrorMsg(null);
     verifiedMediaSignaturesRef.current.clear();
+    verifiedTextSigRef.current = '';
   };
 
   const validateDraftBeforePreviewOrPublish = (): {
@@ -529,17 +561,110 @@ export function StoryCreatorModal({
     return { ok: true, safeCaption, safeYoutubeTitle };
   };
 
-  // Step 1: Open TikTok-style preview before publishing for real
-  const handleOpenPreview = (e: FormEvent) => {
+  // Helper: verifies caption, song title, photos and video against Senegal phone numbers
+  const verifyStoryDraftBeforeShowOrPublish = async (
+    safeCaption: string,
+    safeYoutubeTitle: string
+  ): Promise<boolean> => {
+    if (!user) return false;
+    const photosToCheck =
+      storyType === 'photo'
+        ? photoItems
+            .filter((p) => !verifiedMediaSignaturesRef.current.has(`${p.dataUrl}|`))
+            .map((p) => p.dataUrl)
+        : [];
+    const videoToCheck =
+      storyType === 'video' &&
+      !verifiedMediaSignaturesRef.current.has(`|${activeVideoUrl}`)
+        ? activeVideoUrl
+        : undefined;
+
+    const textSig = `${safeCaption}|${safeYoutubeTitle}`;
+    const needsTextCheck =
+      (Boolean(safeCaption) || Boolean(safeYoutubeTitle)) &&
+      verifiedTextSigRef.current !== textSig;
+    const needsServerModeration =
+      needsTextCheck || photosToCheck.length > 0 || Boolean(videoToCheck);
+
+    if (!needsServerModeration) {
+      setDetectedSources({ photo: false, video: false, text: false });
+      return true;
+    }
+
+    setAnalyzingMedia(true);
+    try {
+      const moderation = await moderateMediaAgainstSenegalPhones({
+        user,
+        caption: needsTextCheck
+          ? [safeCaption, safeYoutubeTitle].filter(Boolean).join(' · ')
+          : '',
+        photos: photosToCheck,
+        videoUrl: videoToCheck,
+      });
+      if (!moderation.allowed) {
+        if (moderation.detectedInText) {
+          verifiedTextSigRef.current = '';
+        }
+        setDetectedSources({
+          photo: moderation.detectedInPhoto,
+          video: moderation.detectedInVideo,
+          text: moderation.detectedInText,
+        });
+        setErrorMsg(moderation.messageFr);
+        return false;
+      }
+
+      if (needsTextCheck) {
+        verifiedTextSigRef.current = textSig;
+      }
+      if (storyType === 'photo') {
+        for (const url of photosToCheck) {
+          verifiedMediaSignaturesRef.current.add(`${url}|`);
+        }
+      } else if (storyType === 'video' && videoToCheck) {
+        verifiedMediaSignaturesRef.current.add(`|${videoToCheck}`);
+      }
+      setDetectedSources({ photo: false, video: false, text: false });
+      return true;
+    } finally {
+      setAnalyzingMedia(false);
+    }
+  };
+
+  // Step 1: User taps Publish -> verify story completely, then automatically open full-screen preview
+  const handleVerifyThenOpenPreview = async (e: FormEvent) => {
     e.preventDefault();
+    if (!user) {
+      onRequireAuth();
+      return;
+    }
     setErrorMsg(null);
     const check = validateDraftBeforePreviewOrPublish();
     if (!check.ok) return;
-    setPreviewMuted(false);
-    setShowTikTokPreview(true);
+
+    setVerifyingForPreview(true);
+    setPublishProgressText('Vérification…');
+    try {
+      const ok = await verifyStoryDraftBeforeShowOrPublish(
+        check.safeCaption,
+        check.safeYoutubeTitle
+      );
+      if (!ok) return;
+      setPreviewMuted(false);
+      setShowTikTokPreview(true);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'Impossible de vérifier la story pour le moment.'
+      );
+    } finally {
+      setVerifyingForPreview(false);
+      setPublishProgressText('');
+    }
   };
 
-  // Step 2: Final confirmation from TikTok-style preview — moderate all & publish
+  // Step 2: Final confirmation from automatic preview — re-verify any newly edited media & publish
   const handleFinalPublish = async () => {
     if (!user) {
       onRequireAuth();
@@ -550,49 +675,17 @@ export function StoryCreatorModal({
     if (!check.ok) return;
     const { safeCaption, safeYoutubeTitle } = check;
 
-    setAnalyzingMedia(true);
     setSubmitting(true);
     try {
-      const photosToCheck =
-        storyType === 'photo'
-          ? photoItems
-              .filter((p) => !verifiedMediaSignaturesRef.current.has(`${p.dataUrl}|`))
-              .map((p) => p.dataUrl)
-          : [];
-      const videoToCheck =
-        storyType === 'video' &&
-        !verifiedMediaSignaturesRef.current.has(`|${activeVideoUrl}`)
-          ? activeVideoUrl
-          : undefined;
-
-      const needsServerModeration =
-        Boolean(safeCaption) ||
-        Boolean(safeYoutubeTitle) ||
-        photosToCheck.length > 0 ||
-        Boolean(videoToCheck);
-
-      if (needsServerModeration) {
-        setPublishProgressText('Vérification…');
-        const moderation = await moderateMediaAgainstSenegalPhones({
-          user,
-          caption: [safeCaption, safeYoutubeTitle].filter(Boolean).join(' · '),
-          photos: photosToCheck,
-          videoUrl: videoToCheck,
-        });
-        if (!moderation.allowed) {
-          setDetectedSources({
-            photo: moderation.detectedInPhoto,
-            video: moderation.detectedInVideo,
-            text: moderation.detectedInText,
-          });
-          setErrorMsg(moderation.messageFr);
-          setShowTikTokPreview(false);
-          return;
-        }
+      setPublishProgressText('Vérification…');
+      const ok = await verifyStoryDraftBeforeShowOrPublish(
+        safeCaption,
+        safeYoutubeTitle
+      );
+      if (!ok) {
+        setShowTikTokPreview(false);
+        return;
       }
-
-      setDetectedSources({ photo: false, video: false, text: false });
-      setAnalyzingMedia(false);
 
       const finalDurationSec =
         storyType === 'video'
@@ -668,20 +761,29 @@ export function StoryCreatorModal({
       role="dialog"
       aria-modal="true"
       aria-label="Créer une story"
-      onClick={() => {
-        if (!showTikTokPreview && !submitting) onClose();
+      onClick={(e) => {
+        if (
+          e.target === e.currentTarget &&
+          !showTikTokPreview &&
+          !submitting &&
+          !processingMedia &&
+          !verifyingForPreview &&
+          editingPhotoIdx === null
+        ) {
+          onClose();
+        }
       }}
     >
-      {/* Hidden File Inputs (multi-select enabled so photos stack without publishing) */}
+      {/* Hidden File Inputs (stop click bubbling so programmatic .click() never closes modal) */}
       <input
         ref={photoInputRef}
         type="file"
         accept="image/*"
         multiple
         className="hidden"
+        onClick={(e) => e.stopPropagation()}
         onChange={(e) => {
-          void handlePhotoFilesSelected(e.target.files);
-          e.target.value = '';
+          void handlePhotoFilesSelected(e.currentTarget, e.currentTarget.files);
         }}
       />
       <input
@@ -690,9 +792,9 @@ export function StoryCreatorModal({
         accept="image/*"
         capture="environment"
         className="hidden"
+        onClick={(e) => e.stopPropagation()}
         onChange={(e) => {
-          void handlePhotoFilesSelected(e.target.files);
-          e.target.value = '';
+          void handlePhotoFilesSelected(e.currentTarget, e.currentTarget.files);
         }}
       />
       <input
@@ -700,9 +802,12 @@ export function StoryCreatorModal({
         type="file"
         accept="video/*"
         className="hidden"
+        onClick={(e) => e.stopPropagation()}
         onChange={(e) => {
-          void handleVideoFileSelected(e.target.files?.[0]);
-          e.target.value = '';
+          const el = e.currentTarget;
+          void handleVideoFileSelected(el.files?.[0]).finally(() => {
+            el.value = '';
+          });
         }}
       />
       <input
@@ -711,9 +816,12 @@ export function StoryCreatorModal({
         accept="video/*"
         capture="environment"
         className="hidden"
+        onClick={(e) => e.stopPropagation()}
         onChange={(e) => {
-          void handleVideoFileSelected(e.target.files?.[0]);
-          e.target.value = '';
+          const el = e.currentTarget;
+          void handleVideoFileSelected(el.files?.[0]).finally(() => {
+            el.value = '';
+          });
         }}
       />
 
@@ -864,17 +972,21 @@ export function StoryCreatorModal({
                   type="button"
                   disabled={submitting}
                   onClick={() => setShowTikTokPreview(false)}
-                  className="min-h-[38px] inline-flex items-center gap-1.5 px-3 rounded-full bg-black/50 hover:bg-black/70 text-white text-xs font-semibold backdrop-blur-sm cursor-pointer disabled:opacity-50"
+                  aria-label="Revenir à l’éditeur"
+                  title="Revenir à l’éditeur"
+                  className="w-9 h-9 rounded-full flex items-center justify-center bg-black/50 hover:bg-black/75 text-white backdrop-blur-sm cursor-pointer disabled:opacity-50"
                 >
-                  <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-                  <span>Modifier</span>
+                  <ArrowLeft className="w-4.5 h-4.5" aria-hidden="true" />
                 </button>
 
-                <span className="px-2.5 py-1 rounded-full bg-black/50 backdrop-blur-sm text-white/95 text-[11px] font-semibold tabular-nums">
-                  Aperçu
-                  {storyType === 'photo' && photoItems.length > 1
-                    ? ` · ${safeActiveIdx + 1}/${photoItems.length}`
-                    : ''}
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#0F4C3A]/85 border border-[#25D366]/50 backdrop-blur-sm text-white text-[11px] font-semibold tabular-nums">
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#86EFAC] shrink-0" aria-hidden="true" />
+                  <span>
+                    Vérifiée
+                    {storyType === 'photo' && photoItems.length > 1
+                      ? ` · ${safeActiveIdx + 1}/${photoItems.length}`
+                      : ' · Aperçu'}
+                  </span>
                 </span>
 
                 <div className="flex items-center gap-1.5">
@@ -1030,7 +1142,15 @@ export function StoryCreatorModal({
                 </div>
               )}
 
-              {/* TikTok Action Row: Back to Edit + Add Photo + Final Publish */}
+              {/* Verification confirmation prompt */}
+              <div className="px-3 py-2 rounded-2xl bg-black/60 border border-[#25D366]/40 backdrop-blur-sm flex items-center gap-2 text-white">
+                <ShieldCheck className="w-4 h-4 text-[#86EFAC] shrink-0" aria-hidden="true" />
+                <p className="text-[11.5px] font-medium leading-snug">
+                  Vérification réussie ! Confirmez pour publier ou modifiez encore votre story.
+                </p>
+              </div>
+
+              {/* TikTok Action Row: Back to Edit + Final Confirm Publish */}
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -1039,7 +1159,7 @@ export function StoryCreatorModal({
                   className="min-h-[46px] px-4 rounded-2xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 backdrop-blur-sm cursor-pointer disabled:opacity-50"
                 >
                   <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Modifier</span>
+                  <span>Modifier encore</span>
                 </button>
                 <button
                   type="button"
@@ -1056,7 +1176,7 @@ export function StoryCreatorModal({
                     <>
                       <Check className="w-4 h-4" strokeWidth={2.75} aria-hidden="true" />
                       <span>
-                        Publier
+                        Confirmer et publier
                         {storyType === 'photo' && photoItems.length > 1
                           ? ` (${photoItems.length})`
                           : ''}
@@ -1099,7 +1219,7 @@ export function StoryCreatorModal({
           </div>
 
           {/* Streamlined Content */}
-          <form onSubmit={handleOpenPreview} className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+          <form onSubmit={(e) => void handleVerifyThenOpenPreview(e)} className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
             {/* Format Tabs (Compact) */}
             <div className="grid grid-cols-3 gap-1 p-1 bg-[#F1F3F2] rounded-xl" role="tablist">
               {(
@@ -1394,8 +1514,8 @@ export function StoryCreatorModal({
               {/* Simplified Right Column */}
               <div className="sm:col-span-7 space-y-3">
                 {storyType === 'photo' && photoItems.length > 1 && (
-                  <p className="text-[11px] text-[#0F4C3A] bg-[#0F4C3A]/[0.06] border border-[#0F4C3A]/15 px-3 py-2 rounded-xl leading-snug">
-                    <strong>{photoItems.length} photos regroupées :</strong> rien n’est encore publié. Touchez une miniature pour la modifier, ajoutez-en d’autres, puis ouvrez l’<strong>Aperçu</strong> avant de publier.
+                  <p className="text-[11.5px] font-medium text-[#0F4C3A]">
+                    {photoItems.length} photos prêtes · touchez une miniature pour la retoucher
                   </p>
                 )}
 
@@ -1613,8 +1733,8 @@ export function StoryCreatorModal({
                   <ShieldCheck className="w-3.5 h-3.5 text-[#0F4C3A] shrink-0" aria-hidden="true" />
                   <span>
                     {analyzingMedia
-                      ? 'Vérification anti-numéros en cours…'
-                      : 'Aucun numéro sénégalais autorisé (photo, vidéo ou texte).'}
+                      ? 'Vérification en cours…'
+                      : 'Sans numéro personnel sur la story.'}
                   </span>
                 </div>
 
@@ -1643,36 +1763,25 @@ export function StoryCreatorModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="min-h-[42px] px-3.5 rounded-xl border border-[#E4E7E5] text-xs font-semibold text-[#525C58] hover:text-[#14171A] cursor-pointer"
+                className="min-h-[42px] px-4 rounded-xl border border-[#E4E7E5] text-xs font-semibold text-[#525C58] hover:text-[#14171A] cursor-pointer"
               >
                 Annuler
               </button>
-              {storyType === 'photo' && (
-                <button
-                  type="button"
-                  disabled={processingMedia || photoItems.length >= MAX_STORY_PHOTOS_BATCH}
-                  onClick={() => photoInputRef.current?.click()}
-                  className="min-h-[42px] inline-flex items-center gap-1.5 px-3.5 rounded-xl border border-[#0F4C3A] text-[#0F4C3A] hover:bg-[#0F4C3A]/[0.06] text-xs font-semibold cursor-pointer disabled:opacity-60"
-                >
-                  <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>{photoItems.length > 0 ? 'Ajouter une photo' : 'Choisir photo(s)'}</span>
-                </button>
-              )}
               <button
                 type="submit"
-                disabled={submitting || processingMedia}
+                disabled={submitting || processingMedia || verifyingForPreview}
                 className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-5 rounded-xl bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-xs font-semibold cursor-pointer disabled:opacity-60 shadow-sm"
               >
-                {processingMedia ? (
+                {processingMedia || verifyingForPreview ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                    <span>Préparation…</span>
+                    <span>{verifyingForPreview ? 'Vérification…' : 'Préparation…'}</span>
                   </>
                 ) : (
                   <>
-                    <Eye className="w-4 h-4" aria-hidden="true" />
+                    <Send className="w-4 h-4" aria-hidden="true" />
                     <span>
-                      Aperçu
+                      Publier
                       {storyType === 'photo' && photoItems.length > 1
                         ? ` (${photoItems.length})`
                         : ''}
@@ -1688,11 +1797,11 @@ export function StoryCreatorModal({
       {editingPhotoItem && editingPhotoIdx !== null && (
         <PhotoEditorModal
           source={editingPhotoItem.rawSource}
-          mode="listing"
+          mode="story"
           title={
             photoItems.length > 1
-              ? `Retoucher la photo ${editingPhotoIdx + 1}/${photoItems.length}`
-              : 'Retoucher la photo de story'
+              ? `Story ${editingPhotoIdx + 1}/${photoItems.length}`
+              : 'Éditeur de story'
           }
           queueBadge={
             photoItems.length > 1 ? `${editingPhotoIdx + 1}/${photoItems.length}` : undefined
@@ -1715,7 +1824,7 @@ export function StoryCreatorModal({
           onCancel={() => {
             const currentUrl = editingPhotoItem.dataUrl;
             setEditingPhotoIdx(null);
-            if (currentUrl) {
+            if (currentUrl && !verifiedMediaSignaturesRef.current.has(`${currentUrl}|`)) {
               void runBackgroundMediaPreScan({ photos: [currentUrl] });
             }
           }}

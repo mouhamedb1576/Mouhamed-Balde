@@ -40,6 +40,22 @@ import {
 export const STORY_MUSIC_DURATION_OPTIONS = [15, 20, 30] as const;
 const DEFAULT_TRACK_DURATION_SEC = 240;
 
+const MAX_CACHE_ENTRIES = 60;
+const suggestCache = new Map<string, string[]>();
+const searchCache = new Map<
+  string,
+  { tracks: YouTubeTrackSuggestion[]; suggestions: string[] }
+>();
+
+function setBoundedCache<T>(map: Map<string, T>, key: string, value: T) {
+  if (map.has(key)) map.delete(key);
+  map.set(key, value);
+  if (map.size > MAX_CACHE_ENTRIES) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+}
+
 export interface StoryMusicValue {
   videoId: string;
   title: string;
@@ -360,6 +376,13 @@ export function StoryYouTubePicker({
       setSuggesting(false);
       return;
     }
+    const cacheKey = q.toLowerCase();
+    const cached = suggestCache.get(cacheKey);
+    if (cached) {
+      setRemoteSuggestions(cached);
+      setSuggesting(false);
+      return;
+    }
     const seq = ++suggestSeqRef.current;
     setSuggesting(true);
     try {
@@ -369,7 +392,9 @@ export function StoryYouTubePicker({
       if (!resp.ok || seq !== suggestSeqRef.current) return;
       const data = (await resp.json()) as { suggestions?: string[] };
       if (seq !== suggestSeqRef.current) return;
-      setRemoteSuggestions(Array.isArray(data.suggestions) ? data.suggestions : []);
+      const list = Array.isArray(data.suggestions) ? data.suggestions : [];
+      setBoundedCache(suggestCache, cacheKey, list);
+      setRemoteSuggestions(list);
     } catch {
       if (seq === suggestSeqRef.current) {
         setRemoteSuggestions([]);
@@ -389,6 +414,22 @@ export function StoryYouTubePicker({
       setSearching(false);
       return;
     }
+    const cacheKey = q.toLowerCase();
+    const cached = searchCache.get(cacheKey);
+    if (cached) {
+      setResults(cached.tracks);
+      if (cached.suggestions.length > 0) {
+        setRemoteSuggestions(cached.suggestions);
+      }
+      setHasSearched(true);
+      setSearching(false);
+      setNotice(
+        cached.tracks.length === 0
+          ? 'Aucun résultat direct. Essayez une suggestion ou collez un lien YouTube.'
+          : null
+      );
+      return;
+    }
     const seq = ++searchSeqRef.current;
     setSearching(true);
     setNotice(null);
@@ -403,11 +444,14 @@ export function StoryYouTubePicker({
         suggestions?: string[];
       };
       if (seq !== searchSeqRef.current) return;
-      const list = Array.isArray(data.tracks) ? data.tracks : [];
-      setResults(list.slice(0, 16));
-      if (Array.isArray(data.suggestions) && data.suggestions.length > 0) {
-        setRemoteSuggestions(data.suggestions);
+      const list = Array.isArray(data.tracks) ? data.tracks.slice(0, 16) : [];
+      const sugList = Array.isArray(data.suggestions) ? data.suggestions : [];
+      setBoundedCache(searchCache, cacheKey, { tracks: list, suggestions: sugList });
+      if (sugList.length > 0) {
+        setBoundedCache(suggestCache, cacheKey, sugList);
+        setRemoteSuggestions(sugList);
       }
+      setResults(list);
       setHasSearched(true);
       if (list.length === 0) {
         setNotice(
@@ -448,11 +492,11 @@ export function StoryYouTubePicker({
 
     const suggestTimer = window.setTimeout(() => {
       void executeSuggestions(trimmed);
-    }, 150);
+    }, 160);
 
     const searchTimer = window.setTimeout(() => {
       void executeSearch(trimmed);
-    }, 340);
+    }, 360);
 
     return () => {
       window.clearTimeout(suggestTimer);
@@ -464,7 +508,7 @@ export function StoryYouTubePicker({
     skipNextDebounceRef.current = true;
     setQuery(nextQuery);
     setNotice(null);
-    void executeSuggestions(nextQuery);
+    // /api/youtube/search?q=... already returns suggestions alongside tracks
     void executeSearch(nextQuery);
   };
 
@@ -865,6 +909,7 @@ export function StoryYouTubePicker({
             aria-label="Recherche de musique YouTube"
             className="fixed inset-0 z-[180] flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm sm:p-5"
             onClick={(e) => {
+              e.stopPropagation();
               if (e.target === e.currentTarget) closeModal();
             }}
           >
@@ -1863,7 +1908,7 @@ export function StoryYouTubePicker({
               }`}
             >
               <Music2 className="w-3 h-3 shrink-0" aria-hidden="true" />
-              <span>La chanson entière sera lue sur l’annonce (sans rognage).</span>
+              <span>Chanson complète sur l’annonce.</span>
             </p>
           )}
 

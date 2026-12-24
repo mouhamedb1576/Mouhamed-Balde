@@ -26,7 +26,7 @@ import {
   X,
   ZoomIn,
 } from 'lucide-react';
-import { formatSecondsMmSs } from '../utils/youtube';
+import { formatSecondsMmSs, getYouTubeThumbnailUrl } from '../utils/youtube';
 import { StoryYouTubePicker, type StoryMusicValue } from './StoryYouTubePicker';
 import {
   drawStrokesAndTextOnContext,
@@ -36,10 +36,10 @@ import {
   type PhotoTextOverlay,
 } from '../utils/media';
 
-export type PhotoEditorMode = 'profile' | 'listing';
+export type PhotoEditorMode = 'profile' | 'listing' | 'story';
 
 type EditorTool = 'crop' | 'draw' | 'text' | 'adjust' | 'music';
-type AspectPresetId = '1:1' | '4:3' | '16:9' | 'free';
+type AspectPresetId = '9:16' | '4:5' | '1:1' | '4:3' | '16:9' | 'free';
 
 interface AspectOption {
   id: AspectPresetId;
@@ -51,6 +51,13 @@ const LISTING_ASPECT_OPTIONS: AspectOption[] = [
   { id: '4:3', label: '4:3', ratio: 4 / 3 },
   { id: '1:1', label: '1:1', ratio: 1 },
   { id: '16:9', label: '16:9', ratio: 16 / 9 },
+  { id: 'free', label: 'Libre', ratio: null },
+];
+
+const STORY_ASPECT_OPTIONS: AspectOption[] = [
+  { id: '9:16', label: '9:16', ratio: 9 / 16 },
+  { id: '4:5', label: '4:5', ratio: 4 / 5 },
+  { id: '1:1', label: '1:1', ratio: 1 },
   { id: 'free', label: 'Libre', ratio: null },
 ];
 
@@ -157,10 +164,14 @@ export function PhotoEditorModal({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const aspectOptions = mode === 'story' ? STORY_ASPECT_OPTIONS : LISTING_ASPECT_OPTIONS;
+  const defaultAspectId: AspectPresetId =
+    mode === 'profile' ? '1:1' : mode === 'story' ? '9:16' : '4:3';
+  const defaultAspectRatio: number =
+    mode === 'profile' ? 1 : mode === 'story' ? 9 / 16 : 4 / 3;
+
   const [activeTool, setActiveTool] = useState<EditorTool>('crop');
-  const [aspectId, setAspectId] = useState<AspectPresetId>(
-    mode === 'profile' ? '1:1' : '4:3'
-  );
+  const [aspectId, setAspectId] = useState<AspectPresetId>(defaultAspectId);
   const [rotationDeg, setRotationDeg] = useState<0 | 90 | 180 | 270>(0);
   const [flipX, setFlipX] = useState(false);
   const [brightness, setBrightness] = useState(100);
@@ -208,9 +219,9 @@ export function PhotoEditorModal({
 
   const targetRatio = useMemo(() => {
     if (mode === 'profile') return 1;
-    const found = LISTING_ASPECT_OPTIONS.find((opt) => opt.id === aspectId);
-    return found ? found.ratio : 4 / 3;
-  }, [mode, aspectId]);
+    const found = aspectOptions.find((opt) => opt.id === aspectId);
+    return found ? found.ratio : defaultAspectRatio;
+  }, [mode, aspectId, aspectOptions, defaultAspectRatio]);
 
   const orientedDimensions = useMemo(() => {
     if (!loadedImg) return { w: 400, h: 300 };
@@ -274,7 +285,7 @@ export function PhotoEditorModal({
     setTextDraft('');
     setSelectedTextId(null);
     setInkColor(mode === 'profile' ? '#FFFFFF' : '#FDE68A');
-    setAspectId(mode === 'profile' ? '1:1' : '4:3');
+    setAspectId(defaultAspectId);
 
     const img = new Image();
     if (typeof source === 'string' && !source.startsWith('data:')) {
@@ -283,11 +294,10 @@ export function PhotoEditorModal({
     img.onload = () => {
       if (cancelled) return;
       setLoadedImg(img);
-      const initRatio = mode === 'profile' ? 1 : 4 / 3;
       const box = computeDefaultCropBox(
         img.naturalWidth || img.width,
         img.naturalHeight || img.height,
-        initRatio
+        defaultAspectRatio
       );
       setCropBox(box);
       setBaseCropSize({ w: box.w, h: box.h });
@@ -643,7 +653,7 @@ export function PhotoEditorModal({
 
   const handleSelectAspect = (nextId: AspectPresetId) => {
     setAspectId(nextId);
-    const opt = LISTING_ASPECT_OPTIONS.find((o) => o.id === nextId);
+    const opt = aspectOptions.find((o) => o.id === nextId);
     refitCropBox(orientedDimensions.w, orientedDimensions.h, opt ? opt.ratio : null);
   };
 
@@ -711,11 +721,11 @@ export function PhotoEditorModal({
     setActiveStroke(null);
     setTextOverlays([]);
     setSelectedTextId(null);
-    setAspectId(defaultAspect);
+    setAspectId(defaultAspectId);
     if (loadedImg) {
       const natW = Math.max(1, loadedImg.naturalWidth || loadedImg.width);
       const natH = Math.max(1, loadedImg.naturalHeight || loadedImg.height);
-      refitCropBox(natW, natH, mode === 'profile' ? 1 : 4 / 3);
+      refitCropBox(natW, natH, defaultAspectRatio);
     }
   };
 
@@ -738,8 +748,8 @@ export function PhotoEditorModal({
         strokes,
         textOverlays,
       };
-      const maxDim = mode === 'profile' ? 450 : 760;
-      const maxBytes = mode === 'profile' ? 140000 : 82000;
+      const maxDim = mode === 'profile' ? 450 : mode === 'story' ? 1080 : 760;
+      const maxBytes = mode === 'profile' ? 140000 : mode === 'story' ? 195000 : 82000;
       const dataUrl = renderEditedPhotoDataUrl(loadedImg, params, maxDim, maxBytes);
       setSaving(false);
       onConfirm(dataUrl);
@@ -922,25 +932,31 @@ export function PhotoEditorModal({
 
       {/* Center Full-Screen Photo Stage */}
       <div className="relative flex-1 min-h-0 flex items-center justify-center px-3 py-2 sm:p-5 overflow-hidden bg-black">
-        {/* Floating Linked Music Badge (Instagram Style) */}
+        {/* Floating Instagram-Style Music Pill with Cover Thumbnail */}
         {storyMusic?.value.videoId && loadedImg && !loadError && (
           <button
             type="button"
             onClick={() => setActiveTool('music')}
-            className="absolute top-2.5 left-1/2 -translate-x-1/2 z-30 max-w-[82%] inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/70 hover:bg-black/85 border border-[#25D366]/45 text-white text-[11px] font-medium backdrop-blur-sm shadow-lg cursor-pointer"
+            className="absolute top-3 left-1/2 -translate-x-1/2 z-30 max-w-[84%] inline-flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full bg-black/72 hover:bg-black/88 border border-white/20 text-white text-[11.5px] font-semibold backdrop-blur-md shadow-xl cursor-pointer transition"
           >
-            <Music2 className="w-3.5 h-3.5 text-[#25D366] shrink-0" aria-hidden="true" />
-            <span className="truncate">{storyMusic.value.title || 'Son YouTube'}</span>
+            <img
+              src={getYouTubeThumbnailUrl(storyMusic.value.videoId)}
+              alt=""
+              referrerPolicy="no-referrer"
+              className="w-5.5 h-5.5 rounded-full object-cover shrink-0 border border-white/30"
+            />
+            <Music2 className="w-3.5 h-3.5 text-[#FDE68A] shrink-0" aria-hidden="true" />
+            <span className="truncate">{storyMusic.value.title || 'Musique'}</span>
             {allowMusicTrim ? (
-              <span className="text-[10px] text-[#FDE68A] shrink-0 tabular-nums">
+              <span className="text-[10.5px] text-[#FDE68A] shrink-0 tabular-nums">
                 {storyMusic.value.startSec > 0
-                  ? `· ${formatSecondsMmSs(storyMusic.value.startSec)}–${formatSecondsMmSs(
+                  ? `${formatSecondsMmSs(storyMusic.value.startSec)}–${formatSecondsMmSs(
                       storyMusic.value.startSec + (storyMusic.value.durationSec || 20)
                     )}`
-                  : `· ${storyMusic.value.durationSec || 20}s`}
+                  : `${storyMusic.value.durationSec || 20}s`}
               </span>
             ) : (
-              <span className="text-[10px] text-[#FDE68A] shrink-0">· Complète</span>
+              <span className="text-[10.5px] text-[#FDE68A] shrink-0">Complète</span>
             )}
           </button>
         )}
@@ -1217,9 +1233,9 @@ export function PhotoEditorModal({
                     <span>Miroir</span>
                   </button>
 
-                  {mode === 'listing' && (
+                  {mode !== 'profile' && (
                     <div className="flex items-center gap-1 p-1 rounded-full bg-white/10">
-                      {LISTING_ASPECT_OPTIONS.map((opt) => (
+                      {aspectOptions.map((opt) => (
                         <button
                           key={opt.id}
                           type="button"

@@ -498,12 +498,9 @@ export function FacebookFeedPost({
           </div>
 
           <div className="absolute bottom-2.5 left-3.5 right-3.5 flex items-center justify-between gap-2 text-white text-xs">
-            <span className="truncate font-medium drop-shadow-[0_1px_2px_rgba(0,0,0,0.7)]">
+            <span className="truncate font-medium drop-shadow-[0_1px_2px_rgba(0,0,0,0.75)]">
               {room.neighborhood}
               {room.locationDetails ? ` — ${room.locationDetails}` : ''}
-            </span>
-            <span className="px-2.5 py-1 rounded-lg bg-white/92 text-[#0F4C3A] font-semibold text-[11px] shrink-0 whitespace-nowrap shadow-sm">
-              Voir l’annonce
             </span>
           </div>
         </button>
@@ -669,30 +666,8 @@ export function FacebookFeedPost({
         </div>
       )}
 
-      {/* Public Exact Engagement Counter Strip */}
-      <div className="px-4 py-2 border-b border-[#F1F3F2] flex items-center justify-between gap-3 text-xs text-[#525C58] tabular-nums">
-        <span className="inline-flex items-center gap-1.5 font-medium">
-          <Heart
-            className={`w-3.5 h-3.5 ${
-              likeCount > 0 || isLiked ? 'fill-[#B91C1C] text-[#B91C1C]' : 'text-[#8C9691]'
-            }`}
-            aria-hidden="true"
-          />
-          <span>
-            <strong className="font-bold text-[#14171A]">{likeCount}</strong> J&apos;aime
-          </span>
-        </span>
-        <span className="inline-flex items-center gap-1.5 font-medium">
-          <Share2 className="w-3.5 h-3.5 text-[#0F4C3A]" aria-hidden="true" />
-          <span>
-            <strong className="font-bold text-[#14171A]">{shareCount}</strong>{' '}
-            {shareCount > 1 ? 'partages' : 'partage'}
-          </span>
-        </span>
-      </div>
-
-      {/* Facebook-style Action Footer */}
-      <div className="px-2 sm:px-3 py-1.5 grid grid-cols-4 gap-1 border-b border-[#F1F3F2]">
+      {/* Action Footer (exact counters live directly on the buttons) */}
+      <div className="px-2 sm:px-3 py-1.5 grid grid-cols-4 gap-1 border-t border-b border-[#F1F3F2]">
         <button
           type="button"
           onClick={() => onToggleLike?.(room)}
