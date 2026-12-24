@@ -1,5 +1,6 @@
 import {
   Bell,
+  Bookmark,
   ChevronRight,
   Home,
   LogOut,
@@ -17,7 +18,7 @@ import { COORDINATOR_WHATSAPP_DISPLAY } from '../types';
 import { getStoredTheme, getThemeOption } from '../utils/theme';
 import { buildCoordinatorContactUrl } from '../utils/whatsapp';
 
-export type AppView = 'home' | 'search' | 'chat' | 'demandes' | 'share';
+export type AppView = 'home' | 'search' | 'saved' | 'chat' | 'demandes' | 'share';
 
 interface NavigationDrawerProps {
   open: boolean;
@@ -28,10 +29,11 @@ interface NavigationDrawerProps {
   initials: string;
   unreadCount: number;
   chatUnreadCount?: number;
+  savedCount?: number;
   onClose: () => void;
   onNavigate: (view: AppView) => void;
   onOpenPublish: () => void;
-  onOpenProfile: (tab?: 'menu' | 'profile' | 'messages' | 'listings' | 'settings') => void;
+  onOpenProfile: (tab?: 'menu' | 'profile' | 'messages' | 'listings' | 'settings' | 'saved') => void;
   onOpenOwnPage?: () => void;
   onOpenPrivacy: () => void;
   onSignOut: () => Promise<void>;
@@ -46,6 +48,7 @@ export function NavigationDrawer({
   initials,
   unreadCount,
   chatUnreadCount = 0,
+  savedCount = 0,
   onClose,
   onNavigate,
   onOpenPublish,
@@ -84,6 +87,18 @@ export function NavigationDrawer({
       active: activeView === 'search',
       onClick: () => {
         onNavigate('search');
+        onClose();
+      },
+    },
+    {
+      key: 'saved',
+      label: 'Annonces enregistrées',
+      hint: 'Vos favoris, dernier enregistré en premier',
+      icon: Bookmark,
+      active: activeView === 'saved',
+      badge: savedCount > 0 ? `${savedCount}` : undefined,
+      onClick: () => {
+        onNavigate('saved');
         onClose();
       },
     },

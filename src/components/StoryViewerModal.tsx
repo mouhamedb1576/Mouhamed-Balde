@@ -132,6 +132,7 @@ export function StoryViewerModal({
   const [deleting, setDeleting] = useState(false);
   const [heartBurst, setHeartBurst] = useState(false);
   const [slideAnim, setSlideAnim] = useState<'none' | 'next' | 'prev'>('none');
+  const [pendingNextGroupIdx, setPendingNextGroupIdx] = useState<number | null>(null);
   const [ytAudioState, setYtAudioState] = useState<
     'idle' | 'loading' | 'playing' | 'buffering' | 'paused' | 'blocked'
   >('idle');
@@ -212,6 +213,7 @@ export function StoryViewerModal({
     setHoldPaused(false);
     setShowViewersSheet(false);
     setConfirmDeleteId(null);
+    setPendingNextGroupIdx(null);
     setSlideAnim('none');
     didHoldRef.current = false;
     syncBarTransform(0);
@@ -222,6 +224,9 @@ export function StoryViewerModal({
   const activeGroup = groups[groupIndex] ?? groups[0] ?? null;
   const activeStory =
     activeGroup?.stories[storyIndex] ?? activeGroup?.stories[0] ?? null;
+  const isOwnGroup = Boolean(
+    currentUserUid && activeGroup && activeGroup.authorUid === currentUserUid
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -232,6 +237,7 @@ export function StoryViewerModal({
     if (groupIndex >= groups.length) {
       setGroupIndex(groups.length - 1);
       setStoryIndex(0);
+      setPendingNextGroupIdx(null);
       return;
     }
     if (activeGroup && storyIndex >= activeGroup.stories.length) {
@@ -239,11 +245,13 @@ export function StoryViewerModal({
     }
   }, [open, groups.length, groupIndex, activeGroup, storyIndex, onClose]);
 
-  const isPaused = manualPaused || holdPaused || showViewersSheet;
+  const isPaused =
+    manualPaused || holdPaused || showViewersSheet || pendingNextGroupIdx !== null;
 
   // Seamless WhatsApp-style transitions within and across creators
   const switchToGroup = useCallback(
     (targetGroupIdx: number, direction: 'next' | 'prev') => {
+      setPendingNextGroupIdx(null);
       if (targetGroupIdx < 0 || targetGroupIdx >= groups.length) {
         if (direction === 'next') {
           onClose();
@@ -282,25 +290,53 @@ export function StoryViewerModal({
       return;
     }
     setConfirmDeleteId(null);
+    // Within a user's own or another user's story sequence: advance automatically to the next slide
     if (storyIndex + 1 < activeGroup.stories.length) {
+      setPendingNextGroupIdx(null);
       setSlideAnim('none');
       setStoryIndex((prev) => prev + 1);
       syncBarTransform(0);
-    } else if (groupIndex + 1 < groups.length) {
-      switchToGroup(groupIndex + 1, 'next');
+      return;
+    }
+
+    // Own story finished: close viewer without jumping to another user's story
+    if (isOwnGroup) {
+      onClose();
+      return;
+    }
+
+    // Another user's story group finished: ask permission before jumping to the next user's story
+    const nextOtherIdx = groups.findIndex(
+      (g, idx) => idx > groupIndex && g.authorUid !== currentUserUid
+    );
+    if (nextOtherIdx >= 0) {
+      setPendingNextGroupIdx(nextOtherIdx);
     } else {
       onClose();
     }
-  }, [activeGroup, storyIndex, groupIndex, groups.length, onClose, switchToGroup, syncBarTransform]);
+  }, [activeGroup, storyIndex, isOwnGroup, groups, groupIndex, currentUserUid, onClose, syncBarTransform]);
+
+  const prevOtherGroupIdx = useMemo(() => {
+    for (let i = groupIndex - 1; i >= 0; i -= 1) {
+      if (groups[i]?.authorUid !== currentUserUid) return i;
+    }
+    return -1;
+  }, [groups, groupIndex, currentUserUid]);
+
+  const nextOtherGroupIdx = useMemo(
+    () => groups.findIndex((g, idx) => idx > groupIndex && g.authorUid !== currentUserUid),
+    [groups, groupIndex, currentUserUid]
+  );
 
   const goPrevStory = useCallback(() => {
     setConfirmDeleteId(null);
+    setPendingNextGroupIdx(null);
     if (storyIndex > 0) {
       setSlideAnim('none');
       setStoryIndex((prev) => prev - 1);
       syncBarTransform(0);
-    } else if (groupIndex > 0) {
-      switchToGroup(groupIndex - 1, 'prev');
+    } else if (!isOwnGroup && prevOtherGroupIdx >= 0) {
+      switchToGroup(prevOtherGroupIdx, 'prev');
     } else {
       syncBarTransform(0);
       if (videoRef.current) {
@@ -311,7 +347,7 @@ export function StoryViewerModal({
         }
       }
     }
-  }, [storyIndex, groupIndex, switchToGroup, syncBarTransform]);
+  }, [storyIndex, isOwnGroup, prevOtherGroupIdx, switchToGroup, syncBarTransform]);
 
   // Preload upcoming story photos for instant 0ms switching
   useEffect(() => {
@@ -780,8 +816,8 @@ export function StoryViewerModal({
     if (!stage) return;
 
     if (g.mode === 'drag-x') {
-      const atStartEdge = groupIndex === 0 && dx > 0;
-      const atEndEdge = groupIndex === groups.length - 1 && dx < 0;
+      const atStartEdge = (prevOtherGroupIdx < 0 || isOwnGroup) && dx > 0;
+      const atEndEdge = (nextOtherGroupIdx < 0 || isOwnGroup) && dx < 0;
       const effectiveDx = atStartEdge || atEndEdge ? dx * 0.25 : dx * 0.85;
       stage.style.transition = 'none';
       stage.style.transform = `translate3d(${effectiveDx}px, 0px, 0px)`;
@@ -838,15 +874,18 @@ export function StoryViewerModal({
 
     if (g && g.mode === 'drag-x') {
       if (g.lastDx < -65) {
-        if (groupIndex + 1 < groups.length) {
-          switchToGroup(groupIndex + 1, 'next');
+        if (isOwnGroup) {
+          onClose();
+        } else if (nextOtherGroupIdx >= 0) {
+          setPendingNextGroupIdx(nextOtherGroupIdx);
+          resetStageTransform(true);
         } else {
           onClose();
         }
         return;
       }
-      if (g.lastDx > 65 && groupIndex > 0) {
-        switchToGroup(groupIndex - 1, 'prev');
+      if (g.lastDx > 65 && !isOwnGroup && prevOtherGroupIdx >= 0) {
+        switchToGroup(prevOtherGroupIdx, 'prev');
         return;
       }
       resetStageTransform(true);
@@ -911,10 +950,10 @@ export function StoryViewerModal({
       aria-label={`Story de ${activeGroup.authorName}`}
     >
       {/* Desktop Creator Previous Button */}
-      {groupIndex > 0 && (
+      {!isOwnGroup && prevOtherGroupIdx >= 0 && (
         <button
           type="button"
-          onClick={() => switchToGroup(groupIndex - 1, 'prev')}
+          onClick={() => switchToGroup(prevOtherGroupIdx, 'prev')}
           className="hidden md:inline-flex items-center justify-center w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white mr-4 transition-colors cursor-pointer"
           aria-label="Créateur précédent"
         >
@@ -1645,13 +1684,93 @@ export function StoryViewerModal({
             </div>
           </div>
         )}
+        {/* Confirmation Prompt Before Jumping to Next User's Story */}
+        {pendingNextGroupIdx !== null && groups[pendingNextGroupIdx] && (
+          <div
+            className="absolute inset-0 z-40 bg-black/80 backdrop-blur-md flex items-center justify-center p-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {(() => {
+              const nextGroup = groups[pendingNextGroupIdx];
+              return (
+                <div className="w-full max-w-[320px] rounded-3xl bg-[#111916] border border-white/15 p-5 text-center shadow-2xl space-y-4">
+                  <div className="flex flex-col items-center gap-2.5">
+                    <div className="p-1 rounded-full bg-gradient-to-tr from-[#25D366] via-[#34D399] to-[#FDE68A]">
+                      <div className="p-0.5 rounded-full bg-[#111916]">
+                        <PublisherAvatar
+                          name={nextGroup.authorName}
+                          size="lg"
+                          photoUrl={nextGroup.authorPhotoUrl}
+                        />
+                      </div>
+                    </div>
+                    <div className="space-y-1">
+                      <p className="text-[11px] font-medium text-white/65">
+                        Story de {activeGroup.authorName} terminée
+                      </p>
+                      <div className="flex items-center justify-center gap-1">
+                        <h3 className="text-base font-bold text-white leading-snug">
+                          Passer à la story de {nextGroup.authorName} ?
+                        </h3>
+                        {nextGroup.isOfficialManager && (
+                          <BadgeCheck
+                            className="w-4 h-4 text-[#38BDF8] shrink-0"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </div>
+                      <p className="text-xs text-white/70 tabular-nums">
+                        {nextGroup.stories.length} story{nextGroup.stories.length > 1 ? 's' : ''} à voir
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => switchToGroup(pendingNextGroupIdx, 'next')}
+                      className="w-full min-h-[46px] px-4 rounded-2xl bg-[#25D366] hover:bg-[#1EBE5D] text-[#052311] text-sm font-bold inline-flex items-center justify-center gap-2 shadow-lg cursor-pointer"
+                    >
+                      <span>Voir la story suivante</span>
+                      <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                    </button>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPendingNextGroupIdx(null);
+                          setStoryIndex(0);
+                          syncBarTransform(0);
+                        }}
+                        className="min-h-[42px] px-3 rounded-2xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold cursor-pointer"
+                      >
+                        Revoir
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPendingNextGroupIdx(null);
+                          onClose();
+                        }}
+                        className="min-h-[42px] px-3 rounded-2xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold cursor-pointer"
+                      >
+                        Fermer
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+        )}
       </div>
 
-      {/* Desktop Creator Next Button */}
-      {groupIndex + 1 < groups.length && (
+      {/* Desktop Creator Next Button (only for other users' stories) */}
+      {!isOwnGroup && nextOtherGroupIdx >= 0 && (
         <button
           type="button"
-          onClick={() => switchToGroup(groupIndex + 1, 'next')}
+          onClick={() => setPendingNextGroupIdx(nextOtherGroupIdx)}
           className="hidden md:inline-flex items-center justify-center w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white ml-4 transition-colors cursor-pointer"
           aria-label="Créateur suivant"
         >

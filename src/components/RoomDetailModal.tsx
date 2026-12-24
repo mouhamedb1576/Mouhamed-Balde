@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   BadgeCheck,
   BedDouble,
+  Bookmark,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -65,6 +66,7 @@ interface RoomDetailModalProps {
   canFollowOwner?: boolean;
   isFollowingOwner?: boolean;
   isLiked?: boolean;
+  isSaved?: boolean;
   likeCount?: number;
   shareCount?: number;
   onToggleFollowOwner?: (ownerUid: string, ownerName?: string) => void;
@@ -74,6 +76,7 @@ interface RoomDetailModalProps {
   onDelete?: (room: Room) => void;
   onContactTrack?: (room: Room) => void;
   onToggleLike?: (room: Room) => void;
+  onToggleSave?: (room: Room) => void;
   onShare?: (room: Room, channel?: RoomShareChannel) => void;
   onDwell?: (room: Room, durationMs: number) => void;
   onClose: () => void;
@@ -91,6 +94,7 @@ export function RoomDetailModal({
   canFollowOwner = false,
   isFollowingOwner = false,
   isLiked = false,
+  isSaved = false,
   likeCount = 0,
   shareCount = 0,
   onToggleFollowOwner,
@@ -100,6 +104,7 @@ export function RoomDetailModal({
   onDelete,
   onContactTrack,
   onToggleLike,
+  onToggleSave,
   onShare,
   onDwell,
   onClose,
@@ -661,6 +666,24 @@ export function RoomDetailModal({
                     {shareCount} {shareCount > 1 ? 'partages' : 'partage'}
                   </span>
                 </div>
+                {onToggleSave && (
+                  <button
+                    type="button"
+                    onClick={() => onToggleSave(room)}
+                    aria-pressed={isSaved}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                      isSaved
+                        ? 'bg-lk-accent-tint/15 border-lk-accent-line/45 text-lk-accent'
+                        : 'bg-lk-surface-soft border-lk-border text-lk-ink hover:bg-lk-track'
+                    }`}
+                  >
+                    <Bookmark
+                      className={`w-3.5 h-3.5 ${isSaved ? 'fill-lk-accent text-lk-accent' : 'text-lk-ink-muted'}`}
+                      aria-hidden="true"
+                    />
+                    <span>{isSaved ? 'Enregistrée' : 'Enregistrer'}</span>
+                  </button>
+                )}
               </div>
 
               <div className="mt-4 text-xs text-lk-ink-muted space-y-1">

@@ -90,6 +90,9 @@ const RentersDirectorySection = lazy(() =>
 const RoomDetailModal = lazy(() =>
   import('./components/RoomDetailModal').then((m) => ({ default: m.RoomDetailModal }))
 );
+const SavedRoomsSection = lazy(() =>
+  import('./components/SavedRoomsSection').then((m) => ({ default: m.SavedRoomsSection }))
+);
 const ShareAppSection = lazy(() =>
   import('./components/ShareAppSection').then((m) => ({ default: m.ShareAppSection }))
 );
@@ -341,12 +344,45 @@ export default function App() {
   const [locatingUser, setLocatingUser] = useState(false);
   const [locationNotice, setLocationNotice] = useState<string | null>(null);
   const [userHabits, setUserHabits] = useState<UserHabitsData>(() => createEmptyHabits());
-  const [savedRoomIds, setSavedRoomIds] = useState<string[]>(() => {
+  const [savedRoomEntries, setSavedRoomEntries] = useState<Array<{ id: string; savedAtMs: number }>>(() => {
     try {
+      const rawV2 = localStorage.getItem('lk-saved-rooms-v2');
+      if (rawV2) {
+        const parsed = JSON.parse(rawV2);
+        if (Array.isArray(parsed)) {
+          const seen = new Set<string>();
+          const valid: Array<{ id: string; savedAtMs: number }> = [];
+          for (const item of parsed) {
+            if (
+              item &&
+              typeof item === 'object' &&
+              typeof item.id === 'string' &&
+              typeof item.savedAtMs === 'number' &&
+              Number.isFinite(item.savedAtMs) &&
+              !seen.has(item.id)
+            ) {
+              seen.add(item.id);
+              valid.push({ id: item.id, savedAtMs: item.savedAtMs });
+            }
+          }
+          return valid.sort((a, b) => b.savedAtMs - a.savedAtMs);
+        }
+      }
       const raw = localStorage.getItem('lk-saved-rooms');
       if (!raw) return [];
       const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+      if (!Array.isArray(parsed)) return [];
+      const baseMs = Date.now();
+      const seen = new Set<string>();
+      const migrated: Array<{ id: string; savedAtMs: number }> = [];
+      for (let i = 0; i < parsed.length; i += 1) {
+        const id = parsed[i];
+        if (typeof id === 'string' && !seen.has(id)) {
+          seen.add(id);
+          migrated.push({ id, savedAtMs: baseMs - i });
+        }
+      }
+      return migrated;
     } catch {
       return [];
     }
@@ -2980,25 +3016,59 @@ export default function App() {
     );
   };
 
-  const handleToggleSaveRoom = useCallback((room: Room) => {
-    setSavedRoomIds((prev) => {
-      const exists = prev.includes(room.id);
-      const next = exists ? prev.filter((id) => id !== room.id) : [room.id, ...prev];
+  const persistSavedEntries = useCallback(
+    (entries: Array<{ id: string; savedAtMs: number }>) => {
       try {
-        localStorage.setItem('lk-saved-rooms', JSON.stringify(next));
+        localStorage.setItem('lk-saved-rooms-v2', JSON.stringify(entries));
+        localStorage.setItem(
+          'lk-saved-rooms',
+          JSON.stringify(entries.map((entry) => entry.id))
+        );
       } catch {
         // Ignore storage quota issues
       }
-      showBriefToast(
-        exists ? 'Retirée des favoris' : 'Annonce enregistrée',
-        exists
-          ? `${room.title} a été retirée de vos annonces enregistrées.`
-          : `${room.title} a été enregistrée sur cet appareil.`,
-        1400
-      );
-      return next;
-    });
-  }, []);
+    },
+    []
+  );
+
+  const handleToggleSaveRoom = useCallback(
+    (room: Room) => {
+      setSavedRoomEntries((prev) => {
+        const exists = prev.some((entry) => entry.id === room.id);
+        let next: Array<{ id: string; savedAtMs: number }>;
+        if (exists) {
+          next = prev.filter((entry) => entry.id !== room.id);
+        } else {
+          const maxExistingTs = prev.reduce((max, item) => Math.max(max, item.savedAtMs), 0);
+          const nextSavedAtMs = Math.max(Date.now(), maxExistingTs + 1);
+          next = [
+            { id: room.id, savedAtMs: nextSavedAtMs },
+            ...prev.filter((entry) => entry.id !== room.id),
+          ];
+        }
+        persistSavedEntries(next);
+        showBriefToast(
+          exists ? 'Retirée des favoris' : 'Annonce enregistrée',
+          exists
+            ? `${room.title} a été retirée de vos annonces enregistrées.`
+            : `${room.title} a été enregistrée en tête de vos annonces enregistrées.`,
+          1400
+        );
+        return next;
+      });
+    },
+    [persistSavedEntries]
+  );
+
+  const handleClearAllSavedRooms = useCallback(() => {
+    setSavedRoomEntries([]);
+    persistSavedEntries([]);
+    showBriefToast(
+      'Liste vidée',
+      'Toutes vos annonces enregistrées ont été retirées.',
+      1400
+    );
+  }, [persistSavedEntries]);
 
   const handleShareRoom = useCallback(
     (room: Room, channel: RoomShareChannel = 'whatsapp') => {
@@ -3507,7 +3577,24 @@ export default function App() {
     [likeDocsReady, user?.uid, socialStats.myFirestoreLikedRoomIds, userHabits.likedRoomIds]
   );
 
-  const savedRoomSet = useMemo(() => new Set(savedRoomIds), [savedRoomIds]);
+  const savedRoomSet = useMemo(
+    () => new Set(savedRoomEntries.map((entry) => entry.id)),
+    [savedRoomEntries]
+  );
+
+  const savedRoomsOrdered = useMemo(() => {
+    if (savedRoomEntries.length === 0) return [];
+    const roomById = new Map(rooms.map((r) => [r.id, r]));
+    const sorted = [...savedRoomEntries].sort((a, b) => b.savedAtMs - a.savedAtMs);
+    const result: Array<{ room: Room; savedAtMs: number }> = [];
+    for (const entry of sorted) {
+      const found = roomById.get(entry.id);
+      if (found) {
+        result.push({ room: found, savedAtMs: entry.savedAtMs });
+      }
+    }
+    return result;
+  }, [savedRoomEntries, rooms]);
 
   const storyLikesSummary = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -6500,7 +6587,10 @@ export default function App() {
           </section>
         )}
 
-        {(activeView === 'search' || activeView === 'demandes' || activeView === 'share') && (
+        {(activeView === 'search' ||
+          activeView === 'saved' ||
+          activeView === 'demandes' ||
+          activeView === 'share') && (
           <div
             ref={secondaryScrollRef}
             className="flex-1 min-h-0 overflow-y-auto feed-glide-scroll"
@@ -7504,6 +7594,49 @@ export default function App() {
           </Suspense>
         )}
 
+        {activeView === 'saved' && (
+          <Suspense
+            fallback={
+              <div className="max-w-4xl mx-auto px-4 py-12 text-center text-xs text-lk-ink-muted">
+                Chargement des annonces enregistrées...
+              </div>
+            }
+          >
+            <SavedRoomsSection
+              savedItems={savedRoomsOrdered}
+              appUrl={appUrl}
+              isAdmin={isAdmin}
+              currentUserUid={user?.uid}
+              ownerPhotoMap={ownerPhotoMap}
+              roomProximityMap={roomProximityMap}
+              recentIdsSet={recentIdsSet}
+              likedRoomSet={likedRoomSet}
+              likesCountByRoomId={socialStats.likesCountByRoomId}
+              sharesCountByRoomId={socialStats.sharesCountByRoomId}
+              followedOwnerSet={followedOwnerSet}
+              storiesByAuthorUid={storiesByAuthorUid}
+              onBackToHome={() => navigateToView('home')}
+              onBrowseSearch={() => navigateToView('search')}
+              onInspectRoom={handleInspectRoom}
+              onRentRequest={scrollToInquiryForm}
+              onOpenChat={openDirectChat}
+              onOpenPublisherProfile={handleOpenPublisherProfile}
+              onOpenAuthorStory={handleOpenStoriesForAuthor}
+              onAdminChatOwner={handleAdminChatOwner}
+              onEditRoom={handleEditRoom}
+              onContactTrack={handleTrackContact}
+              onToggleLikeRoom={handleToggleLikeRoom}
+              onToggleSaveRoom={handleToggleSaveRoom}
+              onClearAllSaved={handleClearAllSavedRooms}
+              onShareRoom={handleShareRoom}
+              onToggleFollowOwner={handleToggleFollowOwner}
+              onToggleRoomAvailability={handleToggleRoomAvailability}
+              onToggleRoomVerified={isAdmin ? handleToggleRoomVerified : undefined}
+              onDeleteRoom={handleDeleteRoom}
+            />
+          </Suspense>
+        )}
+
         {activeView === 'share' && (
           <Suspense
             fallback={
@@ -7751,6 +7884,7 @@ export default function App() {
         initials={profileInitials}
         unreadCount={unreadNotificationsCount}
         chatUnreadCount={chatUnreadCount}
+        savedCount={savedRoomsOrdered.length}
         onClose={() => setShowNavDrawer(false)}
         onNavigate={navigateToView}
         onOpenPublish={openPublishModal}
@@ -8028,6 +8162,7 @@ export default function App() {
               activeInspectedRoom.ownerUid && followedOwnerSet.has(activeInspectedRoom.ownerUid)
             )}
             isLiked={likedRoomSet.has(activeInspectedRoom.id)}
+            isSaved={savedRoomSet.has(activeInspectedRoom.id)}
             likeCount={socialStats.likesCountByRoomId[activeInspectedRoom.id] ?? 0}
             shareCount={socialStats.sharesCountByRoomId[activeInspectedRoom.id] ?? 0}
             onToggleFollowOwner={handleToggleFollowOwner}
@@ -8037,6 +8172,7 @@ export default function App() {
             onDelete={handleDeleteRoom}
             onContactTrack={handleTrackContact}
             onToggleLike={handleToggleLikeRoom}
+            onToggleSave={handleToggleSaveRoom}
             onShare={handleShareRoom}
             onDwell={(r, ms) => handleRoomDwell(r, ms, 'modal')}
             onClose={() => setInspectedRoom(null)}
@@ -8076,6 +8212,7 @@ export default function App() {
             profile={userProfile}
             notifications={notifications}
             availableRooms={availableRooms}
+            savedRooms={savedRoomsOrdered}
             lastSeenPubsAtMs={lastSeenPubsAtMs}
             unseenPublicationsCount={unseenPublicationsCount}
             onMarkPublicationsSeen={handleMarkPublicationsSeen}
@@ -8088,6 +8225,7 @@ export default function App() {
             onDeleteNotification={handleDeleteNotification}
             onToggleRoomAvailability={handleToggleRoomAvailability}
             onDeleteRoom={handleDeleteRoom}
+            onToggleSaveRoom={handleToggleSaveRoom}
             onOpenPublishRoom={openPublishModal}
             onOpenShare={() => navigateToView('share')}
             onOpenPrivacy={() => setShowPrivacyModal(true)}

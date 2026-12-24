@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Bell,
   BellRing,
+  Bookmark,
   Building2,
   Camera,
   Check,
@@ -64,7 +65,14 @@ import {
   type AppThemeId,
 } from '../utils/theme';
 
-export type UserSpaceTab = 'menu' | 'profile' | 'messages' | 'publications' | 'listings' | 'settings';
+export type UserSpaceTab =
+  | 'menu'
+  | 'profile'
+  | 'messages'
+  | 'publications'
+  | 'saved'
+  | 'listings'
+  | 'settings';
 
 interface UserSpaceModalProps {
   open: boolean;
@@ -73,6 +81,7 @@ interface UserSpaceModalProps {
   profile: UserProfile | null;
   notifications: UserNotification[];
   availableRooms?: Room[];
+  savedRooms?: Array<{ room: Room; savedAtMs: number }>;
   lastSeenPubsAtMs?: number;
   unseenPublicationsCount?: number;
   onMarkPublicationsSeen?: () => void;
@@ -97,6 +106,7 @@ interface UserSpaceModalProps {
   onDeleteNotification: (notifId: string) => Promise<void>;
   onToggleRoomAvailability: (room: Room) => Promise<void>;
   onDeleteRoom: (room: Room) => Promise<void>;
+  onToggleSaveRoom?: (room: Room) => void;
   onOpenPublishRoom: () => void;
   onOpenShare?: () => void;
   onOpenPrivacy?: () => void;
@@ -114,6 +124,7 @@ export function UserSpaceModal({
   profile,
   notifications,
   availableRooms = [],
+  savedRooms = [],
   lastSeenPubsAtMs = 0,
   unseenPublicationsCount = 0,
   onMarkPublicationsSeen,
@@ -126,6 +137,7 @@ export function UserSpaceModal({
   onDeleteNotification,
   onToggleRoomAvailability,
   onDeleteRoom,
+  onToggleSaveRoom,
   onOpenPublishRoom,
   onOpenShare,
   onOpenPrivacy,
@@ -470,6 +482,8 @@ export function UserSpaceModal({
                 ? 'Messages & Suivis'
                 : activeTab === 'publications'
                 ? 'Publications disponibles'
+                : activeTab === 'saved'
+                ? 'Annonces enregistrées'
                 : activeTab === 'settings'
                 ? 'Apparence & Thèmes'
                 : 'Mes Publications'}
@@ -556,6 +570,30 @@ export function UserSpaceModal({
                       {notifications.length}
                     </span>
                   )}
+                  <ChevronRight className="w-4 h-4 text-lk-ink-subtle" aria-hidden="true" />
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('saved')}
+                className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-lk-track transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-lk-accent-tint/12 text-lk-accent flex items-center justify-center shrink-0">
+                    <Bookmark className="w-4 h-4" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-lk-ink">Annonces enregistrées</div>
+                    <div className="text-xs text-lk-ink-muted truncate">
+                      Dernière enregistrée en tête de liste
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="font-mono text-xs font-medium text-lk-ink-muted tabular-nums">
+                    {savedRooms.length}
+                  </span>
                   <ChevronRight className="w-4 h-4 text-lk-ink-subtle" aria-hidden="true" />
                 </div>
               </button>
@@ -1538,6 +1576,97 @@ export function UserSpaceModal({
                   {getThemeOption(currentTheme).name}
                 </span>
               </div>
+            </div>
+          ) : activeTab === 'saved' ? (
+            <div className="space-y-4">
+              <div className="p-3 bg-lk-accent-tint/10 border border-lk-accent-line/30 rounded-xl text-xs text-lk-ink flex items-center justify-between gap-2">
+                <span>
+                  <strong className="text-lk-accent">{savedRooms.length}</strong> annonce
+                  {savedRooms.length > 1 ? 's' : ''} enregistrée
+                  {savedRooms.length > 1 ? 's' : ''} · dernière en tête de liste
+                </span>
+              </div>
+
+              {savedRooms.length === 0 ? (
+                <div className="p-8 text-center border border-lk-border rounded-xl bg-lk-surface-soft">
+                  <Bookmark className="w-6 h-6 text-lk-ink-subtle mx-auto mb-2" aria-hidden="true" />
+                  <p className="text-sm font-medium text-lk-ink">
+                    Aucune annonce enregistrée pour le moment
+                  </p>
+                  <p className="mt-1 text-xs text-lk-ink-muted">
+                    Appuyez sur l’icône marque-page d’une annonce pour la retrouver ici facilement.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {savedRooms.map(({ room, savedAtMs }, idx) => (
+                    <div
+                      key={`us-saved-${room.id}`}
+                      className="p-3 border border-lk-border rounded-xl bg-lk-surface-soft flex items-center justify-between gap-3"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onInspectRoom(room);
+                        }}
+                        className="flex-1 min-w-0 flex items-center gap-3 text-left cursor-pointer group"
+                      >
+                        <img
+                          src={room.imageUrl}
+                          alt={room.title}
+                          referrerPolicy="no-referrer"
+                          className="w-16 h-16 rounded-lg object-cover bg-lk-track shrink-0"
+                        />
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="text-[10px] font-mono font-bold text-lk-accent shrink-0">
+                              #{idx + 1}
+                            </span>
+                            <span className="text-sm font-semibold text-lk-ink group-hover:text-lk-accent group-hover:underline truncate">
+                              {room.title}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1 text-xs text-lk-ink-muted truncate">
+                            <MapPin className="w-3 h-3 text-lk-accent shrink-0" aria-hidden="true" />
+                            <span className="truncate">{room.neighborhood}</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="truncate">{ROOM_CATEGORY_LABELS[room.category]}</span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                            <span className="font-mono font-semibold text-lk-accent tabular-nums">
+                              {formatFcfa(room.priceMonthFcfa)}/mois
+                            </span>
+                            <span className={room.available ? 'text-lk-ok font-medium' : 'text-lk-danger-text'}>
+                              · {room.available ? 'Disponible' : 'Occupée'}
+                            </span>
+                            {savedAtMs > 0 && (
+                              <span className="text-[11px] text-lk-ink-subtle tabular-nums">
+                                · Enreg. {new Date(savedAtMs).toLocaleDateString('fr-FR', {
+                                  day: '2-digit',
+                                  month: 'short',
+                                })}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </button>
+
+                      {onToggleSaveRoom && (
+                        <button
+                          type="button"
+                          onClick={() => onToggleSaveRoom(room)}
+                          aria-label={`Retirer ${room.title} des annonces enregistrées`}
+                          title="Retirer des annonces enregistrées"
+                          className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl bg-lk-track hover:bg-lk-track-hover text-lk-accent shrink-0 cursor-pointer"
+                        >
+                          <Bookmark className="w-4 h-4 fill-current" aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           ) : (
             <div className="space-y-4">
