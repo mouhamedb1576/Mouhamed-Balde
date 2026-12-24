@@ -26,7 +26,6 @@ import {
   type Timestamp,
 } from 'firebase/firestore';
 import {
-  ArrowDown,
   ArrowRight,
   ArrowUp,
   BadgeCheck,
@@ -42,7 +41,6 @@ import {
   Menu,
   MessageCircle,
   MessageSquare,
-  Navigation,
   Phone,
   Plus,
   RefreshCw,
@@ -385,6 +383,7 @@ export default function App() {
     isOfficialManager?: boolean;
   } | null>(null);
   const [heroSearchFocused, setHeroSearchFocused] = useState(false);
+  const [showMobileSearchMenu, setShowMobileSearchMenu] = useState(false);
   const heroSearchContainerRef = useRef<HTMLDivElement | null>(null);
   const heroSearchInputRef = useRef<HTMLInputElement | null>(null);
   const [firestoreFollowDocs, setFirestoreFollowDocs] = useState<
@@ -2026,9 +2025,9 @@ export default function App() {
     void loadFullUserDirectory(false);
   }, [activeView, searchMode, heroSearchFocused, userSearchQuery, isAdmin, user?.uid]);
 
-  // Close Home quick-search dropdown cleanly when tapping outside (touch-safe on mobile/APK)
+  // Close Home quick-search dropdown & mobile filter popover cleanly when tapping outside
   useEffect(() => {
-    if (!heroSearchFocused) return;
+    if (!heroSearchFocused && !showMobileSearchMenu) return;
     const handlePointerDown = (event: PointerEvent) => {
       const targetNode = event.target as Node | null;
       if (
@@ -2037,11 +2036,12 @@ export default function App() {
         !heroSearchContainerRef.current.contains(targetNode)
       ) {
         setHeroSearchFocused(false);
+        setShowMobileSearchMenu(false);
       }
     };
     document.addEventListener('pointerdown', handlePointerDown);
     return () => document.removeEventListener('pointerdown', handlePointerDown);
-  }, [heroSearchFocused]);
+  }, [heroSearchFocused, showMobileSearchMenu]);
 
   // Automatic sync of the signed-in member's own zero-PII public directory card
   useEffect(() => {
@@ -4902,14 +4902,102 @@ export default function App() {
           aria-label="Barre d'accueil et recherche rapide"
           className="shrink-0 relative z-30 bg-lk-surface border-b border-lk-border shadow-[0_4px_18px_rgba(0,0,0,0.35)]"
         >
-          <div className="max-w-6xl mx-auto px-3 sm:px-6 py-2">
+          <div className="max-w-6xl mx-auto px-3 sm:px-6 py-1.5 sm:py-2">
             <div
               ref={heroSearchContainerRef}
-              className="relative flex flex-wrap sm:flex-nowrap items-center gap-2"
+              className="relative flex items-center gap-2"
             >
-              {/* Two-Option Search Switch */}
+              {/* Search Pill (full-width single line on mobile, center flex-1 on desktop) */}
+              <div className="flex items-center gap-2 flex-1 sm:order-2 min-w-0">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    setHeroSearchFocused(false);
+                    setShowMobileSearchMenu(false);
+                    navigateToView('search');
+                  }}
+                  className="flex-1 min-w-0 flex items-center gap-1 bg-lk-surface-soft border border-lk-border focus-within:border-lk-accent-line focus-within:bg-lk-surface rounded-full px-1.5 sm:px-2 py-0.5 sm:py-1 transition-colors"
+                >
+                  <div className="relative flex-1 min-w-0">
+                    <Search
+                      className="w-3.5 h-3.5 text-lk-ink-subtle absolute left-2.5 top-1/2 -translate-y-1/2"
+                      aria-hidden="true"
+                    />
+                    <input
+                      ref={heroSearchInputRef}
+                      type="search"
+                      value={searchMode === 'users' ? userSearchQuery : searchRoomQuery}
+                      onFocus={() => {
+                        setHeroSearchFocused(true);
+                        setShowMobileSearchMenu(false);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') {
+                          setHeroSearchFocused(false);
+                          setShowMobileSearchMenu(false);
+                        }
+                      }}
+                      onChange={(e) => {
+                        if (searchMode === 'users') {
+                          setUserSearchQuery(e.target.value);
+                        } else {
+                          setSearchRoomQuery(e.target.value);
+                        }
+                        setHeroSearchFocused(true);
+                      }}
+                      placeholder={
+                        searchMode === 'users'
+                          ? 'Rechercher un membre...'
+                          : `Que recherchez-vous à Kolda, ${userProfile?.firstName || 'membre'} ?`
+                      }
+                      className="w-full pl-8 pr-7 py-1.5 bg-transparent text-xs sm:text-sm text-lk-ink placeholder:text-lk-ink-subtle focus:outline-none"
+                    />
+                    {(searchMode === 'users' ? userSearchQuery : searchRoomQuery).length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (searchMode === 'users') setUserSearchQuery('');
+                          else setSearchRoomQuery('');
+                        }}
+                        aria-label="Effacer la recherche"
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 text-lk-ink-subtle hover:text-lk-ink rounded-full cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                  <button
+                    type="submit"
+                    aria-label="Lancer la recherche"
+                    className="min-h-[30px] sm:min-h-[32px] px-2 sm:px-3 py-1 bg-lk-primary hover:bg-lk-primary-hover border border-lk-accent-line/25 text-white text-xs font-semibold rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center justify-center"
+                  >
+                    <Search className="w-3.5 h-3.5 sm:hidden" aria-hidden="true" />
+                    <span className="hidden sm:inline">Chercher</span>
+                  </button>
+                </form>
+
+                {/* Mobile Single-Line Filter & Map Trigger */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHeroSearchFocused(false);
+                    setShowMobileSearchMenu((prev) => !prev);
+                  }}
+                  aria-expanded={showMobileSearchMenu}
+                  aria-label="Options de recherche et carte de Kolda"
+                  className={`sm:hidden shrink-0 w-9 h-9 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
+                    showMobileSearchMenu || showKoldaOverview || searchMode === 'users'
+                      ? 'bg-lk-primary border-lk-accent-line text-white'
+                      : 'bg-lk-surface-soft border-lk-border text-lk-ink-muted hover:text-lk-ink'
+                  }`}
+                >
+                  <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+
+              {/* Desktop Inline Scope Switch */}
               <div
-                className="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-lk-track border border-lk-border shrink-0"
+                className="hidden sm:inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-lk-track border border-lk-border shrink-0 sm:order-1"
                 role="tablist"
                 aria-label="Type de recherche"
               >
@@ -4924,15 +5012,14 @@ export default function App() {
                       heroSearchInputRef.current?.focus({ preventScroll: true });
                     });
                   }}
-                  className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                     searchMode === 'users'
                       ? 'bg-lk-primary text-white border border-lk-accent-line/25 shadow-xs'
                       : 'text-lk-ink-muted hover:text-lk-ink'
                   }`}
                 >
                   <Users className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span className="sm:hidden">Util.</span>
-                  <span className="hidden sm:inline">1 · Utilisateurs</span>
+                  <span>Utilisateurs</span>
                 </button>
                 <button
                   type="button"
@@ -4945,83 +5032,23 @@ export default function App() {
                       heroSearchInputRef.current?.focus({ preventScroll: true });
                     });
                   }}
-                  className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                     searchMode === 'rooms'
                       ? 'bg-lk-primary text-white border border-lk-accent-line/25 shadow-xs'
                       : 'text-lk-ink-muted hover:text-lk-ink'
                   }`}
                 >
                   <Home className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span className="sm:hidden">Ann.</span>
-                  <span className="hidden sm:inline">2 · Annonces</span>
+                  <span>Annonces</span>
                 </button>
               </div>
 
-              {/* Quick Search Bar */}
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  setHeroSearchFocused(false);
-                  navigateToView('search');
-                }}
-                className="flex-1 min-w-[160px] flex items-center gap-1.5 bg-lk-surface-soft border border-lk-border focus-within:border-lk-accent-line focus-within:bg-lk-surface rounded-xl px-1.5 py-1 transition-colors"
-              >
-                <div className="relative flex-1 min-w-0">
-                  <Search
-                    className="w-3.5 h-3.5 text-lk-ink-subtle absolute left-2.5 top-1/2 -translate-y-1/2"
-                    aria-hidden="true"
-                  />
-                  <input
-                    ref={heroSearchInputRef}
-                    type="search"
-                    value={searchMode === 'users' ? userSearchQuery : searchRoomQuery}
-                    onFocus={() => setHeroSearchFocused(true)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Escape') setHeroSearchFocused(false);
-                    }}
-                    onChange={(e) => {
-                      if (searchMode === 'users') {
-                        setUserSearchQuery(e.target.value);
-                      } else {
-                        setSearchRoomQuery(e.target.value);
-                      }
-                      setHeroSearchFocused(true);
-                    }}
-                    placeholder={
-                      searchMode === 'users'
-                        ? 'Rechercher un utilisateur...'
-                        : 'Chambre, quartier (Sikilo...), prix...'
-                    }
-                    className="w-full pl-8 pr-7 py-1.5 bg-transparent text-xs sm:text-sm text-lk-ink placeholder:text-lk-ink-subtle focus:outline-none"
-                  />
-                  {(searchMode === 'users' ? userSearchQuery : searchRoomQuery).length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (searchMode === 'users') setUserSearchQuery('');
-                        else setSearchRoomQuery('');
-                      }}
-                      aria-label="Effacer la recherche"
-                      className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 text-lk-ink-subtle hover:text-lk-ink rounded-full cursor-pointer"
-                    >
-                      <X className="w-3.5 h-3.5" aria-hidden="true" />
-                    </button>
-                  )}
-                </div>
-                <button
-                  type="submit"
-                  className="min-h-[34px] px-3 py-1 bg-lk-primary hover:bg-lk-primary-hover border border-lk-accent-line/25 text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  Chercher
-                </button>
-              </form>
-
-              {/* Compact Kolda Map & Stats Toggle */}
+              {/* Desktop Compact Kolda Map & Stats Toggle */}
               <button
                 type="button"
                 onClick={() => setShowKoldaOverview((v) => !v)}
                 aria-expanded={showKoldaOverview}
-                className={`inline-flex items-center gap-1.5 min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`hidden sm:inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer sm:order-3 ${
                   showKoldaOverview
                     ? 'bg-lk-primary border-lk-accent-line text-white'
                     : 'bg-lk-surface-soft border-lk-border hover:border-lk-accent-line text-lk-accent'
@@ -5029,7 +5056,7 @@ export default function App() {
                 title="Afficher la carte et les informations de Kolda"
               >
                 <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span className="hidden sm:inline">Carte & Infos</span>
+                <span>Carte & Infos</span>
                 <span className="font-mono text-[11px] tabular-nums">
                   ({availableCount})
                 </span>
@@ -5040,15 +5067,84 @@ export default function App() {
                 )}
               </button>
 
-              {/* Desktop Quick Publish CTA */}
-              <button
-                type="button"
-                onClick={openPublishModal}
-                className="hidden lg:inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 bg-[#FDE68A] hover:bg-[#F6D365] text-[#082B20] text-xs font-semibold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Publier</span>
-              </button>
+              {/* Mobile Compact Options Popover (Mode switch + Carte & Infos) */}
+              {showMobileSearchMenu && (
+                <div
+                  role="dialog"
+                  aria-label="Options de recherche"
+                  className="sm:hidden absolute right-0 top-[calc(100%+6px)] z-50 w-64 bg-lk-surface border border-lk-border rounded-2xl shadow-2xl p-2.5 space-y-2"
+                >
+                  <div
+                    className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-lk-track border border-lk-border"
+                    role="tablist"
+                    aria-label="Type de recherche"
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={searchMode === 'rooms'}
+                      onClick={() => {
+                        setSearchMode('rooms');
+                        setShowMobileSearchMenu(false);
+                        setHeroSearchFocused(true);
+                        window.requestAnimationFrame(() => {
+                          heroSearchInputRef.current?.focus({ preventScroll: true });
+                        });
+                      }}
+                      className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                        searchMode === 'rooms'
+                          ? 'bg-lk-primary text-white shadow-xs'
+                          : 'text-lk-ink-muted hover:text-lk-ink'
+                      }`}
+                    >
+                      <Home className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>Annonces</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={searchMode === 'users'}
+                      onClick={() => {
+                        setSearchMode('users');
+                        setShowMobileSearchMenu(false);
+                        setHeroSearchFocused(true);
+                        window.requestAnimationFrame(() => {
+                          heroSearchInputRef.current?.focus({ preventScroll: true });
+                        });
+                      }}
+                      className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                        searchMode === 'users'
+                          ? 'bg-lk-primary text-white shadow-xs'
+                          : 'text-lk-ink-muted hover:text-lk-ink'
+                      }`}
+                    >
+                      <Users className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>Utilisateurs</span>
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowMobileSearchMenu(false);
+                      setShowKoldaOverview((v) => !v);
+                    }}
+                    className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
+                      showKoldaOverview
+                        ? 'bg-lk-primary border-lk-accent-line text-white'
+                        : 'bg-lk-surface-soft border-lk-border text-lk-ink'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <MapPin className="w-4 h-4 text-lk-accent shrink-0" aria-hidden="true" />
+                      <span>Carte & Infos Kolda</span>
+                    </span>
+                    <span className="font-mono text-[11px] text-lk-accent tabular-nums">
+                      ({availableCount})
+                    </span>
+                  </button>
+                </div>
+              )}
 
               {/* Floating Search Suggestions Dropdown (floats cleanly above the gliding feed) */}
               {heroSearchFocused && searchMode === 'users' && (
@@ -5512,7 +5608,7 @@ export default function App() {
                 onTouchStart={handleFeedTouchStart}
                 onTouchMove={handleFeedTouchMove}
                 onTouchEnd={handleFeedTouchEnd}
-                className="h-full min-h-0 overflow-y-auto overflow-x-hidden feed-glide-scroll py-3.5 sm:py-5 lg:pr-1 space-y-4"
+                className="h-full min-h-0 overflow-y-auto overflow-x-hidden feed-glide-scroll py-2.5 sm:py-4 lg:pr-1 space-y-3.5"
               >
                 {/* Pull-to-Refresh Bar right above the News Feed / First Post */}
                 {(feedPullDistance > 0 || isRefreshingFeed) && (
@@ -5541,99 +5637,15 @@ export default function App() {
                   </div>
                 )}
 
-                {/* Compact Mobile Renter Liaison Strip (toujours visible au début du fil sur mobile) */}
-                <div className="lg:hidden rounded-2xl border border-lk-accent-line/25 bg-lk-accent-tint/12 px-3.5 py-2.5 flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold text-lk-ink truncate">
-                      Liaison visites :{' '}
-                      <span className="font-mono text-lk-accent tabular-nums">
-                        {COORDINATOR_WHATSAPP_DISPLAY}
-                      </span>
-                    </p>
-                    <p className="text-[10.5px] text-lk-ink-muted truncate">
-                      {availableCount} logements disponibles à Kolda · dès {formatFcfa(minPriceFcfa)}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <a
-                      href={buildCoordinatorContactUrl()}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-[#15803D] hover:bg-[#116430] text-white text-[11px] font-semibold rounded-lg"
-                    >
-                      <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>WhatsApp</span>
-                    </a>
-                      <a
-                        href={buildTelHref(COORDINATOR_WHATSAPP_LOCAL)}
-                        aria-label={`Appeler le ${COORDINATOR_WHATSAPP_DISPLAY}`}
-                        className="inline-flex items-center justify-center w-8 h-8 bg-lk-surface-soft border border-lk-border text-lk-accent rounded-lg"
-                      >
-                        <Phone className="w-3.5 h-3.5" aria-hidden="true" />
-                      </a>
-                  </div>
-                </div>
-
-                {/* Feed Header & Manual Refresh */}
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h2 className="font-display text-xl sm:text-2xl font-semibold text-lk-ink tracking-[-0.02em]">
-                      Fil <em className="italic font-medium text-lk-accent">d’actualité</em>
-                    </h2>
-                    <p className="text-xs text-lk-ink-muted mt-0.5">
-                      {feedMode === 'for_you'
-                        ? 'Classé selon vos recherches, le temps passé sur chaque pub, votre secteur et vos suivis.'
-                        : feedMode === 'following'
-                          ? 'Activité et publications des personnes et amis que vous suivez.'
-                          : feedMode === 'nearby'
-                            ? userCoords
-                              ? 'Logements disponibles classés selon votre position GPS actuelle.'
-                              : hasProximityMatch && userProfile?.neighborhood
-                                ? `Logements autour de votre secteur (${userProfile.neighborhood}).`
-                                : 'Activez votre GPS pour affiner par localité.'
-                            : 'Les toutes dernières publications ajoutées à Kolda.'}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void handleRefreshHomeFeed()}
-                      disabled={isRefreshingFeed}
-                      className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 bg-lk-surface border border-lk-border hover:border-lk-accent-line text-lk-ink text-xs font-semibold rounded-xl transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
-                      title="Actualiser le fil d'actualité"
-                    >
-                      <RefreshCw
-                        className={`w-3.5 h-3.5 text-lk-accent ${isRefreshingFeed ? 'animate-spin' : ''}`}
-                        aria-hidden="true"
-                      />
-                      <span>Actualiser</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setFeedMode('nearby');
-                        handleLocateUser();
-                      }}
-                      disabled={locatingUser}
-                      className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 bg-lk-surface border border-lk-accent-line/35 hover:border-lk-accent-line text-lk-accent text-xs font-semibold rounded-xl transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
-                    >
-                      <Navigation className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span className="hidden sm:inline">
-                        {locatingUser ? 'GPS...' : userCoords ? 'Position OK' : 'Ma position'}
-                      </span>
-                    </button>
-                  </div>
-                </div>
-
-                  {/* TikTok-style Stories Tray */}
-                  <section
-                    aria-label="Stories des membres"
-                    className="bg-lk-surface border border-lk-border rounded-2xl p-3 shadow-[0_2px_14px_rgba(0,0,0,0.3)]"
-                  >
-                    <div className="flex items-center justify-between gap-2 mb-2.5 px-0.5">
+                {/* Borderless Instagram-style Stories Tray */}
+                <section
+                  aria-label="Stories des membres"
+                  className="-mx-2.5 sm:mx-0 px-3 sm:px-0.5 pb-3 border-b border-lk-border"
+                >
+                    <div className="flex items-center justify-between gap-2 mb-2 px-0.5">
                       <div className="flex items-center gap-1.5">
-                        <Film className="w-4 h-4 text-lk-accent" aria-hidden="true" />
-                        <h3 className="text-xs font-bold text-lk-ink uppercase tracking-[0.06em]">
+                        <Film className="w-3.5 h-3.5 text-lk-accent" aria-hidden="true" />
+                        <h3 className="text-xs font-bold text-lk-ink">
                           Stories 24 h
                         </h3>
                         {storyGroups.length > 0 && (
@@ -5745,74 +5757,9 @@ export default function App() {
                     </div>
                   </section>
 
-                  {/* Facebook-style Composer Card */}
-                  <div className="bg-lk-surface border border-lk-border rounded-2xl p-3.5 shadow-[0_2px_14px_rgba(0,0,0,0.3)] space-y-3">
-                    <div className="flex items-center gap-2.5">
-                      <button
-                        type="button"
-                        onClick={handleOpenOwnProfilePage}
-                        className="shrink-0 cursor-pointer"
-                        aria-label="Ouvrir ma page personnelle"
-                      >
-                        <PublisherAvatar
-                          name={profileDisplayName}
-                          size="sm"
-                          photoUrl={userProfile?.photoUrl}
-                        />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSearchMode('rooms');
-                          navigateToView('search');
-                        }}
-                        className="flex-1 min-h-[42px] px-4 py-2 rounded-full bg-lk-surface-soft hover:bg-lk-track border border-lk-border text-left text-xs sm:text-sm text-lk-ink-muted transition-colors cursor-pointer truncate"
-                      >
-                        Que recherchez-vous à Kolda, {userProfile?.firstName || 'membre'} ?
-                      </button>
-                    </div>
-                    <div className="grid grid-cols-4 gap-1 pt-2 border-t border-lk-border">
-                      <button
-                        type="button"
-                        onClick={openPublishModal}
-                        className="min-h-[40px] inline-flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-xl hover:bg-lk-surface-soft text-[11.5px] sm:text-xs font-semibold text-lk-accent transition-colors cursor-pointer"
-                      >
-                        <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
-                        <span className="truncate">Publier</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleOpenCreateStory}
-                        className="min-h-[40px] inline-flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-xl hover:bg-lk-surface-soft text-[11.5px] sm:text-xs font-semibold text-lk-warn-strong transition-colors cursor-pointer"
-                      >
-                        <Film className="w-4 h-4 shrink-0" aria-hidden="true" />
-                        <span className="truncate">Story</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSearchMode('users');
-                          navigateToView('search');
-                        }}
-                        className="min-h-[40px] inline-flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-xl hover:bg-lk-surface-soft text-[11.5px] sm:text-xs font-semibold text-lk-ink transition-colors cursor-pointer"
-                      >
-                        <Users className="w-4 h-4 shrink-0 text-lk-info" aria-hidden="true" />
-                        <span className="truncate">Membres</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openDirectChat()}
-                        className="min-h-[40px] inline-flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-xl hover:bg-lk-surface-soft text-[11.5px] sm:text-xs font-semibold text-lk-ink transition-colors cursor-pointer"
-                      >
-                        <MessageSquare className="w-4 h-4 shrink-0 text-lk-ok" aria-hidden="true" />
-                        <span className="truncate">Chat</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Feed Mode Switcher */}
+                  {/* Instagram-style Underline Feed Mode Switcher */}
                   <div
-                    className="flex items-center gap-1 p-1 bg-lk-track border border-lk-border rounded-xl overflow-x-auto"
+                    className="-mx-2.5 sm:mx-0 px-2 sm:px-0 flex items-center justify-between sm:justify-start sm:gap-5 border-b border-lk-border overflow-x-auto no-scrollbar"
                     role="tablist"
                     aria-label="Filtrer le fil d’actualité"
                   >
@@ -5825,10 +5772,10 @@ export default function App() {
                         setFeedVisibleCount(10);
                         scrollHomeFeedToTop('smooth');
                       }}
-                      className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 px-2 sm:px-1 pb-2.5 pt-1 text-xs font-semibold border-b-2 -mb-px transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                         feedMode === 'for_you'
-                          ? 'bg-lk-surface text-lk-accent border border-lk-accent-line/25 shadow-sm'
-                          : 'text-lk-ink-muted hover:text-lk-ink'
+                          ? 'text-lk-ink border-lk-accent'
+                          : 'text-lk-ink-muted border-transparent hover:text-lk-ink'
                       }`}
                     >
                       <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
@@ -5843,15 +5790,15 @@ export default function App() {
                         setFeedVisibleCount(10);
                         scrollHomeFeedToTop('smooth');
                       }}
-                      className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 px-2 sm:px-1 pb-2.5 pt-1 text-xs font-semibold border-b-2 -mb-px transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                         feedMode === 'following'
-                          ? 'bg-lk-surface text-lk-accent border border-lk-accent-line/25 shadow-sm'
-                          : 'text-lk-ink-muted hover:text-lk-ink'
+                          ? 'text-lk-ink border-lk-accent'
+                          : 'text-lk-ink-muted border-transparent hover:text-lk-ink'
                       }`}
                     >
                       <Users className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>
-                        Amis & Suivis
+                        Suivis
                         {habitInsights.followedCount > 0 ? ` (${habitInsights.followedCount})` : ''}
                       </span>
                     </button>
@@ -5861,17 +5808,20 @@ export default function App() {
                       aria-selected={feedMode === 'nearby'}
                       onClick={() => {
                         setFeedMode('nearby');
+                        if (!userCoords && !locatingUser) {
+                          handleLocateUser();
+                        }
                         setFeedVisibleCount(10);
                         scrollHomeFeedToTop('smooth');
                       }}
-                      className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 px-2 sm:px-1 pb-2.5 pt-1 text-xs font-semibold border-b-2 -mb-px transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                         feedMode === 'nearby'
-                          ? 'bg-lk-surface text-lk-accent border border-lk-accent-line/25 shadow-sm'
-                          : 'text-lk-ink-muted hover:text-lk-ink'
+                          ? 'text-lk-ink border-lk-accent'
+                          : 'text-lk-ink-muted border-transparent hover:text-lk-ink'
                       }`}
                     >
                       <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Mon secteur</span>
+                      <span>{locatingUser ? 'Secteur…' : 'Mon secteur'}</span>
                     </button>
                     <button
                       type="button"
@@ -5882,10 +5832,10 @@ export default function App() {
                         setFeedVisibleCount(10);
                         scrollHomeFeedToTop('smooth');
                       }}
-                      className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 px-2 sm:px-1 pb-2.5 pt-1 text-xs font-semibold border-b-2 -mb-px transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                         feedMode === 'recent'
-                          ? 'bg-lk-surface text-lk-accent border border-lk-accent-line/25 shadow-sm'
-                          : 'text-lk-ink-muted hover:text-lk-ink'
+                          ? 'text-lk-ink border-lk-accent'
+                          : 'text-lk-ink-muted border-transparent hover:text-lk-ink'
                       }`}
                     >
                       <Clock className="w-3.5 h-3.5" aria-hidden="true" />
@@ -5893,52 +5843,13 @@ export default function App() {
                     </button>
                   </div>
 
-                  {/* Behavioral Profile Summary Strip */}
-                  {habitInsights.hasInsights && habitInsightParts.length > 0 && (
-                    <div className="px-3.5 py-2.5 bg-lk-accent-tint/12 border border-lk-accent-line/25 rounded-xl flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-start sm:items-center gap-2 min-w-0">
-                        <Sparkles className="w-3.5 h-3.5 text-lk-accent shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
-                        <p className="text-[11px] sm:text-xs text-lk-ink leading-snug">
-                          <span className="font-semibold text-lk-accent">Analyse active :</span>{' '}
-                          <span className="text-lk-ink-muted">{habitInsightParts.join(' · ')}</span>
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={handleResetHabits}
-                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-lk-ink-muted hover:text-lk-accent rounded-lg hover:bg-lk-surface-soft transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                        title="Réinitialiser les préférences apprises sur cet appareil"
-                      >
-                        <RotateCcw className="w-3 h-3" aria-hidden="true" />
-                        <span>Réinitialiser</span>
-                      </button>
-                    </div>
-                  )}
-
                   {locationNotice && (
                     <p className="text-xs text-lk-accent font-medium" role="status">
                       {locationNotice}
                     </p>
                   )}
 
-                  {/* Pull-Down Hint Right Above 1st Feed Post */}
-                  <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-lk-surface border border-dashed border-lk-border-strong text-[11px] text-lk-ink-muted">
-                    <span className="inline-flex items-center gap-1.5">
-                      <ArrowDown className="w-3.5 h-3.5 text-lk-accent" aria-hidden="true" />
-                      <span>
-                        Glissez vers le bas depuis la 1ʳᵉ annonce pour réactualiser le fil
-                      </span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => void handleRefreshHomeFeed()}
-                      className="font-semibold text-lk-accent hover:underline whitespace-nowrap cursor-pointer"
-                    >
-                      Actualiser
-                    </button>
-                  </div>
-
-                  {/* Facebook News Feed Stream */}
+                  {/* Instagram News Feed Stream */}
                   {feedMode === 'following' && activeHomeFeedEntries.length === 0 ? (
                     <div className="p-8 text-center bg-lk-surface border border-lk-border rounded-2xl">
                       <div className="w-11 h-11 mx-auto mb-3 rounded-xl bg-lk-accent-tint/15 text-lk-accent flex items-center justify-center">
@@ -5960,7 +5871,7 @@ export default function App() {
                       </button>
                     </div>
                   ) : (
-                    <div className="space-y-5">
+                    <div className="space-y-3 sm:space-y-5">
                       {activeHomeFeedEntries.slice(0, feedVisibleCount).map(({ room, reason }, idx) => {
                         const canManage = Boolean(
                           user && room.inFirestore && (isAdmin || room.ownerUid === user.uid)
@@ -5969,7 +5880,7 @@ export default function App() {
                           user && room.ownerUid && room.ownerUid !== user.uid
                         );
                         return (
-                          <div key={`feed-wrap-${feedMode}-${room.id}`} className="space-y-5">
+                          <div key={`feed-wrap-${feedMode}-${room.id}`} className="space-y-3 sm:space-y-5">
                             <FacebookFeedPost
                               room={room}
                               appUrl={appUrl}
@@ -6010,14 +5921,14 @@ export default function App() {
                               onDelete={handleDeleteRoom}
                             />
 
-                            {/* Mobile inline Smart Suggestions right after the 1st feed post */}
+                            {/* Mobile inline Instagram-style Suggestions reel after 1st feed post */}
                             {idx === 0 && (
-                              <div className="lg:hidden bg-lk-surface border border-lk-border rounded-2xl p-4 space-y-3 shadow-[0_2px_14px_rgba(0,0,0,0.3)]">
+                              <div className="lg:hidden -mx-2.5 px-3.5 py-3.5 bg-lk-surface-soft/55 border-y border-lk-border space-y-2.5">
                                 <div className="flex items-center justify-between gap-2">
-                                  <div className="flex items-center gap-2 min-w-0">
+                                  <div className="flex items-center gap-1.5 min-w-0">
                                     <Compass className="w-4 h-4 text-lk-accent shrink-0" aria-hidden="true" />
-                                    <h3 className="text-sm font-bold text-lk-ink truncate">
-                                      Suggestions intelligentes
+                                    <h3 className="text-xs font-bold text-lk-ink truncate">
+                                      Suggestions pour vous
                                     </h3>
                                   </div>
                                   <button
@@ -6148,6 +6059,28 @@ export default function App() {
                     </div>
                   )}
 
+                  {/* Behavioral Profile Summary Strip (positioned cleanly below feed posts) */}
+                  {habitInsights.hasInsights && habitInsightParts.length > 0 && (
+                    <div className="px-3.5 py-2.5 bg-lk-accent-tint/12 border border-lk-accent-line/25 rounded-xl flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-start sm:items-center gap-2 min-w-0">
+                        <Sparkles className="w-3.5 h-3.5 text-lk-accent shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
+                        <p className="text-[11px] sm:text-xs text-lk-ink leading-snug">
+                          <span className="font-semibold text-lk-accent">Analyse active :</span>{' '}
+                          <span className="text-lk-ink-muted">{habitInsightParts.join(' · ')}</span>
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleResetHabits}
+                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-lk-ink-muted hover:text-lk-accent rounded-lg hover:bg-lk-surface-soft transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                        title="Réinitialiser les préférences apprises sur cet appareil"
+                      >
+                        <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                        <span>Réinitialiser</span>
+                      </button>
+                    </div>
+                  )}
+
                   {/* Feed Load More + Full Catalog CTA */}
                   <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
                     {activeHomeFeedEntries.length > feedVisibleCount && (
@@ -6224,7 +6157,7 @@ export default function App() {
                       </div>
                     </div>
                     <div className="rounded-xl bg-white/10 px-3 py-2">
-                      <div className="text-[10px] text-[#A7F3D0]">Liaison visites</div>
+                      <div className="text-[10px] text-[#A7F3D0]">WhatsApp direct</div>
                       <div className="font-mono font-semibold text-[#FDE68A] tabular-nums">
                         {COORDINATOR_WHATSAPP_DISPLAY}
                       </div>
