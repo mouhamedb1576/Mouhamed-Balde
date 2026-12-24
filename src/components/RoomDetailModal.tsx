@@ -270,7 +270,7 @@ export function RoomDetailModal({
       onClick={onClose}
     >
       <div
-        className="bg-[#0E2019] border border-[#204235] rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto shadow-2xl"
+        className="bg-lk-surface border border-lk-border rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Branded Listing Modal Header (matches top page header with logo background) */}
@@ -306,7 +306,7 @@ export function RoomDetailModal({
                   {publisherName}
                 </span>
                 {room.verifiedOnSite && (
-                  <BadgeCheck className="w-4 h-4 text-[#38BDF8] shrink-0" aria-hidden="true" />
+                  <BadgeCheck className="w-4 h-4 text-lk-info shrink-0" aria-hidden="true" />
                 )}
               </div>
               <div className="mt-0.5 text-[11.5px] text-white/92 font-medium flex flex-wrap items-center gap-x-1.5 gap-y-0.5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]">
@@ -348,9 +348,9 @@ export function RoomDetailModal({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2">
-          <div className="bg-[#122920] flex flex-col">
+          <div className="bg-lk-surface-soft flex flex-col">
             <div
-              className={`relative aspect-[4/3] md:flex-1 bg-[#0A1A14] overflow-hidden touch-pan-y select-none ${
+              className={`relative aspect-[4/3] md:flex-1 bg-lk-canvas-alt overflow-hidden touch-pan-y select-none ${
                 allPhotos.length > 1
                   ? isDragging
                     ? 'cursor-grabbing'
@@ -397,8 +397,8 @@ export function RoomDetailModal({
                           className="w-full h-full object-cover select-none pointer-events-none"
                         />
                       ) : (
-                        <div className="w-full h-full min-h-[240px] flex flex-col items-center justify-center p-6 text-[#A3BEB1]">
-                          <BedDouble className="w-10 h-10 mb-2 text-[#6EE7B7]" />
+                        <div className="w-full h-full min-h-[240px] flex flex-col items-center justify-center p-6 text-lk-ink-muted">
+                          <BedDouble className="w-10 h-10 mb-2 text-lk-accent" />
                           <span className="text-sm font-medium">{room.title}</span>
                         </div>
                       )}
@@ -406,8 +406,8 @@ export function RoomDetailModal({
                   ))}
                 </div>
               ) : (
-                <div className="w-full h-full min-h-[240px] flex flex-col items-center justify-center p-6 text-[#A3BEB1]">
-                  <BedDouble className="w-10 h-10 mb-2 text-[#6EE7B7]" />
+                <div className="w-full h-full min-h-[240px] flex flex-col items-center justify-center p-6 text-lk-ink-muted">
+                  <BedDouble className="w-10 h-10 mb-2 text-lk-accent" />
                   <span className="text-sm font-medium">{room.title}</span>
                 </div>
               )}
@@ -474,23 +474,23 @@ export function RoomDetailModal({
             {isValidYouTubeVideoId(room.youtubeVideoId) && (() => {
               const ytId = room.youtubeVideoId!.trim();
               return (
-                <div className="px-3 py-2.5 bg-[#122920] border-t border-[#204235] flex items-center justify-between gap-2.5">
+                <div className="px-3 py-2.5 bg-lk-surface-soft border-t border-lk-border flex items-center justify-between gap-2.5">
                   <div className="flex items-center gap-2 min-w-0">
                     <img
                       src={getYouTubeThumbnailUrl(ytId)}
                       alt=""
                       referrerPolicy="no-referrer"
-                      className="w-9 h-9 rounded-lg object-cover shrink-0 bg-[#0A1A14]"
+                      className="w-9 h-9 rounded-lg object-cover shrink-0 bg-lk-canvas-alt"
                     />
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold text-[#ECF7F1] truncate flex items-center gap-1">
+                      <p className="text-xs font-semibold text-lk-ink truncate flex items-center gap-1">
                         <Music2
-                          className={`w-3.5 h-3.5 text-[#6EE7B7] shrink-0 ${playingMusic ? 'animate-pulse' : ''}`}
+                          className={`w-3.5 h-3.5 text-lk-accent shrink-0 ${playingMusic ? 'animate-pulse' : ''}`}
                           aria-hidden="true"
                         />
                         <span className="truncate">{room.youtubeTitle || 'Musique de l’annonce'}</span>
                       </p>
-                      <p className="text-[10.5px] text-[#A3BEB1]">
+                      <p className="text-[10.5px] text-lk-ink-muted">
                         Chanson complète
                       </p>
                     </div>
@@ -501,7 +501,7 @@ export function RoomDetailModal({
                     className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors ${
                       playingMusic
                         ? 'bg-[#991B1B] hover:bg-[#B91C1C] text-white'
-                        : 'bg-[#146B52] hover:bg-[#198264] text-white'
+                        : 'bg-lk-primary hover:bg-lk-primary-hover text-white'
                     }`}
                   >
                     {playingMusic ? (
@@ -550,7 +550,7 @@ export function RoomDetailModal({
             })()}
 
             {allPhotos.length > 1 && (
-              <div className="px-3 pt-2.5 pb-1 bg-[#0A1A14] grid grid-cols-5 gap-1.5">
+              <div className="px-3 pt-2.5 pb-1 bg-lk-canvas-alt grid grid-cols-5 gap-1.5">
                 {allPhotos.map((photo, idx) => (
                   <button
                     key={`${room.id}-thumb-${idx}`}
@@ -560,7 +560,7 @@ export function RoomDetailModal({
                     }}
                     className={`aspect-[4/3] rounded overflow-hidden border-2 cursor-pointer transition-opacity ${
                       idx === safePhotoIdx
-                        ? 'border-[#34D399] opacity-100'
+                        ? 'border-lk-accent-line opacity-100'
                         : 'border-transparent opacity-70 hover:opacity-100'
                     }`}
                     aria-label={`Afficher photo ${idx + 1}`}
@@ -578,12 +578,12 @@ export function RoomDetailModal({
             )}
 
             {!failedPhotoMap[safePhotoIdx] && currentPhoto && (
-              <div className="p-3 border-t border-[#204235] bg-[#122920] flex items-center justify-between">
+              <div className="p-3 border-t border-lk-border bg-lk-surface-soft flex items-center justify-between">
                 <a
                   href={mapsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6EE7B7] hover:underline"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-lk-accent hover:underline"
                 >
                   <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Voir la localisation</span>
@@ -593,7 +593,7 @@ export function RoomDetailModal({
                   onClick={() =>
                     triggerPhotoDownload(currentPhoto, `${room.title}-${safePhotoIdx + 1}.jpg`)
                   }
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#A3BEB1] hover:text-[#ECF7F1] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-lk-ink-muted hover:text-lk-ink cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Télécharger la photo</span>
@@ -606,65 +606,65 @@ export function RoomDetailModal({
             <div>
               <h2
                 id="room-detail-title"
-                className="font-display text-2xl font-semibold text-[#ECF7F1] leading-tight"
+                className="font-display text-2xl font-semibold text-lk-ink leading-tight"
               >
                 {room.title}
               </h2>
 
-              <div className="mt-2 flex items-center gap-2 text-xs text-[#A3BEB1] tabular-nums">
+              <div className="mt-2 flex items-center gap-2 text-xs text-lk-ink-muted tabular-nums">
                 <span>{room.surfaceM2} m²</span>
                 <span aria-hidden="true">·</span>
                 <span>{room.capacity} {room.capacity > 1 ? 'personnes' : 'personne'}</span>
                 <span aria-hidden="true">·</span>
-                <span className={room.available ? 'text-[#6EE7B7] font-medium' : 'text-[#FCA5A5] font-medium'}>
+                <span className={room.available ? 'text-lk-accent font-medium' : 'text-lk-danger-text font-medium'}>
                   {room.available ? 'Disponible' : 'Occupée'}
                 </span>
               </div>
 
-              <div className="mt-4 pb-4 border-b border-[#204235] flex items-baseline gap-4">
+              <div className="mt-4 pb-4 border-b border-lk-border flex items-baseline gap-4">
                 <div>
-                  <span className="font-mono text-2xl font-semibold text-[#ECF7F1] tabular-nums">
+                  <span className="font-mono text-2xl font-semibold text-lk-ink tabular-nums">
                     {formatFcfa(room.priceMonthFcfa)}
                   </span>
-                  <span className="text-xs text-[#A3BEB1] ml-1">/ mois</span>
+                  <span className="text-xs text-lk-ink-muted ml-1">/ mois</span>
                 </div>
                 {room.priceNightFcfa > 0 && (
-                  <span className="font-mono text-sm text-[#A3BEB1] tabular-nums">
+                  <span className="font-mono text-sm text-lk-ink-muted tabular-nums">
                     {formatFcfa(room.priceNightFcfa)} / nuit
                   </span>
                 )}
               </div>
 
               {/* Exact Public Likes & Shares Counter + Quick Like */}
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#204235] text-xs tabular-nums">
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-lk-border text-xs tabular-nums">
                 <button
                   type="button"
                   onClick={() => onToggleLike?.(room)}
                   aria-pressed={isLiked}
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
                     isLiked
-                      ? 'bg-[#451418]/80 border border-[#F87171]/35 text-[#FCA5A5]'
-                      : 'bg-[#122920] text-[#ECF7F1] hover:bg-[#163227]'
+                      ? 'bg-lk-danger-bg/80 border border-lk-danger-border/35 text-lk-danger-text'
+                      : 'bg-lk-surface-soft text-lk-ink hover:bg-lk-track'
                   }`}
                 >
                   <Heart
-                    className={`w-4 h-4 ${isLiked ? 'fill-[#F87171] text-[#F87171]' : 'text-[#A3BEB1]'}`}
+                    className={`w-4 h-4 ${isLiked ? 'fill-lk-danger-border text-lk-danger-border' : 'text-lk-ink-muted'}`}
                     aria-hidden="true"
                   />
                   <span>
                     {isLiked ? 'Aimé' : "J'aime"} · {likeCount}
                   </span>
                 </button>
-                <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#122920] text-[#ECF7F1] font-semibold">
-                  <Share2 className="w-3.5 h-3.5 text-[#6EE7B7]" aria-hidden="true" />
+                <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-lk-surface-soft text-lk-ink font-semibold">
+                  <Share2 className="w-3.5 h-3.5 text-lk-accent" aria-hidden="true" />
                   <span>
                     {shareCount} {shareCount > 1 ? 'partages' : 'partage'}
                   </span>
                 </div>
               </div>
 
-              <div className="mt-4 text-xs text-[#A3BEB1] space-y-1">
-                <div className="font-medium text-[#ECF7F1]">Localisation</div>
+              <div className="mt-4 text-xs text-lk-ink-muted space-y-1">
+                <div className="font-medium text-lk-ink">Localisation</div>
                 <div>
                   {room.neighborhood}
                   {room.locationDetails ? ` — ${room.locationDetails}` : ''}
@@ -686,7 +686,7 @@ export function RoomDetailModal({
                         onClose();
                         onEdit(room);
                       }}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#10B981]/12 hover:bg-[#10B981]/20 border border-[#34D399]/25 text-[#6EE7B7] text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 bg-lk-accent-tint/12 hover:bg-lk-accent-tint/20 border border-lk-accent-line/25 text-lk-accent text-xs font-semibold rounded-lg transition-colors cursor-pointer"
                     >
                       <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Modifier l’annonce</span>
@@ -699,7 +699,7 @@ export function RoomDetailModal({
                         onClose();
                         onDelete(room);
                       }}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#451418]/80 hover:bg-[#5E1D22] border border-[#F87171]/35 text-[#FCA5A5] text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 bg-lk-danger-bg/80 hover:bg-lk-danger-hover border border-lk-danger-border/35 text-lk-danger-text text-xs font-semibold rounded-lg transition-colors cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Supprimer</span>
@@ -710,16 +710,16 @@ export function RoomDetailModal({
 
               {/* Admin-only landlord contact block (loaded from isolated collection) */}
               {isAdmin && (hasLandlordPhone || canAdminChatOwner) && (
-                <div className="mt-4 p-3.5 bg-[#122920] border border-[#204235] rounded-xl space-y-2.5">
+                <div className="mt-4 p-3.5 bg-lk-surface-soft border border-lk-border rounded-xl space-y-2.5">
                   <div className="flex items-center justify-between gap-3">
-                    <div className="text-xs text-[#A3BEB1]">
-                      <div className="font-medium text-[#6EE7B7]">Propriétaire (admin uniquement)</div>
-                      <div className="text-sm font-semibold text-[#ECF7F1]">
+                    <div className="text-xs text-lk-ink-muted">
+                      <div className="font-medium text-lk-accent">Propriétaire (admin uniquement)</div>
+                      <div className="text-sm font-semibold text-lk-ink">
                         {room.contactName || publisherName}
                       </div>
                     </div>
                     {hasLandlordPhone && (
-                      <span className="font-mono text-sm font-semibold text-[#6EE7B7] tabular-nums">
+                      <span className="font-mono text-sm font-semibold text-lk-accent tabular-nums">
                         {formatPhoneDisplay(room.contactPhone)}
                       </span>
                     )}
@@ -757,9 +757,9 @@ export function RoomDetailModal({
                       </a>
                       <a
                         href={buildTelHref(room.contactPhone)}
-                        className="inline-flex items-center justify-center gap-1.5 py-2 px-3 bg-[#163227] border border-[#204235] text-[#ECF7F1] text-xs font-semibold rounded-lg hover:bg-[#1D3F31] transition-colors whitespace-nowrap"
+                        className="inline-flex items-center justify-center gap-1.5 py-2 px-3 bg-lk-track border border-lk-border text-lk-ink text-xs font-semibold rounded-lg hover:bg-lk-track-hover transition-colors whitespace-nowrap"
                       >
-                        <Phone className="w-3.5 h-3.5 text-[#6EE7B7]" aria-hidden="true" />
+                        <Phone className="w-3.5 h-3.5 text-lk-accent" aria-hidden="true" />
                         <span>Appeler</span>
                       </a>
                     </div>
@@ -767,43 +767,43 @@ export function RoomDetailModal({
                 </div>
               )}
 
-              <p className="mt-4 text-sm text-[#A3BEB1] leading-relaxed">
+              <p className="mt-4 text-sm text-lk-ink-muted leading-relaxed">
                 {room.description}
               </p>
 
               {room.amenities.length > 0 && (
                 <div className="mt-4">
-                  <div className="text-xs font-medium text-[#ECF7F1] mb-1.5">
+                  <div className="text-xs font-medium text-lk-ink mb-1.5">
                     Équipements inclus
                   </div>
-                  <p className="text-xs text-[#A3BEB1] leading-relaxed">
+                  <p className="text-xs text-lk-ink-muted leading-relaxed">
                     {room.amenities.join(' · ')}
                   </p>
                 </div>
               )}
 
-              <div className="mt-5 p-3.5 bg-[#122920] border border-[#204235] rounded-lg">
+              <div className="mt-5 p-3.5 bg-lk-surface-soft border border-lk-border rounded-lg">
                 <div className="flex items-center justify-between gap-2 mb-1.5">
-                  <span className="text-xs font-medium text-[#ECF7F1]">
+                  <span className="text-xs font-medium text-lk-ink">
                     Aperçu du partage WhatsApp
                   </span>
                   <button
                     type="button"
                     onClick={handleCopy}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-[#6EE7B7] hover:underline cursor-pointer"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-lk-accent hover:underline cursor-pointer"
                   >
                     {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                     <span>{copied ? 'Copié' : 'Copier le texte'}</span>
                   </button>
                 </div>
-                <pre className="text-xs text-[#A3BEB1] whitespace-pre-wrap font-sans leading-relaxed max-h-24 overflow-y-auto">
+                <pre className="text-xs text-lk-ink-muted whitespace-pre-wrap font-sans leading-relaxed max-h-24 overflow-y-auto">
                   {shareText}
                 </pre>
               </div>
             </div>
 
             <div className="flex flex-col gap-2.5">
-              <p className="text-[11px] text-[#A3BEB1]">
+              <p className="text-[11px] text-lk-ink-muted">
                 Visite organisée avant tout engagement — règlement en liquide sur place après accord.
               </p>
               {onOpenChat && (
@@ -813,7 +813,7 @@ export function RoomDetailModal({
                     onClose();
                     onOpenChat(room);
                   }}
-                  className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 bg-[#146B52] text-white text-sm font-medium rounded-lg border border-[#34D399]/25 hover:bg-[#198264] transition-colors cursor-pointer"
+                  className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 bg-lk-primary text-white text-sm font-medium rounded-lg border border-lk-accent-line/25 hover:bg-lk-primary-hover transition-colors cursor-pointer"
                 >
                   <MessageSquare className="w-4 h-4" aria-hidden="true" />
                   <span>Discuter dans l’appli (Chat direct)</span>
@@ -827,7 +827,7 @@ export function RoomDetailModal({
                 className={`w-full inline-flex items-center justify-center gap-2 py-3 px-4 text-sm font-medium rounded-lg transition-colors ${
                   onOpenChat
                     ? 'bg-[#15803D] text-white hover:bg-[#116430]'
-                    : 'bg-[#146B52] text-white border border-[#34D399]/25 hover:bg-[#198264]'
+                    : 'bg-lk-primary text-white border border-lk-accent-line/25 hover:bg-lk-primary-hover'
                 }`}
               >
                 <MessageCircle className="w-4 h-4" aria-hidden="true" />
@@ -840,7 +840,7 @@ export function RoomDetailModal({
                   onClose();
                   onRentRequest(room);
                 }}
-                className="w-full py-2.5 px-4 bg-[#163227] border border-[#204235] text-[#ECF7F1] text-xs font-medium rounded-lg hover:bg-[#1D3F31] transition-colors cursor-pointer"
+                className="w-full py-2.5 px-4 bg-lk-track border border-lk-border text-lk-ink text-xs font-medium rounded-lg hover:bg-lk-track-hover transition-colors cursor-pointer"
               >
                 Laisser mon numéro pour visiter
               </button>
@@ -870,9 +870,9 @@ export function RoomDetailModal({
                 </a>
                 <a
                   href={buildTelHref(COORDINATOR_WHATSAPP_LOCAL)}
-                  className="inline-flex items-center justify-center gap-2 py-2.5 px-4 bg-[#163227] border border-[#204235] text-[#ECF7F1] text-xs font-medium rounded-lg hover:bg-[#1D3F31] transition-colors whitespace-nowrap tabular-nums"
+                  className="inline-flex items-center justify-center gap-2 py-2.5 px-4 bg-lk-track border border-lk-border text-lk-ink text-xs font-medium rounded-lg hover:bg-lk-track-hover transition-colors whitespace-nowrap tabular-nums"
                 >
-                  <Phone className="w-4 h-4 text-[#6EE7B7]" aria-hidden="true" />
+                  <Phone className="w-4 h-4 text-lk-accent" aria-hidden="true" />
                   <span>Appeler {COORDINATOR_WHATSAPP_DISPLAY}</span>
                 </a>
               </div>

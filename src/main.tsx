@@ -4,6 +4,9 @@ import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import './index.css';
+import { applyAppTheme, getStoredTheme } from './utils/theme.ts';
+
+applyAppTheme(getStoredTheme());
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   const updateSW = registerSW({

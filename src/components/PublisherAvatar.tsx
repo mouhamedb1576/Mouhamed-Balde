@@ -39,18 +39,18 @@ export function PublisherAvatar({ name, size = 'sm', photoUrl }: PublisherAvatar
           src={cleanPhoto}
           alt={cleanName || 'Profil'}
           referrerPolicy="no-referrer"
-          className="w-full h-full rounded-full object-cover bg-[#0E2019] ring-1 ring-[#0E2019]"
+          className="w-full h-full rounded-full object-cover bg-lk-surface ring-1 ring-lk-surface"
         />
       ) : isDefaultBrand ? (
         <img
           src="/logo-labyrinthe-kolda.png"
           alt="Le Labyrinthe Kolda"
-          className="w-full h-full rounded-full object-cover bg-[#0E2019] ring-1 ring-[#0E2019]"
+          className="w-full h-full rounded-full object-cover bg-lk-surface ring-1 ring-lk-surface"
         />
       ) : (
         <div
           aria-hidden="true"
-          className={`w-full h-full rounded-full bg-[#146B52] text-white font-display font-bold flex items-center justify-center ring-1 ring-[#0E2019] ${textSize}`}
+          className={`w-full h-full rounded-full bg-lk-primary text-white font-display font-bold flex items-center justify-center ring-1 ring-lk-surface ${textSize}`}
         >
           {getPublisherInitials(cleanName)}
         </div>

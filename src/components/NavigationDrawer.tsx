@@ -5,6 +5,7 @@ import {
   LogOut,
   MessageCircle,
   MessageSquare,
+  Palette,
   Plus,
   Search,
   Share2,
@@ -13,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { COORDINATOR_WHATSAPP_DISPLAY } from '../types';
+import { getStoredTheme, getThemeOption } from '../utils/theme';
 import { buildCoordinatorContactUrl } from '../utils/whatsapp';
 
 export type AppView = 'home' | 'search' | 'chat' | 'demandes' | 'share';
@@ -29,7 +31,7 @@ interface NavigationDrawerProps {
   onClose: () => void;
   onNavigate: (view: AppView) => void;
   onOpenPublish: () => void;
-  onOpenProfile: (tab?: 'menu' | 'profile' | 'messages' | 'listings') => void;
+  onOpenProfile: (tab?: 'menu' | 'profile' | 'messages' | 'listings' | 'settings') => void;
   onOpenOwnPage?: () => void;
   onOpenPrivacy: () => void;
   onSignOut: () => Promise<void>;
@@ -151,11 +153,11 @@ export function NavigationDrawer({
       onClick={onClose}
     >
       <aside
-        className="w-full max-w-xs sm:max-w-sm bg-[#0E2019] h-full flex flex-col shadow-2xl border-l border-[#204235]"
+        className="w-full max-w-xs sm:max-w-sm bg-lk-surface h-full flex flex-col shadow-2xl border-l border-lk-border"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Drawer Header with Profile shortcut */}
-        <div className="px-5 py-4 border-b border-[#204235] flex items-center justify-between gap-3 bg-[#0A1A14]">
+        <div className="px-5 py-4 border-b border-lk-border flex items-center justify-between gap-3 bg-lk-canvas-alt">
           <button
             type="button"
             onClick={() => {
@@ -168,7 +170,7 @@ export function NavigationDrawer({
             }}
             className="flex items-center gap-3 min-w-0 text-left cursor-pointer group"
           >
-            <div className="w-11 h-11 rounded-full overflow-hidden border border-[#34D399]/35 bg-[#146B52] text-white flex items-center justify-center shrink-0">
+            <div className="w-11 h-11 rounded-full overflow-hidden border border-lk-accent-line/35 bg-lk-primary text-white flex items-center justify-center shrink-0">
               {photoUrl ? (
                 <img
                   src={photoUrl}
@@ -181,10 +183,10 @@ export function NavigationDrawer({
               )}
             </div>
             <div className="min-w-0">
-              <div className="text-sm font-semibold text-[#ECF7F1] truncate">
+              <div className="text-sm font-semibold text-lk-ink truncate">
                 {displayName}
               </div>
-              <div className="text-xs text-[#A3BEB1] truncate">{subtitle}</div>
+              <div className="text-xs text-lk-ink-muted truncate">{subtitle}</div>
             </div>
           </button>
 
@@ -192,14 +194,14 @@ export function NavigationDrawer({
             type="button"
             onClick={onClose}
             aria-label="Fermer le menu"
-            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#A3BEB1] hover:text-[#ECF7F1] rounded-lg hover:bg-[#163227] cursor-pointer shrink-0"
+            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-lk-ink-muted hover:text-lk-ink rounded-lg hover:bg-lk-track cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Organized Navigation List */}
-        <nav className="flex-1 overflow-y-auto divide-y divide-[#163227] px-2 py-2">
+        <nav className="flex-1 overflow-y-auto divide-y divide-lk-track px-2 py-2">
           {menuItems.map((item) => {
             const Icon = item.icon;
             return (
@@ -209,32 +211,32 @@ export function NavigationDrawer({
                 onClick={item.onClick}
                 className={`w-full min-h-[58px] px-3 py-2.5 flex items-center justify-between gap-3 rounded-xl text-left transition-colors cursor-pointer ${
                   item.active
-                    ? 'bg-[#10B981]/15 text-[#6EE7B7]'
-                    : 'text-[#ECF7F1] hover:bg-[#122920]'
+                    ? 'bg-lk-accent-tint/15 text-lk-accent'
+                    : 'text-lk-ink hover:bg-lk-surface-soft'
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div
                     className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
                       item.active
-                        ? 'bg-[#146B52] text-white'
-                        : 'bg-[#163227] text-[#6EE7B7]'
+                        ? 'bg-lk-primary text-white'
+                        : 'bg-lk-track text-lk-accent'
                     }`}
                   >
                     <Icon className="w-4 h-4" aria-hidden="true" />
                   </div>
                   <div className="min-w-0">
                     <div className="text-sm font-medium truncate">{item.label}</div>
-                    <div className="text-[11px] text-[#A3BEB1] truncate">{item.hint}</div>
+                    <div className="text-[11px] text-lk-ink-muted truncate">{item.hint}</div>
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   {item.badge && (
-                    <span className="text-xs font-mono font-semibold text-[#6EE7B7] tabular-nums">
+                    <span className="text-xs font-mono font-semibold text-lk-accent tabular-nums">
                       {item.badge}
                     </span>
                   )}
-                  <ChevronRight className="w-4 h-4 text-[#769486]" aria-hidden="true" />
+                  <ChevronRight className="w-4 h-4 text-lk-ink-subtle" aria-hidden="true" />
                 </div>
               </button>
             );
@@ -247,35 +249,57 @@ export function NavigationDrawer({
               onClose();
               onOpenProfile('menu');
             }}
-            className="w-full min-h-[54px] px-3 py-2.5 flex items-center justify-between gap-3 rounded-xl text-left text-[#ECF7F1] hover:bg-[#122920] transition-colors cursor-pointer"
+            className="w-full min-h-[54px] px-3 py-2.5 flex items-center justify-between gap-3 rounded-xl text-left text-lk-ink hover:bg-lk-surface-soft transition-colors cursor-pointer"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-lg bg-[#163227] text-[#6EE7B7] flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-lg bg-lk-track text-lk-accent flex items-center justify-center shrink-0">
                 <UserIcon className="w-4 h-4" aria-hidden="true" />
               </div>
               <span className="text-sm font-medium">Mon Profil & Publications</span>
             </div>
-            <ChevronRight className="w-4 h-4 text-[#769486]" aria-hidden="true" />
+            <ChevronRight className="w-4 h-4 text-lk-ink-subtle" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onOpenProfile('settings');
+            }}
+            className="w-full min-h-[54px] px-3 py-2.5 flex items-center justify-between gap-3 rounded-xl text-left text-lk-ink hover:bg-lk-surface-soft transition-colors cursor-pointer"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-lg bg-lk-track text-lk-accent flex items-center justify-center shrink-0">
+                <Palette className="w-4 h-4" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-medium truncate">Apparence & Thèmes</div>
+                <div className="text-[11px] text-lk-ink-muted truncate">
+                  {getThemeOption(getStoredTheme()).name}
+                </div>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-lk-ink-subtle shrink-0" aria-hidden="true" />
           </button>
 
           <a
             href={buildCoordinatorContactUrl()}
             target="_blank"
             rel="noopener noreferrer"
-            className="w-full min-h-[54px] px-3 py-2.5 flex items-center justify-between gap-3 rounded-xl text-left text-[#ECF7F1] hover:bg-[#122920] transition-colors"
+            className="w-full min-h-[54px] px-3 py-2.5 flex items-center justify-between gap-3 rounded-xl text-left text-lk-ink hover:bg-lk-surface-soft transition-colors"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-lg bg-[#10B981]/15 text-[#4ADE80] flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-lg bg-lk-accent-tint/15 text-lk-ok flex items-center justify-center shrink-0">
                 <MessageCircle className="w-4 h-4" aria-hidden="true" />
               </div>
               <div className="min-w-0">
                 <div className="text-sm font-medium">Liaison WhatsApp</div>
-                <div className="text-[11px] font-mono text-[#A3BEB1] tabular-nums">
+                <div className="text-[11px] font-mono text-lk-ink-muted tabular-nums">
                   {COORDINATOR_WHATSAPP_DISPLAY}
                 </div>
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-[#769486]" aria-hidden="true" />
+            <ChevronRight className="w-4 h-4 text-lk-ink-subtle" aria-hidden="true" />
           </a>
 
           <button
@@ -284,27 +308,27 @@ export function NavigationDrawer({
               onClose();
               onOpenPrivacy();
             }}
-            className="w-full min-h-[52px] px-3 py-2.5 flex items-center justify-between gap-3 rounded-xl text-left text-[#A3BEB1] hover:text-[#ECF7F1] hover:bg-[#122920] transition-colors cursor-pointer"
+            className="w-full min-h-[52px] px-3 py-2.5 flex items-center justify-between gap-3 rounded-xl text-left text-lk-ink-muted hover:text-lk-ink hover:bg-lk-surface-soft transition-colors cursor-pointer"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-lg bg-[#163227] text-[#A3BEB1] flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-lg bg-lk-track text-lk-ink-muted flex items-center justify-center shrink-0">
                 <ShieldCheck className="w-4 h-4" aria-hidden="true" />
               </div>
               <span className="text-sm font-medium">Confidentialité & Conditions</span>
             </div>
-            <ChevronRight className="w-4 h-4 text-[#769486]" aria-hidden="true" />
+            <ChevronRight className="w-4 h-4 text-lk-ink-subtle" aria-hidden="true" />
           </button>
         </nav>
 
         {/* Bottom Red Sign Out */}
-        <div className="p-4 border-t border-[#204235] bg-[#0A1A14]">
+        <div className="p-4 border-t border-lk-border bg-lk-canvas-alt">
           <button
             type="button"
             onClick={async () => {
               onClose();
               await onSignOut();
             }}
-            className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#451418]/80 hover:bg-[#5C1A20] border border-[#F87171]/35 text-[#FCA5A5] text-sm font-semibold rounded-xl transition-colors cursor-pointer"
+            className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-lk-danger-bg/80 hover:bg-lk-danger-hover border border-lk-danger-border/35 text-lk-danger-text text-sm font-semibold rounded-xl transition-colors cursor-pointer"
           >
             <LogOut className="w-4 h-4" aria-hidden="true" />
             <span>Se déconnecter</span>

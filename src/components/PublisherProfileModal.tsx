@@ -302,23 +302,23 @@ export function PublisherProfileModal({
       onClick={onClose}
     >
       <div
-        className="bg-[#0E2019] w-full h-full sm:h-auto sm:max-h-[92vh] sm:max-w-3xl sm:rounded-2xl border border-[#204235] overflow-y-auto shadow-2xl flex flex-col"
+        className="bg-lk-surface w-full h-full sm:h-auto sm:max-h-[92vh] sm:max-w-3xl sm:rounded-2xl border border-lk-border overflow-y-auto shadow-2xl flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Bar (Instagram-style handle bar) */}
-        <div className="sticky top-0 z-20 px-4 py-3 bg-[#0E2019]/95 backdrop-blur-sm border-b border-[#204235] flex items-center justify-between gap-3">
+        <div className="sticky top-0 z-20 px-4 py-3 bg-lk-surface/95 backdrop-blur-sm border-b border-lk-border flex items-center justify-between gap-3">
           <div className="flex items-center gap-1.5 min-w-0">
-            <h2 className="text-sm sm:text-base font-bold text-[#ECF7F1] truncate">
+            <h2 className="text-sm sm:text-base font-bold text-lk-ink truncate">
               {displayName}
             </h2>
             {stats.verifiedCount > 0 && (
-              <BadgeCheck className="w-4 h-4 text-[#38BDF8] shrink-0" aria-hidden="true" />
+              <BadgeCheck className="w-4 h-4 text-lk-info shrink-0" aria-hidden="true" />
             )}
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#A3BEB1] hover:text-[#ECF7F1] rounded-lg hover:bg-[#163227] transition-colors cursor-pointer shrink-0"
+            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-lk-ink-muted hover:text-lk-ink rounded-lg hover:bg-lk-track transition-colors cursor-pointer shrink-0"
             aria-label="Fermer le profil"
           >
             <X className="w-5 h-5" />
@@ -336,7 +336,7 @@ export function PublisherProfileModal({
                   setPhotoLoadError(false);
                   setShowPhotoViewer(true);
                 }}
-                className="relative group rounded-full cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#34D399] shrink-0"
+                className="relative group rounded-full cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lk-accent-line shrink-0"
                 aria-label={`Ouvrir la photo de profil de ${displayName}`}
                 title="Appuyer pour agrandir la photo de profil"
               >
@@ -347,13 +347,13 @@ export function PublisherProfileModal({
                     photoUrl={resolvedMemberProfile?.photoUrl}
                   />
                 </div>
-                <span className="absolute -bottom-0.5 -right-0.5 w-7 h-7 rounded-full bg-[#146B52] text-white border-2 border-[#0E2019] shadow-md flex items-center justify-center group-hover:bg-[#198264] transition-colors">
+                <span className="absolute -bottom-0.5 -right-0.5 w-7 h-7 rounded-full bg-lk-primary text-white border-2 border-lk-surface shadow-md flex items-center justify-center group-hover:bg-lk-primary-hover transition-colors">
                   <Expand className="w-3.5 h-3.5" aria-hidden="true" />
                 </span>
               </button>
               <div className="sm:hidden min-w-0">
-                <div className="text-sm font-bold text-[#ECF7F1] truncate">{displayName}</div>
-                <div className="text-xs text-[#6EE7B7] font-medium">
+                <div className="text-sm font-bold text-lk-ink truncate">{displayName}</div>
+                <div className="text-xs text-lk-accent font-medium">
                   {isOwnProfile
                     ? 'Votre page personnelle'
                     : isManagerProfile
@@ -367,7 +367,7 @@ export function PublisherProfileModal({
                     setPhotoLoadError(false);
                     setShowPhotoViewer(true);
                   }}
-                  className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-[#A3BEB1] hover:text-[#6EE7B7] cursor-pointer"
+                  className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-lk-ink-muted hover:text-lk-accent cursor-pointer"
                 >
                   <Expand className="w-3 h-3" aria-hidden="true" />
                   <span>Voir la photo de profil</span>
@@ -378,35 +378,35 @@ export function PublisherProfileModal({
             {/* 4-Column Social Stats: Publications · Abonnements · Suivis · J'aime */}
             <div className="flex-1 grid grid-cols-4 gap-1.5 sm:gap-3 text-center">
               <div className="py-1.5 px-1">
-                <div className="text-base sm:text-xl font-bold text-[#ECF7F1] tabular-nums leading-tight">
+                <div className="text-base sm:text-xl font-bold text-lk-ink tabular-nums leading-tight">
                   {stats.total}
                 </div>
-                <div className="text-[10.5px] sm:text-xs text-[#A3BEB1] truncate">
+                <div className="text-[10.5px] sm:text-xs text-lk-ink-muted truncate">
                   {stats.total > 1 ? 'Publications' : 'Publication'}
                 </div>
               </div>
               <div className="py-1.5 px-1">
-                <div className="text-base sm:text-xl font-bold text-[#ECF7F1] tabular-nums leading-tight">
+                <div className="text-base sm:text-xl font-bold text-lk-ink tabular-nums leading-tight">
                   {followingCount}
                 </div>
-                <div className="text-[10.5px] sm:text-xs text-[#A3BEB1] truncate">
+                <div className="text-[10.5px] sm:text-xs text-lk-ink-muted truncate">
                   {followingCount > 1 ? 'Abonnements' : 'Abonnement'}
                 </div>
               </div>
               <div className="py-1.5 px-1">
-                <div className="text-base sm:text-xl font-bold text-[#6EE7B7] tabular-nums leading-tight">
+                <div className="text-base sm:text-xl font-bold text-lk-accent tabular-nums leading-tight">
                   {followersCount}
                 </div>
-                <div className="text-[10.5px] sm:text-xs text-[#A3BEB1] truncate">
+                <div className="text-[10.5px] sm:text-xs text-lk-ink-muted truncate">
                   {followersCount > 1 ? 'Suivis' : 'Suivi'}
                 </div>
               </div>
               <div className="py-1.5 px-1">
-                <div className="text-base sm:text-xl font-bold text-[#FCA5A5] tabular-nums leading-tight inline-flex items-center justify-center gap-1">
-                  <Heart className="w-3.5 h-3.5 fill-[#F87171] text-[#F87171] shrink-0" aria-hidden="true" />
+                <div className="text-base sm:text-xl font-bold text-lk-danger-text tabular-nums leading-tight inline-flex items-center justify-center gap-1">
+                  <Heart className="w-3.5 h-3.5 fill-lk-danger-border text-lk-danger-border shrink-0" aria-hidden="true" />
                   <span>{totalLikesCount}</span>
                 </div>
-                <div className="text-[10.5px] sm:text-xs text-[#A3BEB1] truncate">
+                <div className="text-[10.5px] sm:text-xs text-lk-ink-muted truncate">
                   J’aime
                 </div>
               </div>
@@ -416,13 +416,13 @@ export function PublisherProfileModal({
           {/* Public Bio & Safe Info (Zero phone, zero email, zero PII!) */}
           <div className="mt-4 space-y-1.5">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-              <span className="text-sm font-bold text-[#ECF7F1]">{displayName}</span>
+              <span className="text-sm font-bold text-lk-ink">{displayName}</span>
               {isManagerProfile && (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#0B3A2C] border border-[#FDE68A]/35 text-[#FDE68A] text-[10px] font-semibold">
                   Gestionnaire · {ADMIN_EMAIL}
                 </span>
               )}
-              <span className="text-xs text-[#A3BEB1]">
+              <span className="text-xs text-lk-ink-muted">
                 {isOwnProfile
                   ? 'Votre page personnelle'
                   : isManagerProfile
@@ -432,12 +432,12 @@ export function PublisherProfileModal({
                       : 'Membre sur Le Labyrinthe Kolda'}
               </span>
               {stats.availableCount > 0 && (
-                <span className="text-xs font-medium text-[#6EE7B7] tabular-nums">
+                <span className="text-xs font-medium text-lk-accent tabular-nums">
                   · {stats.availableCount} {stats.availableCount > 1 ? 'dispos' : 'dispo'}
                 </span>
               )}
               {stats.verifiedCount > 0 && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#6EE7B7]">
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-lk-accent">
                   <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>
                     {stats.verifiedCount} {stats.verifiedCount > 1 ? 'biens vérifiés' : 'bien vérifié'}
@@ -447,11 +447,11 @@ export function PublisherProfileModal({
             </div>
 
             {stats.neighborhoods.length > 0 && (
-              <p className="text-xs text-[#A3BEB1] flex items-start gap-1.5">
-                <MapPin className="w-3.5 h-3.5 text-[#6EE7B7] shrink-0 mt-0.5" aria-hidden="true" />
+              <p className="text-xs text-lk-ink-muted flex items-start gap-1.5">
+                <MapPin className="w-3.5 h-3.5 text-lk-accent shrink-0 mt-0.5" aria-hidden="true" />
                 <span>
                   Quartiers couverts :{' '}
-                  <strong className="font-medium text-[#ECF7F1]">
+                  <strong className="font-medium text-lk-ink">
                     {stats.neighborhoods.slice(0, 6).join(', ')}
                     {stats.neighborhoods.length > 6 ? '…' : ''}
                   </strong>
@@ -460,15 +460,15 @@ export function PublisherProfileModal({
             )}
 
             {stats.categories.length > 0 && (
-              <p className="text-xs text-[#A3BEB1]">
+              <p className="text-xs text-lk-ink-muted">
                 Types : {stats.categories.join(' · ')}
               </p>
             )}
 
             {stats.minPrice > 0 && (
-              <p className="text-xs text-[#A3BEB1] tabular-nums">
+              <p className="text-xs text-lk-ink-muted tabular-nums">
                 Tarifs :{' '}
-                <strong className="font-semibold text-[#6EE7B7]">
+                <strong className="font-semibold text-lk-accent">
                   {stats.minPrice === stats.maxPrice
                     ? `${formatFcfa(stats.minPrice)} / mois`
                     : `${formatFcfa(stats.minPrice)} – ${formatFcfa(stats.maxPrice)} / mois`}
@@ -477,10 +477,10 @@ export function PublisherProfileModal({
             )}
 
             {roleLabel && (
-              <p className="text-xs text-[#A3BEB1] flex items-center gap-1.5">
-                <UserRound className="w-3.5 h-3.5 text-[#6EE7B7] shrink-0" aria-hidden="true" />
+              <p className="text-xs text-lk-ink-muted flex items-center gap-1.5">
+                <UserRound className="w-3.5 h-3.5 text-lk-accent shrink-0" aria-hidden="true" />
                 <span>
-                  Statut : <strong className="font-medium text-[#ECF7F1]">{roleLabel}</strong>
+                  Statut : <strong className="font-medium text-lk-ink">{roleLabel}</strong>
                   {publicMemberLocation ? ` · ${publicMemberLocation}` : ''}
                 </span>
               </p>
@@ -491,7 +491,7 @@ export function PublisherProfileModal({
                 {adminMemberPhone && (
                   <a
                     href={buildTelHref(adminMemberPhone)}
-                    className="inline-flex items-center gap-1 font-medium text-[#6EE7B7] hover:underline tabular-nums"
+                    className="inline-flex items-center gap-1 font-medium text-lk-accent hover:underline tabular-nums"
                   >
                     <Phone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                     <span>{adminMemberPhone}</span>
@@ -500,7 +500,7 @@ export function PublisherProfileModal({
                 {adminMemberEmail && (
                   <a
                     href={`mailto:${adminMemberEmail}`}
-                    className="inline-flex items-center gap-1 font-medium text-[#A3BEB1] hover:text-[#ECF7F1] hover:underline truncate max-w-full"
+                    className="inline-flex items-center gap-1 font-medium text-lk-ink-muted hover:text-lk-ink hover:underline truncate max-w-full"
                   >
                     <Mail className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                     <span className="truncate">{adminMemberEmail}</span>
@@ -509,7 +509,7 @@ export function PublisherProfileModal({
               </div>
             )}
 
-            <p className="text-[11px] text-[#769486] pt-0.5">
+            <p className="text-[11px] text-lk-ink-subtle pt-0.5">
               {isAdmin && !isOwnProfile && target.ownerUid
                 ? 'Les coordonnées ci-dessus sont visibles uniquement par l’administrateur.'
                 : 'Aucun contact personnel affiché ici. Toute visite passe par la médiation officielle Le Labyrinthe Kolda.'}
@@ -538,7 +538,7 @@ export function PublisherProfileModal({
                   onClose();
                   onOpenManagerChat();
                 }}
-                className="flex-1 min-w-[160px] min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#146B52] hover:bg-[#198264] border border-[#34D399]/25 text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                className="flex-1 min-w-[160px] min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-lk-primary hover:bg-lk-primary-hover border border-lk-accent-line/25 text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
               >
                 <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Discuter avec le gestionnaire</span>
@@ -566,7 +566,7 @@ export function PublisherProfileModal({
                   onClose();
                   onOpenPublish();
                 }}
-                className="flex-1 min-w-[140px] min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#146B52] hover:bg-[#198264] border border-[#34D399]/25 text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                className="flex-1 min-w-[140px] min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-lk-primary hover:bg-lk-primary-hover border border-lk-accent-line/25 text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Plus className="w-4 h-4" aria-hidden="true" />
                 <span>Nouvelle publication</span>
@@ -583,7 +583,7 @@ export function PublisherProfileModal({
                 className={`flex-1 min-w-[140px] min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap border ${
                   hasUnseenStories
                     ? 'bg-gradient-to-r from-[#0F4C3A] via-[#15803D] to-[#B45309] text-white border-transparent shadow-sm'
-                    : 'bg-[#122920] hover:bg-[#163227] text-[#ECF7F1] border-[#204235]'
+                    : 'bg-lk-surface-soft hover:bg-lk-track text-lk-ink border-lk-border'
                 }`}
               >
                 <Film className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -602,7 +602,7 @@ export function PublisherProfileModal({
                   onClose();
                   onOpenCreateStory();
                 }}
-                className="flex-1 min-w-[140px] min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#3A280A]/80 hover:bg-[#4D360E] border border-[#FDE68A]/35 text-[#FDE68A] text-xs font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                className="flex-1 min-w-[140px] min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-lk-warn-bg/80 hover:bg-lk-warn-bg border border-lk-warn-border/35 text-lk-warn-text text-xs font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Camera className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>Ajouter une story</span>
@@ -616,9 +616,9 @@ export function PublisherProfileModal({
                   onClose();
                   onOpenAccountSettings();
                 }}
-                className="flex-1 min-w-[140px] min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#122920] hover:bg-[#163227] border border-[#204235] text-[#ECF7F1] text-xs font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                className="flex-1 min-w-[140px] min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-lk-surface-soft hover:bg-lk-track border border-lk-border text-lk-ink text-xs font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
               >
-                <Settings className="w-4 h-4 text-[#6EE7B7]" aria-hidden="true" />
+                <Settings className="w-4 h-4 text-lk-accent" aria-hidden="true" />
                 <span>Paramètres & Mon compte</span>
               </button>
             )}
@@ -626,7 +626,7 @@ export function PublisherProfileModal({
         </div>
 
         {/* Instagram-style Grid / Feed Switcher Tabs */}
-        <div className="grid grid-cols-2 border-t border-b border-[#204235]" role="tablist">
+        <div className="grid grid-cols-2 border-t border-b border-lk-border" role="tablist">
           <button
             type="button"
             role="tab"
@@ -634,8 +634,8 @@ export function PublisherProfileModal({
             onClick={() => setViewMode('grid')}
             className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer border-b-2 ${
               viewMode === 'grid'
-                ? 'border-[#6EE7B7] text-[#ECF7F1]'
-                : 'border-transparent text-[#A3BEB1] hover:text-[#ECF7F1]'
+                ? 'border-lk-accent text-lk-ink'
+                : 'border-transparent text-lk-ink-muted hover:text-lk-ink'
             }`}
           >
             <Grid3X3 className="w-4 h-4" aria-hidden="true" />
@@ -648,8 +648,8 @@ export function PublisherProfileModal({
             onClick={() => setViewMode('list')}
             className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer border-b-2 ${
               viewMode === 'list'
-                ? 'border-[#6EE7B7] text-[#ECF7F1]'
-                : 'border-transparent text-[#A3BEB1] hover:text-[#ECF7F1]'
+                ? 'border-lk-accent text-lk-ink'
+                : 'border-transparent text-lk-ink-muted hover:text-lk-ink'
             }`}
           >
             <LayoutList className="w-4 h-4" aria-hidden="true" />
@@ -658,24 +658,24 @@ export function PublisherProfileModal({
         </div>
 
         {/* Content Area */}
-        <div className="flex-1 bg-[#07130E]">
+        <div className="flex-1 bg-lk-canvas">
           {publisherRooms.length === 0 ? (
             <div className="p-10 text-center">
-              <p className="text-sm font-semibold text-[#ECF7F1]">
+              <p className="text-sm font-semibold text-lk-ink">
                 Aucune publication active pour le moment
               </p>
-              <p className="text-xs text-[#A3BEB1] mt-1">
+              <p className="text-xs text-lk-ink-muted mt-1">
                 Les logements ajoutés par {displayName} apparaîtront ici.
               </p>
             </div>
           ) : viewMode === 'grid' ? (
-            <div className="grid grid-cols-3 gap-[2px] bg-[#204235]">
+            <div className="grid grid-cols-3 gap-[2px] bg-lk-border">
               {publisherRooms.map((room) => (
                 <button
                   key={`prof-grid-${room.id}`}
                   type="button"
                   onClick={() => onInspectRoom(room)}
-                  className="relative aspect-square bg-[#0E2019] overflow-hidden group cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#34D399]"
+                  className="relative aspect-square bg-lk-surface overflow-hidden group cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-lk-accent-line"
                   aria-label={`Ouvrir ${room.title}`}
                 >
                   <img
@@ -696,7 +696,7 @@ export function PublisherProfileModal({
                           {likesCountByRoomId[room.id] ?? 0}
                         </span>
                         <span className="inline-flex items-center gap-0.5">
-                          <Share2 className="w-2.5 h-2.5 text-[#6EE7B7]" aria-hidden="true" />
+                          <Share2 className="w-2.5 h-2.5 text-lk-accent" aria-hidden="true" />
                           {sharesCountByRoomId[room.id] ?? 0}
                         </span>
                       </span>

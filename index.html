@@ -10,6 +10,26 @@
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#07130E" />
+    <script>
+      (function () {
+        var colors = {
+          'emerald-night': '#07130E',
+          sage: '#ECF3EF',
+          sand: '#F6F1E7',
+          white: '#F7F9F8',
+        };
+        var t = 'emerald-night';
+        try {
+          var saved = localStorage.getItem('lk-theme');
+          if (saved && Object.prototype.hasOwnProperty.call(colors, saved)) {
+            t = saved;
+          }
+        } catch (e) {}
+        document.documentElement.dataset.theme = t;
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', colors[t]);
+      })();
+    </script>
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -28,7 +48,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet" />
   </head>
-  <body class="bg-[#07130E] text-[#ECF7F1] antialiased selection:bg-[#34D399]/25 selection:text-[#ECF7F1]">
+  <body class="bg-lk-canvas text-lk-ink antialiased selection:bg-lk-accent-line/25 selection:text-lk-ink">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

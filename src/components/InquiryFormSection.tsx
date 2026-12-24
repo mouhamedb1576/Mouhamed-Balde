@@ -103,26 +103,26 @@ export function InquiryFormSection({
   };
 
   return (
-    <section id="louer" className="py-16 border-t border-[#204235] bg-[#07130E]">
+    <section id="louer" className="py-16 border-t border-lk-border bg-lk-canvas">
       <div className="max-w-6xl mx-auto px-6">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
           {/* Left Explanatory Column (Renter-facing: clean, zero commission mention) */}
           <div className="lg:col-span-5">
-            <p className="text-xs font-medium text-[#6EE7B7] mb-2">
+            <p className="text-xs font-medium text-lk-accent mb-2">
               Réservation & Visite Rapide
             </p>
-            <h2 className="font-display text-3xl font-semibold text-[#ECF7F1] tracking-[-0.02em] text-balance">
-              Vous cherchez à louer <em className="italic font-medium text-[#6EE7B7]">sans perdre de temps</em> ?
+            <h2 className="font-display text-3xl font-semibold text-lk-ink tracking-[-0.02em] text-balance">
+              Vous cherchez à louer <em className="italic font-medium text-lk-accent">sans perdre de temps</em> ?
             </h2>
-            <p className="mt-3 text-sm text-[#A3BEB1] leading-relaxed">
+            <p className="mt-3 text-sm text-lk-ink-muted leading-relaxed">
               Laissez votre numéro ci-contre ou contactez directement notre accueil sur WhatsApp ou par téléphone au{' '}
-              <span className="font-mono font-medium text-[#ECF7F1] tabular-nums">
+              <span className="font-mono font-medium text-lk-ink tabular-nums">
                 {COORDINATOR_WHATSAPP_DISPLAY}
               </span>{' '}
               pour organiser rapidement une visite.
             </p>
 
-            <div className="mt-6 flex flex-wrap gap-3 pt-6 border-t border-[#204235]">
+            <div className="mt-6 flex flex-wrap gap-3 pt-6 border-t border-lk-border">
               <a
                 href={buildCoordinatorContactUrl(currentRoom || undefined)}
                 target="_blank"
@@ -134,26 +134,26 @@ export function InquiryFormSection({
               </a>
               <a
                 href={buildTelHref(COORDINATOR_WHATSAPP_LOCAL)}
-                className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#0E2019] border border-[#204235] text-[#ECF7F1] text-xs font-medium rounded-lg hover:bg-[#163227] transition-colors whitespace-nowrap tabular-nums"
+                className="inline-flex items-center gap-2 px-4 py-2.5 bg-lk-surface border border-lk-border text-lk-ink text-xs font-medium rounded-lg hover:bg-lk-track transition-colors whitespace-nowrap tabular-nums"
               >
-                <Phone className="w-4 h-4 text-[#6EE7B7]" aria-hidden="true" />
+                <Phone className="w-4 h-4 text-lk-accent" aria-hidden="true" />
                 <span>Appeler {COORDINATOR_WHATSAPP_DISPLAY}</span>
               </a>
             </div>
           </div>
 
           {/* Right Form Column */}
-          <div className="lg:col-span-7 bg-[#0E2019] border border-[#204235] rounded-2xl p-6 sm:p-8 shadow-[0_12px_32px_rgba(0,0,0,0.4)]">
+          <div className="lg:col-span-7 bg-lk-surface border border-lk-border rounded-2xl p-6 sm:p-8 shadow-[0_12px_32px_rgba(0,0,0,0.4)]">
             {submittedInquiry ? (
               <div className="space-y-5">
                 <div className="flex items-start gap-3">
-                  <CheckCircle2 className="w-6 h-6 text-[#4ADE80] shrink-0 mt-0.5" aria-hidden="true" />
+                  <CheckCircle2 className="w-6 h-6 text-lk-ok shrink-0 mt-0.5" aria-hidden="true" />
                   <div>
-                    <h3 className="text-lg font-semibold text-[#ECF7F1]">
+                    <h3 className="text-lg font-semibold text-lk-ink">
                       Demande enregistrée
                     </h3>
-                    <p className="mt-1 text-sm text-[#A3BEB1]">
-                      Votre numéro <span className="font-mono font-medium text-[#ECF7F1] tabular-nums">{submittedInquiry.renterPhone}</span> a bien été transmis pour <span className="font-medium text-[#ECF7F1]">{submittedInquiry.roomTitle}</span>.
+                    <p className="mt-1 text-sm text-lk-ink-muted">
+                      Votre numéro <span className="font-mono font-medium text-lk-ink tabular-nums">{submittedInquiry.renterPhone}</span> a bien été transmis pour <span className="font-medium text-lk-ink">{submittedInquiry.roomTitle}</span>.
                     </p>
                   </div>
                 </div>
@@ -171,7 +171,7 @@ export function InquiryFormSection({
                   <button
                     type="button"
                     onClick={() => setSubmittedInquiry(null)}
-                    className="px-4 py-3 bg-[#163227] text-[#ECF7F1] text-sm font-medium rounded-lg hover:bg-[#204235] transition-colors cursor-pointer whitespace-nowrap"
+                    className="px-4 py-3 bg-lk-track text-lk-ink text-sm font-medium rounded-lg hover:bg-lk-border transition-colors cursor-pointer whitespace-nowrap"
                   >
                     Nouvelle demande
                   </button>
@@ -181,7 +181,7 @@ export function InquiryFormSection({
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label htmlFor="renter-name" className="block text-xs font-medium text-[#ECF7F1] mb-1.5">
+                    <label htmlFor="renter-name" className="block text-xs font-medium text-lk-ink mb-1.5">
                       Votre nom complet
                     </label>
                     <input
@@ -192,12 +192,12 @@ export function InquiryFormSection({
                       value={renterName}
                       onChange={(e) => setRenterName(e.target.value)}
                       placeholder="Ex: Moussa Diallo"
-                      className="w-full px-3.5 py-2.5 bg-[#0A1A14] border border-[#204235] rounded-lg text-sm text-[#ECF7F1] placeholder:text-[#769486] focus:outline-none focus:bg-[#0E2019] focus:border-[#34D399]"
+                      className="w-full px-3.5 py-2.5 bg-lk-canvas-alt border border-lk-border rounded-lg text-sm text-lk-ink placeholder:text-lk-ink-subtle focus:outline-none focus:bg-lk-surface focus:border-lk-accent-line"
                     />
                   </div>
 
                   <div>
-                    <label htmlFor="renter-phone" className="block text-xs font-medium text-[#ECF7F1] mb-1.5">
+                    <label htmlFor="renter-phone" className="block text-xs font-medium text-lk-ink mb-1.5">
                       Votre numéro (WhatsApp / Tél)
                     </label>
                     <input
@@ -208,21 +208,21 @@ export function InquiryFormSection({
                       value={renterPhone}
                       onChange={(e) => setRenterPhone(e.target.value)}
                       placeholder="Ex: 77 456 78 90"
-                      className="w-full px-3.5 py-2.5 bg-[#0A1A14] border border-[#204235] rounded-lg font-mono text-sm text-[#ECF7F1] placeholder:font-sans placeholder:text-[#769486] focus:outline-none focus:bg-[#0E2019] focus:border-[#34D399] tabular-nums"
+                      className="w-full px-3.5 py-2.5 bg-lk-canvas-alt border border-lk-border rounded-lg font-mono text-sm text-lk-ink placeholder:font-sans placeholder:text-lk-ink-subtle focus:outline-none focus:bg-lk-surface focus:border-lk-accent-line tabular-nums"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label htmlFor="room-select" className="block text-xs font-medium text-[#ECF7F1] mb-1.5">
+                    <label htmlFor="room-select" className="block text-xs font-medium text-lk-ink mb-1.5">
                       Logement souhaité
                     </label>
                     <select
                       id="room-select"
                       value={selectedRoomId}
                       onChange={(e) => setSelectedRoomId(e.target.value)}
-                      className="w-full px-3.5 py-2.5 bg-[#0A1A14] border border-[#204235] rounded-lg text-sm text-[#ECF7F1] focus:outline-none focus:bg-[#0E2019] focus:border-[#34D399]"
+                      className="w-full px-3.5 py-2.5 bg-lk-canvas-alt border border-lk-border rounded-lg text-sm text-lk-ink focus:outline-none focus:bg-lk-surface focus:border-lk-accent-line"
                     >
                       <option value="general">Chambre ou maison disponible à Kolda</option>
                       {rooms.map((room) => (
@@ -234,14 +234,14 @@ export function InquiryFormSection({
                   </div>
 
                   <div>
-                    <label htmlFor="rental-duration" className="block text-xs font-medium text-[#ECF7F1] mb-1.5">
+                    <label htmlFor="rental-duration" className="block text-xs font-medium text-lk-ink mb-1.5">
                       Durée de location
                     </label>
                     <select
                       id="rental-duration"
                       value={rentalDuration}
                       onChange={(e) => setRentalDuration(e.target.value as RentalDuration)}
-                      className="w-full px-3.5 py-2.5 bg-[#0A1A14] border border-[#204235] rounded-lg text-sm text-[#ECF7F1] focus:outline-none focus:bg-[#0E2019] focus:border-[#34D399]"
+                      className="w-full px-3.5 py-2.5 bg-lk-canvas-alt border border-lk-border rounded-lg text-sm text-lk-ink focus:outline-none focus:bg-lk-surface focus:border-lk-accent-line"
                     >
                       {Object.entries(RENTAL_DURATION_LABELS).map(([key, label]) => (
                         <option key={key} value={key}>
@@ -253,7 +253,7 @@ export function InquiryFormSection({
                 </div>
 
                 <div>
-                  <label htmlFor="move-in-note" className="block text-xs font-medium text-[#ECF7F1] mb-1.5">
+                  <label htmlFor="move-in-note" className="block text-xs font-medium text-lk-ink mb-1.5">
                     Date d’entrée, quartier ou précisions (optionnel)
                   </label>
                   <textarea
@@ -263,12 +263,12 @@ export function InquiryFormSection({
                     value={moveInNote}
                     onChange={(e) => setMoveInNote(e.target.value)}
                     placeholder="Ex: Je souhaite visiter demain matin et emménager dès le 1er du mois."
-                    className="w-full px-3.5 py-2.5 bg-[#0A1A14] border border-[#204235] rounded-lg text-sm text-[#ECF7F1] placeholder:text-[#769486] focus:outline-none focus:bg-[#0E2019] focus:border-[#34D399] resize-none"
+                    className="w-full px-3.5 py-2.5 bg-lk-canvas-alt border border-lk-border rounded-lg text-sm text-lk-ink placeholder:text-lk-ink-subtle focus:outline-none focus:bg-lk-surface focus:border-lk-accent-line resize-none"
                   />
                 </div>
 
                 {errorMsg && (
-                  <p className="text-xs font-medium text-[#FCA5A5]" role="alert">
+                  <p className="text-xs font-medium text-lk-danger-text" role="alert">
                     {errorMsg}
                   </p>
                 )}
@@ -277,13 +277,13 @@ export function InquiryFormSection({
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-[#146B52] text-white text-sm font-medium rounded-lg hover:bg-[#198264] border border-[#34D399]/25 disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-lk-primary text-white text-sm font-medium rounded-lg hover:bg-lk-primary-hover border border-lk-accent-line/25 disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <Send className="w-4 h-4" aria-hidden="true" />
                     <span>{submitting ? 'Enregistrement...' : 'Envoyer ma demande'}</span>
                   </button>
 
-                  <span className="text-xs text-[#A3BEB1]">
+                  <span className="text-xs text-lk-ink-muted">
                     Réponse rapide par appel ou WhatsApp au {COORDINATOR_WHATSAPP_DISPLAY}.
                   </span>
                 </div>

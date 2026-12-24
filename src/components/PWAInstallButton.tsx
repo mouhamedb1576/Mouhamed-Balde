@@ -87,8 +87,8 @@ export function PWAInstallButton({
     variant === 'apple'
       ? 'inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 bg-gradient-to-br from-[#1C1C1E] via-[#2C2C2E] to-[#111113] text-white border border-white/15 text-xs font-semibold rounded-xl hover:brightness-110 transition-all whitespace-nowrap shrink-0 cursor-pointer shadow-sm'
       : variant === 'primary'
-        ? 'inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 bg-[#146B52] text-white text-sm font-medium rounded-xl hover:bg-[#198264] border border-[#34D399]/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer'
-        : 'inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 bg-[#122920] border border-[#204235] text-[#ECF7F1] text-sm font-medium rounded-xl hover:bg-[#163227] transition-colors whitespace-nowrap shrink-0 cursor-pointer';
+        ? 'inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 bg-lk-primary text-white text-sm font-medium rounded-xl hover:bg-lk-primary-hover border border-lk-accent-line/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer'
+        : 'inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 bg-lk-surface-soft border border-lk-border text-lk-ink text-sm font-medium rounded-xl hover:bg-lk-track transition-colors whitespace-nowrap shrink-0 cursor-pointer';
   const buttonClasses = className ? `${baseButtonClasses} ${className}` : baseButtonClasses;
 
   const handleCopyUrl = async () => {
@@ -168,7 +168,7 @@ export function PWAInstallButton({
             </svg>
           ) : isIOS ? (
             isInstalled ? (
-              <CheckCircle2 className="w-4 h-4 text-[#6EE7B7]" aria-hidden="true" />
+              <CheckCircle2 className="w-4 h-4 text-lk-accent" aria-hidden="true" />
             ) : (
               <Share className="w-4 h-4 text-current" aria-hidden="true" />
             )
@@ -176,7 +176,7 @@ export function PWAInstallButton({
             APK_DOWNLOAD_URL ? (
               <Download className="w-4 h-4 text-current" aria-hidden="true" />
             ) : (
-              <CheckCircle2 className="w-4 h-4 text-[#6EE7B7]" aria-hidden="true" />
+              <CheckCircle2 className="w-4 h-4 text-lk-accent" aria-hidden="true" />
             )
           ) : isInstallable ? (
             <Download className="w-4 h-4 text-current" aria-hidden="true" />
@@ -196,25 +196,25 @@ export function PWAInstallButton({
           onClick={() => setShowGuideModal(false)}
         >
           <div
-            className="bg-[#0E2019] border border-[#204235] rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4"
+            className="bg-lk-surface border border-lk-border rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3
                   id="pwa-guide-title"
-                  className="font-display text-lg font-semibold text-[#ECF7F1] leading-snug"
+                  className="font-display text-lg font-semibold text-lk-ink leading-snug"
                 >
                   Installer Le Labyrinthe Kolda
                 </h3>
-                <p className="mt-0.5 text-xs text-[#A3BEB1]">
+                <p className="mt-0.5 text-xs text-lk-ink-muted">
                   Accès plein écran rapide sur Android et iPhone.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowGuideModal(false)}
-                className="min-w-[38px] min-h-[38px] flex items-center justify-center text-[#A3BEB1] hover:text-[#ECF7F1] rounded-lg hover:bg-[#163227] cursor-pointer shrink-0"
+                className="min-w-[38px] min-h-[38px] flex items-center justify-center text-lk-ink-muted hover:text-lk-ink rounded-lg hover:bg-lk-track cursor-pointer shrink-0"
                 aria-label="Fermer"
               >
                 <X className="w-4 h-4" />
@@ -225,7 +225,7 @@ export function PWAInstallButton({
             <div
               role="tablist"
               aria-label="Choisir le téléphone"
-              className="grid grid-cols-2 gap-1.5 p-1 bg-[#163227] rounded-xl border border-[#204235]"
+              className="grid grid-cols-2 gap-1.5 p-1 bg-lk-track rounded-xl border border-lk-border"
             >
               <button
                 type="button"
@@ -234,8 +234,8 @@ export function PWAInstallButton({
                 onClick={() => setGuidePlatform('android')}
                 className={`min-h-[36px] rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                   guidePlatform === 'android'
-                    ? 'bg-[#0E2019] text-[#6EE7B7] shadow-xs'
-                    : 'text-[#A3BEB1] hover:text-[#ECF7F1]'
+                    ? 'bg-lk-surface text-lk-accent shadow-xs'
+                    : 'text-lk-ink-muted hover:text-lk-ink'
                 }`}
               >
                 Android (APK)
@@ -247,8 +247,8 @@ export function PWAInstallButton({
                 onClick={() => setGuidePlatform('ios')}
                 className={`min-h-[36px] rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                   guidePlatform === 'ios'
-                    ? 'bg-[#0E2019] text-[#6EE7B7] shadow-xs'
-                    : 'text-[#A3BEB1] hover:text-[#ECF7F1]'
+                    ? 'bg-lk-surface text-lk-accent shadow-xs'
+                    : 'text-lk-ink-muted hover:text-lk-ink'
                 }`}
               >
                 iPhone / iPad
@@ -256,13 +256,13 @@ export function PWAInstallButton({
             </div>
 
             {isInstalled && (
-              <div className="p-3.5 rounded-xl bg-[#10B981]/12 border border-[#34D399]/25 text-xs text-[#ECF7F1] leading-relaxed">
+              <div className="p-3.5 rounded-xl bg-lk-accent-tint/12 border border-lk-accent-line/25 text-xs text-lk-ink leading-relaxed">
                 L’application est déjà installée sur ce téléphone. Pour l’envoyer à un proche, copiez le lien ci-dessous et ouvrez-le dans Chrome ou Safari.
               </div>
             )}
 
             {inAppBrowser && !isInstalled && (
-              <div className="p-3.5 rounded-xl bg-[#3A280A]/80 border border-[#FDE68A]/35 text-xs text-[#FDE68A] leading-relaxed">
+              <div className="p-3.5 rounded-xl bg-lk-warn-bg/80 border border-lk-warn-border/35 text-xs text-lk-warn-text leading-relaxed">
                 Vous êtes dans un navigateur intégré (WhatsApp, Facebook, TikTok ou Instagram). Pour installer l’application, copiez le lien puis ouvrez-le dans{' '}
                 <strong>{guidePlatform === 'ios' ? 'Safari' : 'Google Chrome'}</strong>.
               </div>
@@ -339,42 +339,42 @@ export function PWAInstallButton({
                     href={APK_DOWNLOAD_URL}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#146B52] hover:bg-[#198264] border border-[#34D399]/25 text-white text-xs font-semibold rounded-xl transition-colors"
+                    className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-lk-primary hover:bg-lk-primary-hover border border-lk-accent-line/25 text-white text-xs font-semibold rounded-xl transition-colors"
                   >
                     <Download className="w-4 h-4" aria-hidden="true" />
                     <span>Télécharger le fichier APK Android</span>
                     <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                   </a>
                 )}
-                <ol className="space-y-2 text-xs sm:text-sm text-[#A3BEB1] list-decimal pl-5 leading-relaxed">
+                <ol className="space-y-2 text-xs sm:text-sm text-lk-ink-muted list-decimal pl-5 leading-relaxed">
                   <li>
-                    Ouvrez le lien dans <strong className="text-[#ECF7F1]">Google Chrome</strong> sur Android.
+                    Ouvrez le lien dans <strong className="text-lk-ink">Google Chrome</strong> sur Android.
                   </li>
                   <li>
-                    Appuyez sur le menu <strong className="text-[#ECF7F1]">⋮</strong> en haut à droite.
+                    Appuyez sur le menu <strong className="text-lk-ink">⋮</strong> en haut à droite.
                   </li>
                   <li>
-                    Touchez <strong className="text-[#ECF7F1]">Installer l’application</strong> ou <strong className="text-[#ECF7F1]">Ajouter à l’écran d’accueil</strong>.
+                    Touchez <strong className="text-lk-ink">Installer l’application</strong> ou <strong className="text-lk-ink">Ajouter à l’écran d’accueil</strong>.
                   </li>
                 </ol>
               </div>
             )}
 
             {/* 1-tap Copy Link */}
-            <div className="pt-2 border-t border-[#204235] flex items-center gap-2">
+            <div className="pt-2 border-t border-lk-border flex items-center gap-2">
               <button
                 type="button"
                 onClick={handleCopyUrl}
-                className="flex-1 min-h-[42px] inline-flex items-center justify-center gap-2 px-3 py-2 bg-[#163227] hover:bg-[#204235] text-[#ECF7F1] text-xs font-semibold rounded-xl transition-colors cursor-pointer"
+                className="flex-1 min-h-[42px] inline-flex items-center justify-center gap-2 px-3 py-2 bg-lk-track hover:bg-lk-border text-lk-ink text-xs font-semibold rounded-xl transition-colors cursor-pointer"
               >
                 {copiedUrl ? (
                   <>
-                    <Check className="w-4 h-4 text-[#4ADE80]" aria-hidden="true" />
+                    <Check className="w-4 h-4 text-lk-ok" aria-hidden="true" />
                     <span>Lien copié !</span>
                   </>
                 ) : (
                   <>
-                    <Copy className="w-4 h-4 text-[#6EE7B7]" aria-hidden="true" />
+                    <Copy className="w-4 h-4 text-lk-accent" aria-hidden="true" />
                     <span>
                       {guidePlatform === 'ios'
                         ? 'Copier le lien pour Safari'
@@ -386,7 +386,7 @@ export function PWAInstallButton({
               <button
                 type="button"
                 onClick={() => setShowGuideModal(false)}
-                className="min-h-[42px] px-4 py-2 bg-[#146B52] text-white text-xs font-semibold rounded-xl hover:bg-[#198264] border border-[#34D399]/25 cursor-pointer"
+                className="min-h-[42px] px-4 py-2 bg-lk-primary text-white text-xs font-semibold rounded-xl hover:bg-lk-primary-hover border border-lk-accent-line/25 cursor-pointer"
               >
                 Fermer
               </button>

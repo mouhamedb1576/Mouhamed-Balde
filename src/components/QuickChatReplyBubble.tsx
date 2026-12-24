@@ -165,13 +165,13 @@ export function QuickChatReplyBubble({
             maxLength={1000}
             aria-label="Répondre rapidement par SMS"
             disabled={sending}
-            className="flex-1 min-w-0 min-h-[42px] rounded-xl bg-[#0A1A14] text-[#ECF7F1] placeholder-[#769486] px-3 py-2 text-xs sm:text-sm font-medium border border-[#34D399]/35 focus:outline-none focus:ring-2 focus:ring-[#FDE68A]"
+            className="flex-1 min-w-0 min-h-[42px] rounded-xl bg-lk-canvas-alt text-lk-ink placeholder-lk-ink-subtle px-3 py-2 text-xs sm:text-sm font-medium border border-lk-accent-line/35 focus:outline-none focus:ring-2 focus:ring-[#FDE68A]"
           />
           <button
             type="submit"
             disabled={sending || !replyText.trim()}
             aria-label="Envoyer le SMS"
-            className="min-h-[42px] px-3.5 py-2 rounded-xl bg-[#10B981] hover:bg-[#059669] disabled:opacity-45 disabled:hover:bg-[#10B981] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shadow-sm transition cursor-pointer shrink-0"
+            className="min-h-[42px] px-3.5 py-2 rounded-xl bg-lk-accent-tint hover:bg-[#059669] disabled:opacity-45 disabled:hover:bg-lk-accent-tint text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shadow-sm transition cursor-pointer shrink-0"
           >
             <Send className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>{sending ? 'Envoi…' : 'Envoyer'}</span>
@@ -179,7 +179,7 @@ export function QuickChatReplyBubble({
         </form>
 
         {errorMsg && (
-          <p role="alert" className="text-[11px] text-[#FCA5A5] leading-snug">
+          <p role="alert" className="text-[11px] text-lk-danger-text leading-snug">
             {errorMsg}
           </p>
         )}
