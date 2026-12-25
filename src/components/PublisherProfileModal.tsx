@@ -729,6 +729,8 @@ export function PublisherProfileModal({
                     isAdmin={isAdmin}
                     canManage={canManage}
                     currentUserUid={currentUserUid}
+                    publisherPhotoUrl={resolvedPhotoUrl}
+                    publisherNeighborhood={resolvedMemberProfile?.neighborhood}
                     proximityLabel={proximityMap[room.id]}
                     isLiked={Boolean(likedRoomIds?.has(room.id))}
                     likeCount={likesCountByRoomId[room.id] ?? 0}

@@ -63,6 +63,7 @@ interface RoomDetailModalProps {
   canManage?: boolean;
   currentUserUid?: string | null;
   publisherPhotoUrl?: string | null;
+  publisherNeighborhood?: string | null;
   canFollowOwner?: boolean;
   isFollowingOwner?: boolean;
   isLiked?: boolean;
@@ -91,6 +92,7 @@ export function RoomDetailModal({
   canManage = false,
   currentUserUid,
   publisherPhotoUrl,
+  publisherNeighborhood,
   canFollowOwner = false,
   isFollowingOwner = false,
   isLiked = false,
@@ -315,6 +317,14 @@ export function RoomDetailModal({
                 )}
               </div>
               <div className="mt-0.5 text-[11.5px] text-white/92 font-medium flex flex-wrap items-center gap-x-1.5 gap-y-0.5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]">
+                {publisherNeighborhood?.trim() && (
+                  <>
+                    <span className="text-[#FDE68A]">
+                      Quartier : {publisherNeighborhood.trim()}
+                    </span>
+                    <span className="text-white/55" aria-hidden="true">·</span>
+                  </>
+                )}
                 <span>{ROOM_CATEGORY_LABELS[room.category]}</span>
                 <span className="text-white/55" aria-hidden="true">·</span>
                 <span className="text-white">{room.neighborhood}</span>

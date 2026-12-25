@@ -484,9 +484,9 @@ export function StoryViewerModal({
   );
   const activeYoutubeClipDurationSec =
     activeStory?.storyType === 'video'
-      ? Math.max(6, Math.min(30, activeStory.mediaDurationSec > 0 ? activeStory.mediaDurationSec : 12))
+      ? Math.max(6, Math.min(60, activeStory.mediaDurationSec > 0 ? activeStory.mediaDurationSec : 12))
       : activeStory?.mediaDurationSec && activeStory.mediaDurationSec >= 10
-        ? Math.min(30, activeStory.mediaDurationSec)
+        ? Math.min(60, activeStory.mediaDurationSec)
         : Math.round(PHOTO_TEXT_WITH_MUSIC_DURATION_MS / 1000);
 
   const isPausedRef = useRef(isPaused);
@@ -661,11 +661,16 @@ export function StoryViewerModal({
     const durationMs = isVideoStory
       ? Math.max(
           6000,
-          (activeStory.mediaDurationSec > 0 ? activeStory.mediaDurationSec : FALLBACK_VIDEO_DURATION_MS / 1000) * 1000
+          Math.min(
+            60000,
+            (activeStory.mediaDurationSec > 0
+              ? activeStory.mediaDurationSec
+              : FALLBACK_VIDEO_DURATION_MS / 1000) * 1000
+          )
         )
       : hasYouTubeSong
         ? activeStory.mediaDurationSec >= 10
-          ? Math.min(30, activeStory.mediaDurationSec) * 1000
+          ? Math.min(60, activeStory.mediaDurationSec) * 1000
           : PHOTO_TEXT_WITH_MUSIC_DURATION_MS
         : PHOTO_TEXT_DURATION_MS;
 

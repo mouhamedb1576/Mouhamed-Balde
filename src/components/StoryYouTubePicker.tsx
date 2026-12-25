@@ -37,7 +37,7 @@ import {
   type YouTubeTrackSuggestion,
 } from '../utils/youtube';
 
-export const STORY_MUSIC_DURATION_OPTIONS = [15, 20, 30] as const;
+export const STORY_MUSIC_DURATION_OPTIONS = [15, 20, 30, 60] as const;
 const DEFAULT_TRACK_DURATION_SEC = 240;
 
 const MAX_CACHE_ENTRIES = 60;
@@ -172,7 +172,7 @@ export function StoryYouTubePicker({
 
   const clipDurationSec = Math.max(
     10,
-    Math.min(30, Math.round(value.durationSec >= 10 ? value.durationSec : 20))
+    Math.min(60, Math.round(value.durationSec >= 10 ? value.durationSec : 20))
   );
   const effectiveTrackDurationSec = useMemo(() => {
     const known = Math.max(value.trackDurationSec || 0, detectedDurationSec || 0);

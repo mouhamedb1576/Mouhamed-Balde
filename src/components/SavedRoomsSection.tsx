@@ -14,6 +14,7 @@ interface SavedRoomsSectionProps {
   isAdmin: boolean;
   currentUserUid?: string | null;
   ownerPhotoMap: Record<string, string>;
+  ownerNeighborhoodMap?: Record<string, string>;
   roomProximityMap: Record<string, { proximityLabel?: string | null }>;
   recentIdsSet: Set<string>;
   likedRoomSet: Set<string>;
@@ -64,6 +65,7 @@ export function SavedRoomsSection({
   isAdmin,
   currentUserUid,
   ownerPhotoMap,
+  ownerNeighborhoodMap = {},
   roomProximityMap,
   recentIdsSet,
   likedRoomSet,
@@ -236,6 +238,7 @@ export function SavedRoomsSection({
                     canManage={canManage}
                     currentUserUid={currentUserUid}
                     publisherPhotoUrl={ownerPhotoMap[room.ownerUid || '']}
+                    publisherNeighborhood={ownerNeighborhoodMap[room.ownerUid || '']}
                     proximityLabel={roomProximityMap[room.id]?.proximityLabel}
                     recommendationReason={idx === 0 ? formatSavedTimeLabel(savedAtMs) : undefined}
                     isRecent={recentIdsSet.has(room.id)}

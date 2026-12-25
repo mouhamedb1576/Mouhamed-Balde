@@ -3487,6 +3487,26 @@ export default function App() {
     return map;
   }, [searchableOtherUsers, user?.uid, userProfile?.photoUrl]);
 
+  const ownerNeighborhoodMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const p of publicDirectoryProfiles) {
+      const area = (p.neighborhood || '').trim();
+      if (p.uid && area) {
+        map[p.uid] = area;
+      }
+    }
+    for (const u of adminDirectoryUsers) {
+      const area = (u.neighborhood || '').trim();
+      if (u.uid && area && !map[u.uid]) {
+        map[u.uid] = area;
+      }
+    }
+    if (user?.uid && userProfile?.neighborhood?.trim()) {
+      map[user.uid] = userProfile.neighborhood.trim();
+    }
+    return map;
+  }, [publicDirectoryProfiles, adminDirectoryUsers, user?.uid, userProfile?.neighborhood]);
+
   const rankedRoomEntries = useMemo(
     () =>
       rankRoomsForUser({
@@ -4037,7 +4057,7 @@ export default function App() {
       caption: safeCaption,
       bgStyle: payload.bgStyle,
       mediaUrl: payload.mediaUrl,
-      mediaDurationSec: Math.max(0, Math.min(30, Math.round(payload.mediaDurationSec || 0))),
+      mediaDurationSec: Math.max(0, Math.min(60, Math.round(payload.mediaDurationSec || 0))),
       musicLabel: payload.musicLabel.trim().slice(0, 60),
       youtubeVideoId: safeYoutubeVideoId,
       youtubeTitle: safeYoutubeTitle,
@@ -6084,6 +6104,7 @@ export default function App() {
                               canManage={canManage}
                               currentUserUid={user?.uid}
                               publisherPhotoUrl={ownerPhotoMap[room.ownerUid || '']}
+                              publisherNeighborhood={ownerNeighborhoodMap[room.ownerUid || '']}
                               proximityLabel={roomProximityMap[room.id]?.proximityLabel}
                               recommendationReason={reason}
                               isRecent={recentIdsSet.has(room.id)}
@@ -7472,6 +7493,7 @@ export default function App() {
                                   canManage={canManage}
                                   currentUserUid={user?.uid}
                                   publisherPhotoUrl={ownerPhotoMap[room.ownerUid || '']}
+                                  publisherNeighborhood={ownerNeighborhoodMap[room.ownerUid || '']}
                                   proximityLabel={roomProximityMap[room.id]?.proximityLabel}
                                   isRecent={recentIdsSet.has(room.id)}
                                   isLiked={likedRoomSet.has(room.id)}
@@ -7527,6 +7549,7 @@ export default function App() {
                               canManage={canManage}
                               currentUserUid={user?.uid}
                               publisherPhotoUrl={ownerPhotoMap[room.ownerUid || '']}
+                              publisherNeighborhood={ownerNeighborhoodMap[room.ownerUid || '']}
                               proximityLabel={roomProximityMap[room.id]?.proximityLabel}
                               isRecent={recentIdsSet.has(room.id)}
                               isLiked={likedRoomSet.has(room.id)}
@@ -7608,6 +7631,7 @@ export default function App() {
               isAdmin={isAdmin}
               currentUserUid={user?.uid}
               ownerPhotoMap={ownerPhotoMap}
+              ownerNeighborhoodMap={ownerNeighborhoodMap}
               roomProximityMap={roomProximityMap}
               recentIdsSet={recentIdsSet}
               likedRoomSet={likedRoomSet}
@@ -8155,6 +8179,7 @@ export default function App() {
             )}
             currentUserUid={user?.uid}
             publisherPhotoUrl={ownerPhotoMap[activeInspectedRoom.ownerUid || '']}
+            publisherNeighborhood={ownerNeighborhoodMap[activeInspectedRoom.ownerUid || '']}
             canFollowOwner={Boolean(
               user && activeInspectedRoom.ownerUid && activeInspectedRoom.ownerUid !== user.uid
             )}

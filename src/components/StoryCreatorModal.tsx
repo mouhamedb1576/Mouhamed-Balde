@@ -16,6 +16,7 @@ import {
   Palette,
   Pencil,
   Plus,
+  Scissors,
   Send,
   ShieldAlert,
   ShieldCheck,
@@ -63,6 +64,7 @@ import {
   StoryStickerOverlay,
 } from './StoryStickerOverlay';
 import { StoryYouTubePicker, type StoryMusicValue } from './StoryYouTubePicker';
+import { VideoTrimmerModal } from './VideoTrimmerModal';
 
 export interface StoryPublishPayload {
   storyType: StoryType;
@@ -145,17 +147,22 @@ function readFileAsDataUrl(file: File): Promise<string> {
   });
 }
 
-function probeVideoDurationSec(src: string): Promise<number> {
+function probeVideoDurationSec(fileOrSrc: File | string): Promise<number> {
   return new Promise((resolve) => {
     const video = document.createElement('video');
     video.preload = 'metadata';
+    const isFile = typeof fileOrSrc !== 'string';
+    const src = isFile ? URL.createObjectURL(fileOrSrc) : fileOrSrc;
     const done = (sec: number) => {
       video.src = '';
+      if (isFile) {
+        URL.revokeObjectURL(src);
+      }
       resolve(sec);
     };
     video.onloadedmetadata = () => {
       const d = Number.isFinite(video.duration) ? Math.round(video.duration) : 0;
-      done(Math.max(0, Math.min(30, d)));
+      done(Math.max(0, d));
     };
     video.onerror = () => done(0);
     video.src = src;
@@ -205,6 +212,8 @@ export function StoryCreatorModal({
   const [videoDataUrl, setVideoDataUrl] = useState('');
   const [videoHttpsInput, setVideoHttpsInput] = useState('');
   const [videoDurationSec, setVideoDurationSec] = useState(0);
+  const [rawVideoFile, setRawVideoFile] = useState<File | null>(null);
+  const [pendingVideoTrimFile, setPendingVideoTrimFile] = useState<File | null>(null);
   const [showVideoLinkInput, setShowVideoLinkInput] = useState(false);
 
   const [musicLabel, setMusicLabel] = useState('Visite guidée · Kolda');
@@ -269,6 +278,7 @@ export function StoryCreatorModal({
     setShowTikTokPreview(false);
     setPreviewTool('none');
     setEditingPhotoIdx(null);
+    setPendingVideoTrimFile(null);
     setPublishProgressText('');
     setPreviewMuted(false);
     setDetectedSources({ photo: false, video: false, text: false });
@@ -524,35 +534,39 @@ export function StoryCreatorModal({
   const handleVideoFileSelected = async (file: File | undefined) => {
     if (!file) return;
     setErrorMsg(null);
-    if (!file.type.startsWith('video/')) {
+    const hasVideoExt = /\.(mp4|webm|mov|m4v|3gp)$/i.test(file.name);
+    if (!file.type.startsWith('video/') && !hasVideoExt) {
       setErrorMsg('Veuillez choisir un fichier vidéo valide (MP4, WebM, MOV).');
       return;
     }
-    if (file.size > MAX_STORY_VIDEO_FILE_BYTES) {
-      setErrorMsg(
-        'Vidéo trop lourde (> 520 Ko). Prenez un court clip de 5 à 15 s ou utilisez un lien HTTPS.'
-      );
-      return;
-    }
+
     setProcessingMedia(true);
     try {
+      setRawVideoFile(file);
+      const duration = await probeVideoDurationSec(file);
+      const needsTrimOrCompress =
+        duration <= 0 || duration > 60 || file.size > MAX_STORY_VIDEO_FILE_BYTES;
+
+      if (needsTrimOrCompress) {
+        // Long or heavy video: never abort — open the interactive trimmer with recommended durations (up to 1 min)
+        setPendingVideoTrimFile(file);
+        return;
+      }
+
       const dataUrl = await readFileAsDataUrl(file);
       if (dataUrl.length > MAX_STORY_VIDEO_DATA_URL_CHARS) {
-        setErrorMsg('Vidéo encodée trop volumineuse. Choisissez un clip plus court.');
+        setPendingVideoTrimFile(file);
         return;
       }
-      const duration = await probeVideoDurationSec(dataUrl);
-      if (duration > 30) {
-        setErrorMsg('La story vidéo doit durer 30 secondes maximum.');
-        return;
-      }
+
       setVideoDataUrl(dataUrl);
       setVideoHttpsInput('');
-      setVideoDurationSec(duration || 12);
+      setVideoDurationSec(duration || 15);
       setDetectedSources((prev) => ({ ...prev, video: false }));
       void runBackgroundMediaPreScan({ videoUrl: dataUrl });
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Impossible de lire cette vidéo.');
+    } catch {
+      // Fall back to interactive trimmer instead of quitting
+      setPendingVideoTrimFile(file);
     } finally {
       setProcessingMedia(false);
     }
@@ -590,6 +604,8 @@ export function StoryCreatorModal({
     setVideoDataUrl('');
     setVideoHttpsInput('');
     setVideoDurationSec(0);
+    setRawVideoFile(null);
+    setPendingVideoTrimFile(null);
     setSelectedRoomId('');
     setStoryMusic(EMPTY_MUSIC);
     setMusicStyle('card');
@@ -821,9 +837,9 @@ export function StoryCreatorModal({
 
       const finalDurationSec =
         storyType === 'video'
-          ? Math.max(0, Math.min(30, videoDurationSec || 15))
+          ? Math.max(0, Math.min(60, videoDurationSec || 15))
           : storyMusic.videoId
-            ? Math.max(15, Math.min(30, storyMusic.durationSec || 20))
+            ? Math.max(15, Math.min(60, storyMusic.durationSec || 20))
             : 0;
 
       const hasMusicSticker =
@@ -2093,12 +2109,24 @@ export function StoryCreatorModal({
                         loop
                         playsInline
                       />
+                      {rawVideoFile && (
+                        <button
+                          type="button"
+                          onClick={() => setPendingVideoTrimFile(rawVideoFile)}
+                          aria-label="Découper cette vidéo"
+                          className="absolute top-2 left-2 h-7 px-2.5 rounded-full bg-black/75 hover:bg-black/90 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer border border-white/25"
+                        >
+                          <Scissors className="w-3 h-3 text-[#25D366]" aria-hidden="true" />
+                          <span>Découper</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => {
                           setVideoDataUrl('');
                           setVideoHttpsInput('');
                           setVideoDurationSec(0);
+                          setRawVideoFile(null);
                         }}
                         aria-label="Retirer la vidéo"
                         className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/75 text-white flex items-center justify-center cursor-pointer"
@@ -2115,7 +2143,10 @@ export function StoryCreatorModal({
                     >
                       <Video className="w-7 h-7 text-lk-accent" aria-hidden="true" />
                       <span className="text-xs font-semibold">
-                        Importer une courte vidéo (30s max)
+                        Importer une vidéo (1 min max)
+                      </span>
+                      <span className="text-[10.5px] text-lk-ink-muted">
+                        Découpe proposée si la vidéo est longue
                       </span>
                     </button>
                   )}
@@ -2129,11 +2160,23 @@ export function StoryCreatorModal({
                   >
                     {showVideoLinkInput ? 'Masquer le lien HTTPS' : '+ Ou coller un lien vidéo HTTPS'}
                   </button>
-                  {videoDataUrl && (
-                    <span className="text-[11px] font-medium text-lk-accent tabular-nums">
-                      Prête ({videoDurationSec || 12} s)
-                    </span>
-                  )}
+                  <div className="flex items-center gap-2">
+                    {rawVideoFile && videoDataUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setPendingVideoTrimFile(rawVideoFile)}
+                        className="text-xs font-semibold text-lk-accent hover:underline inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Scissors className="w-3 h-3" aria-hidden="true" />
+                        <span>Redécouper</span>
+                      </button>
+                    )}
+                    {videoDataUrl && (
+                      <span className="text-[11px] font-medium text-lk-accent tabular-nums">
+                        Prête ({videoDurationSec || 15} s)
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 {showVideoLinkInput && (
@@ -2440,6 +2483,26 @@ export function StoryCreatorModal({
             if (currentUrl && !verifiedMediaSignaturesRef.current.has(`${currentUrl}|`)) {
               void runBackgroundMediaPreScan({ photos: [currentUrl] });
             }
+          }}
+        />
+      )}
+      {pendingVideoTrimFile && (
+        <VideoTrimmerModal
+          file={pendingVideoTrimFile}
+          maxDurationSec={60}
+          recommendedDurationSec={30}
+          maxDataUrlChars={MAX_STORY_VIDEO_DATA_URL_CHARS}
+          onConfirm={({ dataUrl, durationSec }) => {
+            setVideoDataUrl(dataUrl);
+            setVideoHttpsInput('');
+            setVideoDurationSec(durationSec);
+            setPendingVideoTrimFile(null);
+            setDetectedSources((prev) => ({ ...prev, video: false }));
+            setErrorMsg(null);
+            void runBackgroundMediaPreScan({ videoUrl: dataUrl });
+          }}
+          onCancel={() => {
+            setPendingVideoTrimFile(null);
           }}
         />
       )}

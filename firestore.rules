@@ -447,7 +447,7 @@ service cloud.firestore {
       (data.storyType != 'text' || data.caption.size() >= 1) &&
       data.bgStyle in ['emerald', 'gold', 'sunset', 'midnight', 'crimson'] &&
       isValidStoryMediaUrl(data.storyType, data.mediaUrl) &&
-      data.mediaDurationSec is int && data.mediaDurationSec >= 0 && data.mediaDurationSec <= 30 &&
+      data.mediaDurationSec is int && data.mediaDurationSec >= 0 && data.mediaDurationSec <= 60 &&
       data.musicLabel is string && data.musicLabel.size() <= 60 &&
       (!('youtubeVideoId' in data) || (
         data.youtubeVideoId is string &&

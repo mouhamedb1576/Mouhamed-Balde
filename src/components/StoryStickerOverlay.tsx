@@ -290,14 +290,14 @@ export function StoryMusicStickerCard({
   if (musicStyle === 'vinyl') {
     return (
       <div
-        className={`inline-flex items-center gap-2.5 pl-1.5 pr-3.5 py-1.5 rounded-full backdrop-blur-md border shadow-2xl ${
+        className={`inline-flex items-center gap-2.5 pl-1.5 pr-3.5 py-1.5 rounded-full backdrop-blur-[2px] border shadow-[0_6px_22px_rgba(0,0,0,0.22)] ${
           ytAutoplayBlocked && !isMuted
-            ? 'bg-amber-600/85 border-amber-200/60 text-white'
-            : 'bg-black/68 border-white/20 text-white'
+            ? 'bg-amber-400/22 border-amber-200/75 text-white'
+            : 'bg-white/12 border-white/35 text-white'
         }`}
       >
         <div
-          className="relative w-11 h-11 rounded-full shrink-0 flex items-center justify-center shadow-lg border border-white/25 animate-story-vinyl"
+          className="relative w-11 h-11 rounded-full shrink-0 flex items-center justify-center shadow-lg border border-white/30 animate-story-vinyl"
           style={{
             background:
               'radial-gradient(circle, #18181b 26%, #27272a 32%, #09090b 48%, #27272a 66%, #09090b 84%, #18181b 100%)',
@@ -317,7 +317,7 @@ export function StoryMusicStickerCard({
           <span className="absolute w-1.5 h-1.5 rounded-full bg-black border border-white/80" />
         </div>
 
-        <div className="min-w-0 max-w-[175px] text-left">
+        <div className="min-w-0 max-w-[175px] text-left drop-shadow-[0_1px_4px_rgba(0,0,0,0.88)]">
           <div className="flex items-center gap-1.5">
             <span className="text-xs font-bold truncate">{cleanTitle}</span>
             <div className="flex items-end gap-[2px] h-3 shrink-0" aria-hidden="true">
@@ -332,7 +332,7 @@ export function StoryMusicStickerCard({
               ))}
             </div>
           </div>
-          <p className="text-[10px] text-white/80 truncate tabular-nums">
+          <p className="text-[10px] text-white/90 truncate tabular-nums">
             {statusHint ||
               (startSec > 0
                 ? `${formatSecondsMmSs(startSec)}–${formatSecondsMmSs(startSec + durationSec)}`
@@ -352,20 +352,20 @@ export function StoryMusicStickerCard({
     const line3 = `♪ ${cleanTitle} ♪`;
     return (
       <div
-        className={`w-[235px] sm:w-[255px] px-3.5 py-2.5 rounded-2xl backdrop-blur-md border shadow-2xl text-left ${
+        className={`w-[235px] sm:w-[255px] px-3.5 py-2.5 rounded-2xl backdrop-blur-[2px] border shadow-[0_6px_22px_rgba(0,0,0,0.22)] text-left ${
           ytAutoplayBlocked && !isMuted
-            ? 'bg-amber-600/85 border-amber-200/60 text-white'
-            : 'bg-black/62 border-white/20 text-white'
+            ? 'bg-amber-400/22 border-amber-200/75 text-white'
+            : 'bg-white/12 border-white/35 text-white'
         }`}
       >
-        <div className="flex items-center justify-between gap-2 mb-1.5">
+        <div className="flex items-center justify-between gap-2 mb-1.5 drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
           <div className="flex items-center gap-1.5 min-w-0">
             {thumbUrl ? (
               <img
                 src={thumbUrl}
                 alt=""
                 referrerPolicy="no-referrer"
-                className="w-5 h-5 rounded-md object-cover shrink-0 border border-white/30"
+                className="w-5 h-5 rounded-md object-cover shrink-0 border border-white/35"
               />
             ) : (
               <AudioLines className="w-4 h-4 text-[#FDE68A] shrink-0" aria-hidden="true" />
@@ -375,12 +375,12 @@ export function StoryMusicStickerCard({
             </span>
           </div>
           {statusHint && (
-            <span className="text-[9.5px] text-white/75 shrink-0">{statusHint}</span>
+            <span className="text-[9.5px] text-white/90 shrink-0">{statusHint}</span>
           )}
         </div>
 
         {/* Scrolling Instagram-style Kinetic Track Ticker */}
-        <div className="relative h-12 overflow-hidden [mask-image:linear-gradient(to_bottom,transparent,black_20%,black_80%,transparent)]">
+        <div className="relative h-12 overflow-hidden [mask-image:linear-gradient(to_bottom,transparent,black_20%,black_80%,transparent)] drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
           <div
             className="animate-story-lyrics-y space-y-1.5"
             style={{ animationPlayState: activeSound ? 'running' : 'paused' }}
@@ -392,7 +392,7 @@ export function StoryMusicStickerCard({
                   idx % 3 === 0
                     ? 'font-extrabold text-white'
                     : idx % 3 === 1
-                      ? 'font-medium text-white/80'
+                      ? 'font-medium text-white/90'
                       : 'font-bold text-[#FDE68A]'
                 }`}
               >
@@ -408,28 +408,32 @@ export function StoryMusicStickerCard({
   if (musicStyle === 'minimal') {
     return (
       <div
-        className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full backdrop-blur-sm border shadow-lg ${
+        className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full backdrop-blur-[2px] border shadow-[0_4px_16px_rgba(0,0,0,0.2)] ${
           ytAutoplayBlocked && !isMuted
-            ? 'bg-amber-600/85 border-amber-200/60 text-white'
-            : 'bg-black/50 border-white/20 text-white'
+            ? 'bg-amber-400/22 border-amber-200/75 text-white'
+            : 'bg-white/12 border-white/35 text-white'
         }`}
       >
         <Music2
-          className={`w-3.5 h-3.5 text-[#FDE68A] shrink-0 ${activeSound ? 'animate-pulse' : ''}`}
+          className={`w-3.5 h-3.5 text-[#FDE68A] shrink-0 drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)] ${
+            activeSound ? 'animate-pulse' : ''
+          }`}
           aria-hidden="true"
         />
-        <span className="text-xs font-bold truncate max-w-[190px]">{cleanTitle}</span>
+        <span className="text-xs font-bold truncate max-w-[190px] drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
+          {cleanTitle}
+        </span>
       </div>
     );
   }
 
-  // Default Instagram 'card' style
+  // Default Instagram 'card' style (clear translucent background showing photo behind)
   return (
     <div
-      className={`inline-flex items-center gap-2.5 p-2 pr-3.5 rounded-2xl backdrop-blur-md border shadow-2xl max-w-full ${
+      className={`inline-flex items-center gap-2.5 p-2 pr-3.5 rounded-2xl backdrop-blur-[2px] border shadow-[0_6px_22px_rgba(0,0,0,0.22)] max-w-full ${
         ytAutoplayBlocked && !isMuted
-          ? 'bg-amber-600/85 border-amber-200/60 text-white'
-          : 'bg-black/68 border-white/20 text-white'
+          ? 'bg-amber-400/22 border-amber-200/75 text-white'
+          : 'bg-white/12 border-white/35 text-white'
       }`}
     >
       {thumbUrl ? (
@@ -437,14 +441,14 @@ export function StoryMusicStickerCard({
           src={thumbUrl}
           alt=""
           referrerPolicy="no-referrer"
-          className="w-10 h-10 rounded-xl object-cover shrink-0 border border-white/25 shadow"
+          className="w-10 h-10 rounded-xl object-cover shrink-0 border border-white/35 shadow"
         />
       ) : (
         <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-500 to-amber-500 text-white flex items-center justify-center shrink-0">
           <Music2 className="w-5 h-5" aria-hidden="true" />
         </span>
       )}
-      <div className="min-w-0 max-w-[180px] text-left">
+      <div className="min-w-0 max-w-[180px] text-left drop-shadow-[0_1px_4px_rgba(0,0,0,0.88)]">
         <div className="flex items-center gap-1.5">
           <span className="text-xs font-bold truncate">{cleanTitle}</span>
           <div className="flex items-end gap-[2px] h-3 shrink-0" aria-hidden="true">
@@ -459,7 +463,7 @@ export function StoryMusicStickerCard({
             ))}
           </div>
         </div>
-        <p className="text-[10.5px] text-white/75 truncate tabular-nums">
+        <p className="text-[10.5px] text-white/90 truncate tabular-nums">
           {statusHint ||
             (startSec > 0
               ? `${formatSecondsMmSs(startSec)}–${formatSecondsMmSs(startSec + durationSec)}`

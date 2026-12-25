@@ -48,6 +48,7 @@ interface RoomCardProps {
   canManage: boolean;
   currentUserUid?: string | null;
   publisherPhotoUrl?: string | null;
+  publisherNeighborhood?: string | null;
   proximityLabel?: string | null;
   recommendationReason?: string | null;
   isRecent?: boolean;
@@ -78,6 +79,7 @@ export function RoomCard({
   canManage,
   currentUserUid,
   publisherPhotoUrl,
+  publisherNeighborhood,
   proximityLabel,
   recommendationReason,
   isRecent,
@@ -192,7 +194,11 @@ export function RoomCard({
               )}
             </div>
             <div className="mt-0.5 text-[11px] text-white/90 font-medium truncate drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]">
-              <span>{room.neighborhood}</span>
+              <span>
+                {publisherNeighborhood?.trim()
+                  ? `Quartier : ${publisherNeighborhood.trim()}`
+                  : room.neighborhood}
+              </span>
               {proximityLabel ? (
                 <span className="text-[#FDE68A] font-semibold"> · {proximityLabel}</span>
               ) : null}
@@ -461,6 +467,12 @@ export function RoomCard({
 
         {/* Quiet unboxed specs line */}
         <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-lk-ink-muted tabular-nums">
+          {publisherNeighborhood?.trim() && (
+            <>
+              <span>{room.neighborhood}</span>
+              <span aria-hidden="true">·</span>
+            </>
+          )}
           <span>{room.surfaceM2} m²</span>
           <span aria-hidden="true">·</span>
           <span>

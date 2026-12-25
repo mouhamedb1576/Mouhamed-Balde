@@ -936,8 +936,8 @@
         "mediaDurationSec": {
           "type": "integer",
           "minimum": 0,
-          "maximum": 30,
-          "description": "Durée en secondes pour les stories vidéo (ou 0)"
+          "maximum": 60,
+          "description": "Durée en secondes pour les stories vidéo ou musique (max 60s / 1 min, ou 0)"
         },
         "musicLabel": {
           "type": "string",

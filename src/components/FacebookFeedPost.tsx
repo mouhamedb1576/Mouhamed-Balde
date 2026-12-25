@@ -56,6 +56,7 @@ interface FacebookFeedPostProps {
   canManage: boolean;
   currentUserUid?: string | null;
   publisherPhotoUrl?: string | null;
+  publisherNeighborhood?: string | null;
   proximityLabel?: string | null;
   recommendationReason?: string | null;
   isRecent?: boolean;
@@ -109,6 +110,7 @@ export function FacebookFeedPost({
   canManage,
   currentUserUid,
   publisherPhotoUrl,
+  publisherNeighborhood,
   proximityLabel,
   recommendationReason,
   isRecent,
@@ -298,11 +300,18 @@ export function FacebookFeedPost({
   const fullCaption = `${room.title}${room.description ? ` — ${room.description.trim()}` : ''}`;
   const hasLongCaption = fullCaption.length > 105;
 
-  const headerSubline = recommendationReason
+  const authorSignupArea = (publisherNeighborhood || '').trim();
+  const headerSubline = authorSignupArea
     ? recommendationReason
-    : isRecent
-      ? `Nouveau · ${room.neighborhood.split(',')[0]}`
-      : `${room.neighborhood.split(',')[0]} · ${relativeTime}`;
+      ? `Quartier : ${authorSignupArea} · ${recommendationReason}`
+      : isRecent
+        ? `Quartier : ${authorSignupArea} · Nouveau`
+        : `Quartier : ${authorSignupArea} · ${relativeTime}`
+    : recommendationReason
+      ? recommendationReason
+      : isRecent
+        ? `Nouveau · ${room.neighborhood.split(',')[0]}`
+        : `${room.neighborhood.split(',')[0]} · ${relativeTime}`;
 
   const handleCopyShareText = async () => {
     try {
