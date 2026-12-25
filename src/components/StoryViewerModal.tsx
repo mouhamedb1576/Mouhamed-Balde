@@ -484,7 +484,7 @@ export function StoryViewerModal({
   );
   const activeYoutubeClipDurationSec =
     activeStory?.storyType === 'video'
-      ? Math.max(6, Math.min(60, activeStory.mediaDurationSec > 0 ? activeStory.mediaDurationSec : 12))
+      ? Math.max(6, Math.min(45, activeStory.mediaDurationSec > 0 ? activeStory.mediaDurationSec : 12))
       : activeStory?.mediaDurationSec && activeStory.mediaDurationSec >= 10
         ? Math.min(60, activeStory.mediaDurationSec)
         : Math.round(PHOTO_TEXT_WITH_MUSIC_DURATION_MS / 1000);
@@ -662,7 +662,7 @@ export function StoryViewerModal({
       ? Math.max(
           6000,
           Math.min(
-            60000,
+            45000,
             (activeStory.mediaDurationSec > 0
               ? activeStory.mediaDurationSec
               : FALLBACK_VIDEO_DURATION_MS / 1000) * 1000

@@ -545,10 +545,10 @@ export function StoryCreatorModal({
       setRawVideoFile(file);
       const duration = await probeVideoDurationSec(file);
       const needsTrimOrCompress =
-        duration <= 0 || duration > 60 || file.size > MAX_STORY_VIDEO_FILE_BYTES;
+        duration <= 0 || duration > 45 || file.size > MAX_STORY_VIDEO_FILE_BYTES;
 
       if (needsTrimOrCompress) {
-        // Long or heavy video: never abort — open the interactive trimmer with recommended durations (up to 1 min)
+        // Long or heavy video: never abort — open the interactive trimmer with recommended durations (up to 45s)
         setPendingVideoTrimFile(file);
         return;
       }
@@ -837,7 +837,7 @@ export function StoryCreatorModal({
 
       const finalDurationSec =
         storyType === 'video'
-          ? Math.max(0, Math.min(60, videoDurationSec || 15))
+          ? Math.max(0, Math.min(45, videoDurationSec || 15))
           : storyMusic.videoId
             ? Math.max(15, Math.min(60, storyMusic.durationSec || 20))
             : 0;
@@ -2143,10 +2143,10 @@ export function StoryCreatorModal({
                     >
                       <Video className="w-7 h-7 text-lk-accent" aria-hidden="true" />
                       <span className="text-xs font-semibold">
-                        Importer une vidéo (1 min max)
+                        Importer une vidéo (45 s max)
                       </span>
                       <span className="text-[10.5px] text-lk-ink-muted">
-                        Découpe proposée si la vidéo est longue
+                        Découpe proposée si la vidéo dépasse 45 s
                       </span>
                     </button>
                   )}
@@ -2489,7 +2489,7 @@ export function StoryCreatorModal({
       {pendingVideoTrimFile && (
         <VideoTrimmerModal
           file={pendingVideoTrimFile}
-          maxDurationSec={60}
+          maxDurationSec={45}
           recommendedDurationSec={30}
           maxDataUrlChars={MAX_STORY_VIDEO_DATA_URL_CHARS}
           onConfirm={({ dataUrl, durationSec }) => {

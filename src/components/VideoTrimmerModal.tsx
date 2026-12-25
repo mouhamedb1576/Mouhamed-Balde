@@ -16,6 +16,7 @@ interface VideoTrimmerModalProps {
   maxDurationSec?: number;
   recommendedDurationSec?: number;
   maxDataUrlChars?: number;
+  showLongerVideoComingSoon?: boolean;
   onConfirm: (result: { dataUrl: string; durationSec: number }) => void;
   onCancel: () => void;
 }
@@ -78,6 +79,7 @@ export function VideoTrimmerModal({
   maxDurationSec = 60,
   recommendedDurationSec = 30,
   maxDataUrlChars = 720000,
+  showLongerVideoComingSoon = false,
   onConfirm,
   onCancel,
 }: VideoTrimmerModalProps) {
@@ -218,13 +220,25 @@ export function VideoTrimmerModal({
   };
 
   const presetChips = useMemo(() => {
-    if (!sourceDurationSec) return [15, 30, 60];
-    const items = RECOMMENDED_PRESETS_SEC.filter((sec) => sec <= Math.ceil(sourceDurationSec));
+    const allowedPresets = RECOMMENDED_PRESETS_SEC.filter((sec) => sec <= maxDurationSec);
+    if (!sourceDurationSec) {
+      return allowedPresets.length > 0 ? allowedPresets : [15, 30, maxDurationSec];
+    }
+    const items = allowedPresets.filter((sec) => sec <= Math.ceil(sourceDurationSec));
     if (items.length === 0) {
-      return [Math.max(1, Math.round(sourceDurationSec))];
+      return [Math.max(1, Math.min(maxDurationSec, Math.round(sourceDurationSec)))];
     }
     return items;
-  }, [sourceDurationSec]);
+  }, [sourceDurationSec, maxDurationSec]);
+
+  const maxDurationShortLabel =
+    maxDurationSec >= 60 && maxDurationSec % 60 === 0
+      ? `${maxDurationSec / 60} min`
+      : `${maxDurationSec}s`;
+  const maxDurationDetailLabel =
+    maxDurationSec >= 60 && maxDurationSec % 60 === 0
+      ? `${maxDurationSec / 60} min (${maxDurationSec}s)`
+      : `${maxDurationSec}s`;
 
   const handleConfirmTrim = async () => {
     setErrorMsg(null);
@@ -364,10 +378,17 @@ export function VideoTrimmerModal({
       }
 
       const combinedStream = new MediaStream(outputTracks);
-      // Budget <= 475 KB binary (~650k Base64 chars, well under Firestore 750k cap)
-      const targetTotalBitsPerSec = Math.floor((475 * 1024 * 8) / Math.max(1, clipDur));
-      const audioBps = outputTracks.length > 1 ? Math.min(20000, Math.floor(targetTotalBitsPerSec * 0.22)) : 0;
-      const videoBps = Math.max(28000, Math.min(340000, targetTotalBitsPerSec - audioBps));
+      // Compute target binary byte budget strictly from maxDataUrlChars (accounting for 4/3 Base64 overhead + container framing margin)
+      const targetMaxBinaryBytes = Math.max(
+        140 * 1024,
+        Math.min(475 * 1024, Math.floor(maxDataUrlChars * 0.72 * 0.9))
+      );
+      const targetTotalBitsPerSec = Math.floor((targetMaxBinaryBytes * 8) / Math.max(1, clipDur));
+      const audioBps =
+        outputTracks.length > 1
+          ? Math.min(20000, Math.floor(targetTotalBitsPerSec * 0.2))
+          : 0;
+      const videoBps = Math.max(24000, Math.min(340000, targetTotalBitsPerSec - audioBps));
 
       const chunks: Blob[] = [];
       const recorderOptions: MediaRecorderOptions = {
@@ -470,7 +491,7 @@ export function VideoTrimmerModal({
       className="fixed inset-0 z-[72] bg-black/95 flex items-center justify-center p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Découper la vidéo pour la story"
+      aria-label="Découper la vidéo"
       onClick={(e) => e.stopPropagation()}
     >
       <div className="w-full h-full sm:h-auto sm:max-h-[94vh] sm:max-w-lg bg-[#111316] text-white sm:rounded-3xl border border-white/15 shadow-2xl overflow-hidden flex flex-col">
@@ -496,8 +517,8 @@ export function VideoTrimmerModal({
             <p className="text-[11px] text-white/65 truncate">
               {metadataLoaded
                 ? isLongSource
-                  ? `Vidéo de ${formatMmSs(sourceDurationSec)} · Max 1 min (60s)`
-                  : `Durée totale ${formatMmSs(sourceDurationSec)} · Max 1 min (60s)`
+                  ? `Vidéo de ${formatMmSs(sourceDurationSec)} · Max ${maxDurationDetailLabel}`
+                  : `Durée totale ${formatMmSs(sourceDurationSec)} · Max ${maxDurationDetailLabel}`
                 : 'Chargement de la vidéo…'}
             </p>
           </div>
@@ -560,7 +581,7 @@ export function VideoTrimmerModal({
                   Découpe et optimisation en cours… {progressPct}%
                 </p>
                 <p className="text-xs text-white/70">
-                  Préparation de votre extrait ({roundedSelectedDurationSec} s) pour la story.
+                  Préparation de votre extrait ({roundedSelectedDurationSec} s).
                 </p>
               </div>
               <div className="w-56 h-2 rounded-full bg-white/15 overflow-hidden">
@@ -580,13 +601,21 @@ export function VideoTrimmerModal({
             <div className="flex items-center justify-between text-[11px]">
               <span className="font-semibold text-white/85 flex items-center gap-1">
                 <Sparkles className="w-3.5 h-3.5 text-[#FDE68A]" aria-hidden="true" />
-                <span>Durées recommandées (1 min max)</span>
+                <span>Durées recommandées ({maxDurationShortLabel} max)</span>
               </span>
               <span className="text-white/60 tabular-nums">
                 Extrait : {roundedSelectedDurationSec}s
               </span>
             </div>
-            <div className="grid grid-cols-4 gap-1.5">
+            <div
+              className={`grid gap-1.5 ${
+                presetChips.length <= 2
+                  ? 'grid-cols-2'
+                  : presetChips.length === 3
+                    ? 'grid-cols-3'
+                    : 'grid-cols-4'
+              }`}
+            >
               {presetChips.map((preset) => {
                 const isActive = Math.abs(roundedSelectedDurationSec - preset) <= 1;
                 return (
@@ -607,6 +636,11 @@ export function VideoTrimmerModal({
                 );
               })}
             </div>
+            {showLongerVideoComingSoon && (
+              <p className="text-[11px] text-white/65 leading-snug pt-0.5">
+                Bientôt disponible : ajout de vidéos plus longues (&gt; {maxDurationShortLabel}).
+              </p>
+            )}
           </div>
 
           {/* Start & End Time Range Sliders */}
@@ -638,7 +672,7 @@ export function VideoTrimmerModal({
 
               <label className="block space-y-1">
                 <div className="flex items-center justify-between text-[11px] text-white/80 tabular-nums">
-                  <span>Fin de l’extrait (max +1 min)</span>
+                  <span>Fin de l’extrait (max +{maxDurationShortLabel})</span>
                   <span className="font-mono font-bold text-white">{formatMmSs(endSec)}</span>
                 </div>
                 <input

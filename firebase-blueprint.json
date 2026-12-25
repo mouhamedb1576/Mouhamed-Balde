@@ -255,13 +255,14 @@
         },
         "videoUrl": {
           "type": "string",
-          "maxLength": 500,
-          "pattern": "^(|https://[^\\s]+)$",
-          "description": "Lien HTTPS sécurisé de la vidéo de visite (5 min max) : Firebase Storage, YouTube, Google Drive, TikTok, etc."
+          "maxLength": 520000,
+          "description": "Vidéo de visite (1 min max) encodée en data URL compressée ou lien HTTPS sécurisé"
         },
         "videoDurationSec": {
           "type": "integer",
-          "description": "Durée de la vidéo de visite en secondes (0 à 300 max)"
+          "minimum": 0,
+          "maximum": 300,
+          "description": "Durée de la vidéo de visite en secondes (0 à 60s recommandé pour les vidéos directes)"
         },
         "youtubeVideoId": {
           "type": "string",
@@ -283,8 +284,8 @@
         "youtubeDurationSec": {
           "type": "integer",
           "minimum": 0,
-          "maximum": 30,
-          "description": "Durée en secondes de l'extrait musical YouTube choisi (0 à 30, facultatif)"
+          "maximum": 60,
+          "description": "Durée en secondes de l'extrait musical YouTube choisi (0 à 60, facultatif)"
         },
         "available": {
           "type": "boolean",
@@ -937,7 +938,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 60,
-          "description": "Durée en secondes pour les stories vidéo ou musique (max 60s / 1 min, ou 0)"
+          "description": "Durée en secondes pour les stories vidéo (max 45s) ou musique (max 60s), ou 0"
         },
         "musicLabel": {
           "type": "string",

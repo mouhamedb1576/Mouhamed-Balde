@@ -434,7 +434,11 @@ export function FacebookFeedPost({
               {room.videoUrl && (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-black/55 backdrop-blur-xs text-[#FDE68A] text-[10.5px] font-semibold">
                   <Video className="w-3 h-3" aria-hidden="true" />
-                  <span>Vidéo</span>
+                  <span>
+                    {room.videoDurationSec && room.videoDurationSec > 0
+                      ? `Vidéo · ${room.videoDurationSec}s`
+                      : 'Vidéo'}
+                  </span>
                 </span>
               )}
             </div>

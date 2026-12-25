@@ -1518,6 +1518,11 @@ export default function App() {
             amenities: Array.isArray(data.amenities) ? data.amenities.map(String) : [],
             imageUrl: String(data.imageUrl ?? ''),
             galleryUrls: Array.isArray(data.galleryUrls) ? data.galleryUrls.map(String) : [],
+            videoUrl: String(data.videoUrl ?? ''),
+            videoDurationSec: Math.max(
+              0,
+              Math.min(300, Math.round(Number(data.videoDurationSec ?? 0)))
+            ),
             youtubeVideoId: String(data.youtubeVideoId ?? ''),
             youtubeTitle: String(data.youtubeTitle ?? ''),
             youtubeStartSec: Math.max(
@@ -1526,7 +1531,7 @@ export default function App() {
             ),
             youtubeDurationSec: Math.max(
               0,
-              Math.min(30, Math.round(Number(data.youtubeDurationSec ?? 0)))
+              Math.min(60, Math.round(Number(data.youtubeDurationSec ?? 0)))
             ),
             available: Boolean(data.available),
             verifiedOnSite: Boolean(data.verifiedOnSite),
@@ -3805,6 +3810,11 @@ export default function App() {
           amenities: Array.isArray(data.amenities) ? data.amenities.map(String) : [],
           imageUrl: String(data.imageUrl ?? ''),
           galleryUrls: Array.isArray(data.galleryUrls) ? data.galleryUrls.map(String) : [],
+          videoUrl: String(data.videoUrl ?? ''),
+          videoDurationSec: Math.max(
+            0,
+            Math.min(300, Math.round(Number(data.videoDurationSec ?? 0)))
+          ),
           youtubeVideoId: String(data.youtubeVideoId ?? ''),
           youtubeTitle: String(data.youtubeTitle ?? ''),
           youtubeStartSec: Math.max(
@@ -3813,7 +3823,7 @@ export default function App() {
           ),
           youtubeDurationSec: Math.max(
             0,
-            Math.min(30, Math.round(Number(data.youtubeDurationSec ?? 0)))
+            Math.min(60, Math.round(Number(data.youtubeDurationSec ?? 0)))
           ),
           available: Boolean(data.available),
           verifiedOnSite: Boolean(data.verifiedOnSite),
@@ -4057,7 +4067,10 @@ export default function App() {
       caption: safeCaption,
       bgStyle: payload.bgStyle,
       mediaUrl: payload.mediaUrl,
-      mediaDurationSec: Math.max(0, Math.min(60, Math.round(payload.mediaDurationSec || 0))),
+      mediaDurationSec: Math.max(
+        0,
+        Math.min(payload.storyType === 'video' ? 45 : 60, Math.round(payload.mediaDurationSec || 0))
+      ),
       musicLabel: payload.musicLabel.trim().slice(0, 60),
       youtubeVideoId: safeYoutubeVideoId,
       youtubeTitle: safeYoutubeTitle,
@@ -4495,6 +4508,10 @@ export default function App() {
         amenities: roomInput.amenities,
         imageUrl: roomInput.imageUrl,
         galleryUrls: roomInput.galleryUrls.slice(0, 9),
+        videoUrl: (roomInput.videoUrl || '').trim(),
+        videoDurationSec: (roomInput.videoUrl || '').trim()
+          ? Math.max(0, Math.min(300, Math.round(roomInput.videoDurationSec || 0)))
+          : 0,
         youtubeVideoId: /^[a-zA-Z0-9_-]{11}$/.test((roomInput.youtubeVideoId || '').trim())
           ? (roomInput.youtubeVideoId || '').trim()
           : '',
@@ -4510,7 +4527,7 @@ export default function App() {
             : 0,
         youtubeDurationSec:
           /^[a-zA-Z0-9_-]{11}$/.test((roomInput.youtubeVideoId || '').trim())
-            ? Math.max(10, Math.min(30, Math.round(roomInput.youtubeDurationSec || 20)))
+            ? Math.max(10, Math.min(60, Math.round(roomInput.youtubeDurationSec || 20)))
             : 0,
         available: roomInput.available,
         verifiedOnSite: isAdmin ? Boolean(roomInput.verifiedOnSite) : false,
@@ -4603,6 +4620,10 @@ export default function App() {
         amenities: updates.amenities,
         imageUrl: updates.imageUrl,
         galleryUrls: updates.galleryUrls.slice(0, 9),
+        videoUrl: (updates.videoUrl || '').trim(),
+        videoDurationSec: (updates.videoUrl || '').trim()
+          ? Math.max(0, Math.min(300, Math.round(updates.videoDurationSec || 0)))
+          : 0,
         available: updates.available,
         updatedAt: serverTimestamp(),
       };
@@ -4619,7 +4640,7 @@ export default function App() {
           ? Math.max(0, Math.min(1800, Math.round(updates.youtubeStartSec || 0)))
           : 0;
         payload.youtubeDurationSec = safeYtId
-          ? Math.max(10, Math.min(30, Math.round(updates.youtubeDurationSec || 20)))
+          ? Math.max(10, Math.min(60, Math.round(updates.youtubeDurationSec || 20)))
           : 0;
       if (resolvedOwnerName) {
         payload.ownerName = resolvedOwnerName;

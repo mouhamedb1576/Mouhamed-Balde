@@ -17,6 +17,7 @@ import {
   Navigation,
   Pencil,
   RefreshCw,
+  Scissors,
   ShieldCheck,
   Star,
   Trash2,
@@ -39,6 +40,7 @@ import {
 } from '../utils/media';
 import { PhotoEditorModal } from './PhotoEditorModal';
 import { StoryYouTubePicker, type StoryMusicValue } from './StoryYouTubePicker';
+import { VideoTrimmerModal } from './VideoTrimmerModal';
 import {
   buildLandlordToCoordinatorUrl,
   formatFcfa,
@@ -99,6 +101,42 @@ const IMAGE_PRESETS = [
 ];
 
 const MAX_PHOTOS = MAX_ROOM_PHOTOS;
+const MAX_ROOM_VIDEO_FILE_BYTES = 380 * 1024;
+const MAX_ROOM_VIDEO_DATA_URL_CHARS = 480000;
+
+function readVideoFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        resolve(reader.result);
+      } else {
+        reject(new Error('Impossible de lire ce fichier vidéo.'));
+      }
+    };
+    reader.onerror = () => reject(new Error('Erreur de lecture de la vidéo.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function probeRoomVideoDurationSec(file: File): Promise<number> {
+  return new Promise((resolve) => {
+    const video = document.createElement('video');
+    video.preload = 'metadata';
+    const url = URL.createObjectURL(file);
+    const done = (sec: number) => {
+      video.src = '';
+      URL.revokeObjectURL(url);
+      resolve(sec);
+    };
+    video.onloadedmetadata = () => {
+      const d = Number.isFinite(video.duration) ? Math.round(video.duration) : 0;
+      done(Math.max(0, d));
+    };
+    video.onerror = () => done(0);
+    video.src = url;
+  });
+}
 
 export function AdminRoomModal({
   open,
@@ -152,11 +190,22 @@ export function AdminRoomModal({
   const [roomMusic, setRoomMusic] = useState<StoryMusicValue>(EMPTY_ROOM_MUSIC);
   const [showMusicPicker, setShowMusicPicker] = useState(false);
 
+  // Listing Visit Video (1 min max, auto-trimmed when longer/heavier)
+  const [roomVideoUrl, setRoomVideoUrl] = useState('');
+  const [roomVideoHttpsInput, setRoomVideoHttpsInput] = useState('');
+  const [roomVideoDurationSec, setRoomVideoDurationSec] = useState(0);
+  const [rawRoomVideoFile, setRawRoomVideoFile] = useState<File | null>(null);
+  const [pendingRoomVideoTrimFile, setPendingRoomVideoTrimFile] = useState<File | null>(null);
+  const [processingRoomVideo, setProcessingRoomVideo] = useState(false);
+  const [showVideoLinkInput, setShowVideoLinkInput] = useState(false);
+
   const [cameraOpen, setCameraOpen] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const cameraFileInputRef = useRef<HTMLInputElement | null>(null);
   const galleryFileInputRef = useRef<HTMLInputElement | null>(null);
+  const roomVideoCameraInputRef = useRef<HTMLInputElement | null>(null);
+  const roomVideoGalleryInputRef = useRef<HTMLInputElement | null>(null);
 
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -191,6 +240,12 @@ export function AdminRoomModal({
     setAcceptedTerms(false);
     setRoomMusic(EMPTY_ROOM_MUSIC);
     setShowMusicPicker(false);
+    setRoomVideoUrl('');
+    setRoomVideoHttpsInput('');
+    setRoomVideoDurationSec(0);
+    setRawRoomVideoFile(null);
+    setPendingRoomVideoTrimFile(null);
+    setShowVideoLinkInput(false);
     setErrorMsg(null);
   };
 
@@ -228,6 +283,19 @@ export function AdminRoomModal({
     } else {
       setRoomMusic(EMPTY_ROOM_MUSIC);
     }
+    const existingVideo = (target.videoUrl || '').trim();
+    if (/^https:\/\//i.test(existingVideo)) {
+      setRoomVideoUrl('');
+      setRoomVideoHttpsInput(existingVideo);
+      setShowVideoLinkInput(true);
+    } else {
+      setRoomVideoUrl(existingVideo);
+      setRoomVideoHttpsInput('');
+      setShowVideoLinkInput(false);
+    }
+    setRoomVideoDurationSec(Math.max(0, Math.min(300, Math.round(target.videoDurationSec || 0))));
+    setRawRoomVideoFile(null);
+    setPendingRoomVideoTrimFile(null);
     setShowMusicPicker(false);
     setErrorMsg(null);
     setActiveTab('publish');
@@ -248,6 +316,7 @@ export function AdminRoomModal({
     if (!open) {
       stopCameraStream();
       setPhotoEditSession(null);
+      setPendingRoomVideoTrimFile(null);
       setLocalEditingRoom(null);
       setActiveTab('publish');
       resetFormToEmpty();
@@ -258,6 +327,53 @@ export function AdminRoomModal({
   }, [open, editingRoom, user?.uid, userProfile?.neighborhood]);
 
   if (!open) return null;
+
+  const customPhotosChars = photos.reduce(
+    (sum, p) => sum + (/^data:image\//.test(p) ? p.length : 0),
+    0
+  );
+  const roomVideoCharBudget = Math.max(
+    180000,
+    Math.min(MAX_ROOM_VIDEO_DATA_URL_CHARS, 880000 - customPhotosChars)
+  );
+  const activeRoomVideoUrl = roomVideoHttpsInput.trim() || roomVideoUrl.trim();
+
+  const handleRoomVideoSelected = async (file: File | undefined) => {
+    if (!file) return;
+    setErrorMsg(null);
+    const hasVideoExt = /\.(mp4|webm|mov|m4v|3gp)$/i.test(file.name);
+    if (!file.type.startsWith('video/') && !hasVideoExt) {
+      setErrorMsg('Veuillez choisir un fichier vidéo valide (MP4, WebM, MOV).');
+      return;
+    }
+
+    setProcessingRoomVideo(true);
+    try {
+      setRawRoomVideoFile(file);
+      const duration = await probeRoomVideoDurationSec(file);
+      const needsTrimOrCompress =
+        duration <= 0 || duration > 60 || file.size > MAX_ROOM_VIDEO_FILE_BYTES;
+
+      if (needsTrimOrCompress) {
+        setPendingRoomVideoTrimFile(file);
+        return;
+      }
+
+      const dataUrl = await readVideoFileAsDataUrl(file);
+      if (dataUrl.length > roomVideoCharBudget) {
+        setPendingRoomVideoTrimFile(file);
+        return;
+      }
+
+      setRoomVideoUrl(dataUrl);
+      setRoomVideoHttpsInput('');
+      setRoomVideoDurationSec(duration || 15);
+    } catch {
+      setPendingRoomVideoTrimFile(file);
+    } finally {
+      setProcessingRoomVideo(false);
+    }
+  };
 
   const appendPhoto = (newUrl: string) => {
     setPhotos((prev) => {
@@ -454,6 +570,25 @@ export function AdminRoomModal({
 
     const primaryImage = photos[0] || IMAGE_PRESETS[0].url;
     const galleryUrls = photos.slice(1, MAX_PHOTOS);
+    const finalVideoUrl = roomVideoHttpsInput.trim() || roomVideoUrl.trim();
+    if (roomVideoHttpsInput.trim()) {
+      if (!/^https:\/\/[^\s]+$/.test(roomVideoHttpsInput.trim())) {
+        setErrorMsg('Le lien vidéo HTTPS doit commencer par https:// sans espace.');
+        return;
+      }
+      if (roomVideoHttpsInput.trim().length > 500) {
+        setErrorMsg('Le lien vidéo HTTPS est trop long (max 500 caractères).');
+        return;
+      }
+    } else if (finalVideoUrl && finalVideoUrl.length > 520000) {
+      setErrorMsg(
+        'La vidéo de l’annonce dépasse la limite autorisée. Découpez un extrait plus court (15s ou 30s).'
+      );
+      return;
+    }
+    const finalVideoDurationSec = finalVideoUrl
+      ? Math.max(0, Math.min(300, Math.round(roomVideoDurationSec || 15)))
+      : 0;
 
     setSaving(true);
     try {
@@ -461,12 +596,13 @@ export function AdminRoomModal({
         const customPhotos = photos.filter((p) =>
           /^data:image\/(jpeg|png|webp);base64,/.test((p || '').trim())
         );
-        if (customPhotos.length > 0) {
+        if (customPhotos.length > 0 || finalVideoUrl) {
           const moderation = await moderateMediaAgainstSenegalPhones({
             user,
             caption: finalDescription,
             extraText: `${title}\n${neighborhood}\n${locationDetails}\n${amenitiesText}`,
             photos: customPhotos,
+            ...(finalVideoUrl ? { videoUrl: finalVideoUrl } : {}),
           });
           if (!moderation.allowed) {
             setErrorMsg(moderation.messageFr);
@@ -489,6 +625,8 @@ export function AdminRoomModal({
           amenities,
           imageUrl: primaryImage,
           galleryUrls,
+          videoUrl: finalVideoUrl,
+          videoDurationSec: finalVideoDurationSec,
           youtubeVideoId: roomMusic.videoId.trim(),
           youtubeTitle: safeYoutubeTitle,
           youtubeStartSec: 0,
@@ -513,6 +651,8 @@ export function AdminRoomModal({
           amenities,
           imageUrl: primaryImage,
           galleryUrls,
+          videoUrl: finalVideoUrl,
+          videoDurationSec: finalVideoDurationSec,
           youtubeVideoId: roomMusic.videoId.trim(),
           youtubeTitle: safeYoutubeTitle,
           youtubeStartSec: 0,
@@ -815,6 +955,29 @@ export function AdminRoomModal({
                   accept="image/*"
                   multiple
                   onChange={handleFileSelected}
+                  className="hidden"
+                />
+                <input
+                  ref={roomVideoCameraInputRef}
+                  type="file"
+                  accept="video/*"
+                  capture="environment"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    void handleRoomVideoSelected(f);
+                  }}
+                  className="hidden"
+                />
+                <input
+                  ref={roomVideoGalleryInputRef}
+                  type="file"
+                  accept="video/*"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    void handleRoomVideoSelected(f);
+                  }}
                   className="hidden"
                 />
 
@@ -1130,6 +1293,134 @@ export function AdminRoomModal({
                   </div>
                 )}
 
+                {/* Listing Visit Video Section (1 min max + Auto Trimmer for long videos) */}
+                <div className="mx-3 mt-3 p-3 bg-lk-surface-soft border border-lk-border rounded-2xl space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <Video className="w-4 h-4 text-lk-accent shrink-0" aria-hidden="true" />
+                      <span className="text-xs font-bold text-lk-ink truncate">
+                        Vidéo de visite (1 min max · facultatif)
+                      </span>
+                    </div>
+                    {activeRoomVideoUrl && roomVideoDurationSec > 0 && (
+                      <span className="text-[11px] font-mono font-semibold text-lk-accent tabular-nums shrink-0">
+                        {roomVideoDurationSec} s
+                      </span>
+                    )}
+                  </div>
+
+                  {activeRoomVideoUrl ? (
+                    <div className="space-y-2">
+                      <div className="relative aspect-video w-full rounded-xl overflow-hidden bg-black border border-lk-border">
+                        {/^data:video\//i.test(activeRoomVideoUrl) ||
+                        /\.(mp4|webm|mov)(\?|$)/i.test(activeRoomVideoUrl) ? (
+                          <video
+                            src={activeRoomVideoUrl}
+                            controls
+                            playsInline
+                            className="w-full h-full object-contain"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center text-white/85 text-xs">
+                            <Video className="w-7 h-7 text-[#FDE68A] mb-1.5" aria-hidden="true" />
+                            <p className="font-semibold">Lien vidéo HTTPS enregistré</p>
+                            <p className="text-[11px] text-white/65 truncate max-w-full mt-0.5">
+                              {activeRoomVideoUrl}
+                            </p>
+                          </div>
+                        )}
+                        {rawRoomVideoFile && (
+                          <button
+                            type="button"
+                            onClick={() => setPendingRoomVideoTrimFile(rawRoomVideoFile)}
+                            className="absolute top-2 left-2 h-7 px-2.5 rounded-full bg-black/75 hover:bg-black/90 text-white text-[11px] font-semibold inline-flex items-center gap-1 border border-white/25 cursor-pointer"
+                          >
+                            <Scissors className="w-3 h-3 text-[#25D366]" aria-hidden="true" />
+                            <span>Découper</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRoomVideoUrl('');
+                            setRoomVideoHttpsInput('');
+                            setRoomVideoDurationSec(0);
+                            setRawRoomVideoFile(null);
+                          }}
+                          aria-label="Retirer la vidéo de l’annonce"
+                          className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/75 hover:bg-black/90 text-white flex items-center justify-center border border-white/20 cursor-pointer"
+                        >
+                          <X className="w-4 h-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-3 gap-2">
+                      <button
+                        type="button"
+                        disabled={processingRoomVideo}
+                        onClick={() => roomVideoCameraInputRef.current?.click()}
+                        className="min-h-[44px] rounded-xl bg-[#202328] hover:bg-[#282C33] text-white text-[11px] font-semibold flex items-center justify-center gap-1.5 px-2 cursor-pointer disabled:opacity-50"
+                      >
+                        <Camera className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Filmer</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={processingRoomVideo}
+                        onClick={() => roomVideoGalleryInputRef.current?.click()}
+                        className="col-span-2 min-h-[44px] rounded-xl bg-lk-canvas-alt hover:bg-lk-track border border-dashed border-lk-border text-lk-ink text-[11px] font-semibold flex items-center justify-center gap-1.5 px-3 cursor-pointer disabled:opacity-50"
+                      >
+                        <Video className="w-3.5 h-3.5 text-lk-accent shrink-0" aria-hidden="true" />
+                        <span>
+                          {processingRoomVideo
+                            ? 'Analyse de la vidéo…'
+                            : 'Choisir une vidéo (découpe auto si longue)'}
+                        </span>
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowVideoLinkInput((v) => !v)}
+                      className="text-[11px] font-semibold text-lk-accent hover:underline cursor-pointer"
+                    >
+                      {showVideoLinkInput ? 'Masquer le lien HTTPS' : '+ Ou coller un lien vidéo HTTPS'}
+                    </button>
+                    {rawRoomVideoFile && roomVideoUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setPendingRoomVideoTrimFile(rawRoomVideoFile)}
+                        className="text-[11px] font-semibold text-lk-accent hover:underline inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Scissors className="w-3 h-3" aria-hidden="true" />
+                        <span>Redécouper</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {showVideoLinkInput && (
+                    <input
+                      type="url"
+                      value={roomVideoHttpsInput}
+                      onChange={(e) => {
+                        setRoomVideoHttpsInput(e.target.value);
+                        if (e.target.value.trim()) {
+                          setRoomVideoUrl('');
+                        }
+                      }}
+                      placeholder="https://.../visite-logement.mp4"
+                      className="w-full min-h-[38px] px-3 py-1.5 bg-lk-canvas-alt border border-lk-border rounded-xl text-xs text-lk-ink placeholder:text-lk-ink-subtle focus:outline-none focus:border-lk-accent-line"
+                    />
+                  )}
+
+                  <p className="text-[11px] text-lk-ink-muted leading-snug">
+                    La possibilité d’ajouter des vidéos plus longues (&gt; 1 min) sera bientôt disponible.
+                  </p>
+                </div>
+
                 {/* Form Fields Section */}
                 <div className="p-3 space-y-3">
                   {/* Essential Info */}
@@ -1333,13 +1624,9 @@ export function AdminRoomModal({
                         />
                       </div>
 
-                      <div className="p-2.5 bg-lk-canvas-alt border border-lk-border rounded-xl flex items-start gap-2 text-[11px] text-lk-ink-muted">
-                        <Video className="w-3.5 h-3.5 text-lk-accent shrink-0 mt-0.5" aria-hidden="true" />
-                        <p className="leading-snug">
-                          <strong className="text-lk-ink">Vidéo de visite — bientôt disponible.</strong>{' '}
-                          Vous pourrez bientôt ajouter de courtes vidéos avec vos photos.
-                        </p>
-                      </div>
+                      <p className="text-[11px] text-lk-ink-muted leading-snug">
+                        Astuce : vous pouvez aussi joindre une vidéo de visite (jusqu’à 1 min) juste au-dessus des champs.
+                      </p>
                     </div>
                   </details>
 
@@ -1477,6 +1764,26 @@ export function AdminRoomModal({
         onConfirm={handleConfirmPhotoEdit}
         onCancel={() => setPhotoEditSession(null)}
       />
+
+      {pendingRoomVideoTrimFile && (
+        <VideoTrimmerModal
+          file={pendingRoomVideoTrimFile}
+          maxDurationSec={60}
+          recommendedDurationSec={30}
+          maxDataUrlChars={roomVideoCharBudget}
+          showLongerVideoComingSoon
+          onConfirm={({ dataUrl, durationSec }) => {
+            setRoomVideoUrl(dataUrl);
+            setRoomVideoHttpsInput('');
+            setRoomVideoDurationSec(durationSec);
+            setPendingRoomVideoTrimFile(null);
+            setErrorMsg(null);
+          }}
+          onCancel={() => {
+            setPendingRoomVideoTrimFile(null);
+          }}
+        />
+      )}
     </>
   );
 }

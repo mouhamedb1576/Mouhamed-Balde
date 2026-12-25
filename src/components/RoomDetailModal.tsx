@@ -22,6 +22,7 @@ import {
   ShieldCheck,
   Square,
   Trash2,
+  Video,
   X,
   ZoomIn,
   ZoomOut,
@@ -117,6 +118,7 @@ export function RoomDetailModal({
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
   const [copied, setCopied] = useState(false);
   const [playingMusic, setPlayingMusic] = useState(false);
+  const [showVisitVideo, setShowVisitVideo] = useState(false);
   const [fullscreenOpen, setFullscreenOpen] = useState(false);
   const [fullscreenZoomed, setFullscreenZoomed] = useState(false);
   const ytIframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -156,6 +158,7 @@ export function RoomDetailModal({
     setActivePhotoIdx(0);
     setFailedPhotoMap({});
     setPlayingMusic(false);
+    setShowVisitVideo(false);
     setFullscreenOpen(false);
     setFullscreenZoomed(false);
   }, [room?.id]);
@@ -484,7 +487,71 @@ export function RoomDetailModal({
                   </div>
                 </>
               )}
+
+              {showVisitVideo && room.videoUrl && (
+                <div
+                  className="absolute inset-0 z-20 bg-black flex items-center justify-center"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {/^data:video\//i.test(room.videoUrl) ||
+                  /\.(mp4|webm|mov)(\?|$)/i.test(room.videoUrl) ? (
+                    <video
+                      src={room.videoUrl}
+                      controls
+                      autoPlay
+                      playsInline
+                      className="w-full h-full object-contain"
+                    />
+                  ) : (
+                    <div className="p-6 text-center text-white space-y-3">
+                      <Video className="w-9 h-9 text-[#FDE68A] mx-auto" aria-hidden="true" />
+                      <p className="text-xs text-white/85">
+                        Vidéo hébergée via un lien externe sécurisé.
+                      </p>
+                      <a
+                        href={room.videoUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-lk-primary text-white text-xs font-semibold"
+                      >
+                        <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                        <span>Lire la vidéo externe</span>
+                      </a>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
+
+            {room.videoUrl && (
+              <div className="px-3 py-2 bg-lk-surface-soft border-t border-lk-border flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0 text-xs font-semibold text-lk-ink">
+                  <Video className="w-4 h-4 text-lk-accent shrink-0" aria-hidden="true" />
+                  <span className="truncate">
+                    Vidéo de visite
+                    {room.videoDurationSec && room.videoDurationSec > 0
+                      ? ` (${room.videoDurationSec}s)`
+                      : ''}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowVisitVideo((v) => !v)}
+                  className="min-h-[34px] px-3 rounded-lg bg-lk-primary hover:bg-lk-primary-hover text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                >
+                  {showVisitVideo ? (
+                    <>
+                      <span>Voir les photos</span>
+                    </>
+                  ) : (
+                    <>
+                      <Play className="w-3 h-3 fill-current" aria-hidden="true" />
+                      <span>Regarder la vidéo</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
 
             {isValidYouTubeVideoId(room.youtubeVideoId) && (() => {
               const ytId = room.youtubeVideoId!.trim();

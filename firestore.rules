@@ -74,6 +74,11 @@ service cloud.firestore {
         (
           uri.size() <= 500 &&
           uri.matches('^https://[^\\s]+$')
+        ) ||
+        (
+          uri.size() >= 25 &&
+          uri.size() <= 520000 &&
+          uri.matches('^data:video/(mp4|webm|quicktime|3gpp)(;codecs=[a-zA-Z0-9,._-]+)?;base64,[A-Za-z0-9+/=]+$')
         )
       );
     }
@@ -211,7 +216,7 @@ service cloud.firestore {
       (!('youtubeDurationSec' in data) || (
         data.youtubeDurationSec is int &&
         data.youtubeDurationSec >= 0 &&
-        data.youtubeDurationSec <= 30
+        data.youtubeDurationSec <= 60
       )) &&
       data.available is bool &&
       (!('verifiedOnSite' in data) || data.verifiedOnSite is bool) &&
@@ -447,7 +452,7 @@ service cloud.firestore {
       (data.storyType != 'text' || data.caption.size() >= 1) &&
       data.bgStyle in ['emerald', 'gold', 'sunset', 'midnight', 'crimson'] &&
       isValidStoryMediaUrl(data.storyType, data.mediaUrl) &&
-      data.mediaDurationSec is int && data.mediaDurationSec >= 0 && data.mediaDurationSec <= 60 &&
+      data.mediaDurationSec is int && data.mediaDurationSec >= 0 && (data.storyType == 'video' ? data.mediaDurationSec <= 45 : data.mediaDurationSec <= 60) &&
       data.musicLabel is string && data.musicLabel.size() <= 60 &&
       (!('youtubeVideoId' in data) || (
         data.youtubeVideoId is string &&
