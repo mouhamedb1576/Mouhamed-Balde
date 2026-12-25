@@ -17,7 +17,7 @@ interface VideoTrimmerModalProps {
   recommendedDurationSec?: number;
   maxDataUrlChars?: number;
   showLongerVideoComingSoon?: boolean;
-  onConfirm: (result: { dataUrl: string; durationSec: number }) => void;
+  onConfirm: (result: { dataUrl: string; durationSec: number; posterUrl?: string }) => void;
   onCancel: () => void;
 }
 
@@ -31,6 +31,11 @@ function formatMmSs(sec: number): string {
 }
 
 function readBlobAsNormalizedVideoDataUrl(blob: Blob): Promise<string> {
+  if (!blob || blob.size < 1024) {
+    return Promise.reject(
+      new Error('La vidéo découpée est vide ou corrompue sur cet appareil. Essayez une autre durée (ex. 15s) ou une vidéo MP4.')
+    );
+  }
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
@@ -38,15 +43,21 @@ function readBlobAsNormalizedVideoDataUrl(blob: Blob): Promise<string> {
         reject(new Error('Impossible de lire la vidéo découpée.'));
         return;
       }
-      // Normalize mime parameters (remove spaces/extra params so Firestore regex accepts it cleanly)
+      // Normalize mime parameters and strip whitespace so Firestore validation accepts it cleanly
       const commaIdx = reader.result.indexOf(',');
       if (commaIdx === -1) {
         reject(new Error('Format vidéo encodé invalide.'));
         return;
       }
       const header = reader.result.slice(0, commaIdx);
-      const b64 = reader.result.slice(commaIdx + 1);
-      const baseMimeMatch = header.match(/^data:video\/(mp4|webm|quicktime|3gpp)/i);
+      const b64 = reader.result.slice(commaIdx + 1).replace(/\s+/g, '');
+      if (b64.length < 1000) {
+        reject(
+          new Error('La vidéo découpée est vide ou trop courte. Essayez un autre extrait ou un fichier MP4.')
+        );
+        return;
+      }
+      const baseMimeMatch = header.match(/^data:video\/(mp4|webm|quicktime|3gpp|m4v|x-m4v)/i);
       const subtype = baseMimeMatch ? baseMimeMatch[1].toLowerCase() : 'webm';
       resolve(`data:video/${subtype};base64,${b64}`);
     };
@@ -260,10 +271,29 @@ export function VideoTrimmerModal({
       try {
         const directUrl = await readBlobAsNormalizedVideoDataUrl(file);
         if (directUrl.length <= maxDataUrlChars) {
+          let posterUrl: string | undefined;
+          const pv = previewVideoRef.current;
+          if (pv && pv.videoWidth > 0 && pv.videoHeight > 0) {
+            try {
+              const pCanvas = document.createElement('canvas');
+              const pScale = Math.min(1, 480 / Math.max(pv.videoWidth, pv.videoHeight));
+              pCanvas.width = Math.max(160, Math.round(pv.videoWidth * pScale));
+              pCanvas.height = Math.max(160, Math.round(pv.videoHeight * pScale));
+              const pCtx = pCanvas.getContext('2d');
+              if (pCtx) {
+                pCtx.drawImage(pv, 0, 0, pCanvas.width, pCanvas.height);
+                const jpg = pCanvas.toDataURL('image/jpeg', 0.72);
+                if (jpg.startsWith('data:image/jpeg;base64,')) posterUrl = jpg;
+              }
+            } catch {
+              // ignore poster error
+            }
+          }
           setProgressPct(100);
           onConfirm({
             dataUrl: directUrl,
             durationSec: Math.max(1, Math.min(maxDurationSec, Math.round(clipDur))),
+            posterUrl,
           });
           return;
         }
@@ -366,6 +396,15 @@ export function VideoTrimmerModal({
         throw new Error('Impossible d’initialiser le moteur vidéo.');
       }
       ctx.drawImage(workVideo, 0, 0, outW, outH);
+      let posterUrl: string | undefined;
+      try {
+        const jpg = canvas.toDataURL('image/jpeg', 0.72);
+        if (jpg.startsWith('data:image/jpeg;base64,')) {
+          posterUrl = jpg;
+        }
+      } catch {
+        // Ignore poster failure
+      }
 
       const targetFps = clipDur <= 20 ? 22 : clipDur <= 40 ? 18 : 14;
       const canvasStream = canvas.captureStream(targetFps);
@@ -508,6 +547,7 @@ export function VideoTrimmerModal({
       onConfirm({
         dataUrl,
         durationSec: roundedSelectedDurationSec,
+        posterUrl,
       });
     } catch (err) {
       if (!abortEncodingRef.current) {

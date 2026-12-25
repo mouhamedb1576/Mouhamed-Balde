@@ -136,15 +136,48 @@ function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        resolve(reader.result);
-      } else {
+      if (typeof reader.result !== 'string') {
         reject(new Error('Impossible de lire le fichier vidéo.'));
+        return;
       }
+      const commaIdx = reader.result.indexOf(',');
+      if (commaIdx === -1) {
+        reject(new Error('Format vidéo encodé invalide.'));
+        return;
+      }
+      const header = reader.result.slice(0, commaIdx);
+      const b64 = reader.result.slice(commaIdx + 1).replace(/\s+/g, '');
+      if (b64.length < 1000) {
+        reject(new Error('Fichier vidéo vide ou corrompu.'));
+        return;
+      }
+      const baseMimeMatch = header.match(/^data:video\/(mp4|webm|quicktime|3gpp|m4v|x-m4v)/i);
+      const subtype = baseMimeMatch ? baseMimeMatch[1].toLowerCase() : 'mp4';
+      resolve(`data:video/${subtype};base64,${b64}`);
     };
     reader.onerror = () => reject(new Error('Erreur de lecture du fichier vidéo.'));
     reader.readAsDataURL(file);
   });
+}
+
+function createBlobUrlFromDataUrl(dataUrl: string): string {
+  try {
+    const commaIdx = dataUrl.indexOf(',');
+    if (commaIdx === -1) return '';
+    const header = dataUrl.slice(0, commaIdx);
+    const b64 = dataUrl.slice(commaIdx + 1).replace(/\s+/g, '');
+    if (b64.length < 100) return '';
+    const mimeMatch = header.match(/^data:([^;]+);base64$/i);
+    const mime = mimeMatch ? mimeMatch[1] : 'video/webm';
+    const binary = window.atob(b64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return URL.createObjectURL(new Blob([bytes], { type: mime }));
+  } catch {
+    return '';
+  }
 }
 
 function probeVideoDurationSec(fileOrSrc: File | string): Promise<number> {
@@ -210,11 +243,14 @@ export function StoryCreatorModal({
   const [textPosY, setTextPosY] = useState(0.48);
 
   const [videoDataUrl, setVideoDataUrl] = useState('');
+  const [videoPosterUrl, setVideoPosterUrl] = useState('');
+  const [videoBlobPreviewUrl, setVideoBlobPreviewUrl] = useState('');
   const [videoHttpsInput, setVideoHttpsInput] = useState('');
   const [videoDurationSec, setVideoDurationSec] = useState(0);
   const [rawVideoFile, setRawVideoFile] = useState<File | null>(null);
   const [pendingVideoTrimFile, setPendingVideoTrimFile] = useState<File | null>(null);
   const [showVideoLinkInput, setShowVideoLinkInput] = useState(false);
+  const [showInlineTextStyles, setShowInlineTextStyles] = useState(false);
 
   const [musicLabel, setMusicLabel] = useState('Visite guidée · Kolda');
   const [storyMusic, setStoryMusic] = useState<StoryMusicValue>(EMPTY_MUSIC);
@@ -239,6 +275,7 @@ export function StoryCreatorModal({
   const cameraVideoInputRef = useRef<HTMLInputElement | null>(null);
   const previewYtIframeRef = useRef<HTMLIFrameElement | null>(null);
   const previewStageRef = useRef<HTMLDivElement | null>(null);
+  const captionInputRef = useRef<HTMLTextAreaElement | null>(null);
   const preScanSeqRef = useRef(0);
   const verifiedMediaSignaturesRef = useRef<Set<string>>(new Set());
   const verifiedTextSigRef = useRef<string>('');
@@ -283,6 +320,21 @@ export function StoryCreatorModal({
     setPreviewMuted(false);
     setDetectedSources({ photo: false, video: false, text: false });
   }, [open]);
+
+  // Decode data:video/... URLs into a lightweight blob: URL so Android Chrome plays previews reliably
+  useEffect(() => {
+    if (!videoDataUrl) {
+      setVideoBlobPreviewUrl('');
+      return;
+    }
+    const blobUrl = createBlobUrlFromDataUrl(videoDataUrl);
+    setVideoBlobPreviewUrl(blobUrl);
+    return () => {
+      if (blobUrl) {
+        URL.revokeObjectURL(blobUrl);
+      }
+    };
+  }, [videoDataUrl]);
 
   // Compile 9:16 photo collage automatically whenever >= 2 photos & collageEnabled
   useEffect(() => {
@@ -388,7 +440,18 @@ export function StoryCreatorModal({
 
   const selectedRoom = selectableRooms.find((r) => r.id === selectedRoomId) ?? null;
   const activeVideoUrl = videoDataUrl || videoHttpsInput.trim();
+  const effectiveVideoPreviewSrc = videoBlobPreviewUrl || activeVideoUrl;
   const currentBg = STORY_BG_STYLES[bgStyle];
+
+  const focusFloatingTextInput = () => {
+    setErrorMsg(null);
+    setActiveDrawer('none');
+    setShowInlineTextStyles(true);
+    window.setTimeout(() => {
+      captionInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      captionInputRef.current?.focus();
+    }, 60);
+  };
 
   const runBackgroundMediaPreScan = async (opts: {
     photos?: string[];
@@ -560,6 +623,7 @@ export function StoryCreatorModal({
       }
 
       setVideoDataUrl(dataUrl);
+      setVideoPosterUrl('');
       setVideoHttpsInput('');
       setVideoDurationSec(duration || 15);
       setDetectedSources((prev) => ({ ...prev, video: false }));
@@ -602,10 +666,12 @@ export function StoryCreatorModal({
     setShowTikTokPreview(false);
     setPreviewTool('none');
     setVideoDataUrl('');
+    setVideoPosterUrl('');
     setVideoHttpsInput('');
     setVideoDurationSec(0);
     setRawVideoFile(null);
     setPendingVideoTrimFile(null);
+    setShowInlineTextStyles(false);
     setSelectedRoomId('');
     setStoryMusic(EMPTY_MUSIC);
     setMusicStyle('card');
@@ -657,6 +723,19 @@ export function StoryCreatorModal({
     if (storyType === 'video') {
       if (!activeVideoUrl) {
         setErrorMsg('Choisissez une vidéo avant de continuer.');
+        return { ok: false, safeCaption, safeYoutubeTitle };
+      }
+      if (
+        videoDataUrl &&
+        (videoDataUrl.length < 100 ||
+          videoDataUrl.length > 750000 ||
+          !/^data:video\/(mp4|webm|quicktime|3gpp|m4v|x-m4v)(;[a-zA-Z0-9,._=\- ]+)?;base64,[A-Za-z0-9+/=]/.test(
+            videoDataUrl
+          ))
+      ) {
+        setErrorMsg(
+          'La vidéo préparée semble invalide ou trop volumineuse. Découpez un extrait plus court (ex. 15s ou 30s) ou choisissez une vidéo MP4.'
+        );
         return { ok: false, safeCaption, safeYoutubeTitle };
       }
       if (!videoDataUrl && !/^https:\/\/[^\s]+$/.test(activeVideoUrl)) {
@@ -918,9 +997,14 @@ export function StoryCreatorModal({
       resetAllDraft();
       onClose();
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Impossible de publier la story pour le moment.'
-      );
+      const rawMsg = err instanceof Error ? err.message : '';
+      const friendlyMsg =
+        /missing or insufficient permissions|permission-denied/i.test(rawMsg)
+          ? storyType === 'video'
+            ? 'La publication de cette vidéo a été refusée (format ou taille non acceptés, ou compte non vérifié). Essayez de découper un extrait de 15s–30s en MP4 puis réessayez.'
+            : 'Autorisation insuffisante pour publier cette story. Vérifiez votre connexion ou votre compte vérifié.'
+          : rawMsg || 'Impossible de publier la story pour le moment.';
+      setErrorMsg(friendlyMsg);
       setShowTikTokPreview(false);
     } finally {
       setAnalyzingMedia(false);
@@ -1077,11 +1161,13 @@ export function StoryCreatorModal({
 
             {storyType === 'video' && activeVideoUrl && (
               <video
-                src={activeVideoUrl}
+                src={effectiveVideoPreviewSrc}
+                poster={videoPosterUrl || undefined}
                 className="absolute inset-0 w-full h-full object-cover"
                 autoPlay
                 loop
                 playsInline
+                preload="auto"
                 muted={previewMuted}
               />
             )}
@@ -1639,12 +1725,19 @@ export function StoryCreatorModal({
               <button
                 type="button"
                 onClick={() => {
+                  if (
+                    (storyType === 'video' && activeVideoUrl) ||
+                    (storyType === 'photo' && photoItems.length > 0)
+                  ) {
+                    focusFloatingTextInput();
+                    return;
+                  }
                   setStoryType('text');
                   setErrorMsg(null);
                   setActiveDrawer('none');
                 }}
                 className={`rounded-2xl border py-2.5 px-1.5 flex flex-col items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-                  storyType === 'text'
+                  storyType === 'text' || showInlineTextStyles
                     ? 'bg-lk-accent-tint/15 border-lk-accent-line text-lk-accent'
                     : 'bg-lk-surface-soft border-lk-border text-lk-ink hover:bg-lk-track'
                 }`}
@@ -1652,12 +1745,21 @@ export function StoryCreatorModal({
                 <span className="w-8 h-8 rounded-xl bg-lk-track flex items-center justify-center">
                   <Type className="w-4 h-4 text-lk-accent" aria-hidden="true" />
                 </span>
-                <span className="text-[11px] font-semibold truncate max-w-full">Modèles</span>
+                <span className="text-[11px] font-semibold truncate max-w-full">
+                  {(storyType === 'video' && activeVideoUrl) ||
+                  (storyType === 'photo' && photoItems.length > 0)
+                    ? 'Texte'
+                    : 'Modèles'}
+                </span>
               </button>
 
               <button
                 type="button"
                 onClick={() => {
+                  if (storyType === 'video' && activeVideoUrl) {
+                    focusFloatingTextInput();
+                    return;
+                  }
                   if (storyType !== 'photo') {
                     setStoryType('photo');
                   }
@@ -1913,12 +2015,12 @@ export function StoryCreatorModal({
               </div>
             )}
 
-            {/* Instagram "Récents v" + "Sélectionner" Bar */}
-            <div className="px-3.5 py-2 flex items-center justify-between gap-2 shrink-0">
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            {/* Clean Mobile-Safe Mode Tabs + Action Buttons */}
+            <div className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-1">
                 {(
                   [
-                    { id: 'photo', label: photoItems.length > 0 ? `Récents (${photoItems.length}/${MAX_STORY_PHOTOS_BATCH})` : 'Récents' },
+                    { id: 'photo', label: photoItems.length > 0 ? `Photos (${photoItems.length})` : 'Photos' },
                     { id: 'video', label: 'Vidéo' },
                     { id: 'text', label: 'Texte' },
                   ] as const
@@ -1929,36 +2031,41 @@ export function StoryCreatorModal({
                       key={id}
                       type="button"
                       onClick={() => {
+                        if (
+                          id === 'text' &&
+                          ((storyType === 'video' && activeVideoUrl) ||
+                            (storyType === 'photo' && photoItems.length > 0))
+                        ) {
+                          focusFloatingTextInput();
+                          return;
+                        }
                         setStoryType(id);
                         setErrorMsg(null);
                         if (id === 'text') setActiveDrawer('none');
                       }}
-                      className={`min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-sm font-bold transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
+                      className={`min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[13px] font-bold transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
                         active
-                          ? 'text-lk-ink'
-                          : 'text-lk-ink-muted hover:text-lk-ink'
+                          ? 'bg-lk-surface-soft text-lk-ink border border-lk-border'
+                          : 'text-lk-ink-muted hover:text-lk-ink border border-transparent'
                       }`}
                     >
                       <span>{label}</span>
-                      {id === 'photo' && (
-                        <ChevronDown className="w-4 h-4 opacity-80" aria-hidden="true" />
-                      )}
                     </button>
                   );
                 })}
               </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0 ml-auto">
                 <button
                   type="button"
                   onClick={() => toggleDrawer('room')}
-                  className={`min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border text-[11px] font-semibold transition-colors cursor-pointer ${
+                  className={`min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                     activeDrawer === 'room' || selectedRoom
                       ? 'border-lk-accent-line bg-lk-accent-tint/15 text-lk-accent'
                       : 'border-lk-border bg-lk-surface-soft hover:bg-lk-track text-lk-ink'
                   }`}
                 >
-                  <Building2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  <Building2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   <span>{selectedRoom ? 'Annonce ✓' : 'Annonce'}</span>
                 </button>
 
@@ -1970,10 +2077,10 @@ export function StoryCreatorModal({
                       if (storyType === 'photo') photoInputRef.current?.click();
                       else videoInputRef.current?.click();
                     }}
-                    className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-lk-border bg-lk-surface-soft hover:bg-lk-track text-xs font-semibold text-lk-ink transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                    className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-lk-border bg-lk-surface-soft hover:bg-lk-track text-[11px] font-semibold text-lk-ink transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
                   >
-                    <Layers className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>{storyType === 'photo' ? 'Sélectionner' : 'Choisir vidéo'}</span>
+                    <Layers className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>{storyType === 'photo' ? 'Sélectionner' : 'Changer'}</span>
                   </button>
                 )}
               </div>
@@ -2102,13 +2209,34 @@ export function StoryCreatorModal({
                   {activeVideoUrl ? (
                     <div className="col-span-2 relative aspect-[3/2] rounded-xl overflow-hidden bg-black border border-lk-border">
                       <video
-                        src={activeVideoUrl}
+                        key={effectiveVideoPreviewSrc}
+                        src={effectiveVideoPreviewSrc}
+                        poster={videoPosterUrl || undefined}
                         className="w-full h-full object-cover"
                         autoPlay
                         muted
                         loop
                         playsInline
+                        preload="auto"
                       />
+                      {caption.trim().length > 0 && (() => {
+                        const styled = getStoryTextTypographyStyle(
+                          textFont,
+                          textEffect,
+                          textColor,
+                          Math.min(0.75, Math.max(0.55, textScale * 0.65))
+                        );
+                        return (
+                          <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-3 text-center">
+                            <p
+                              className={`leading-snug break-words line-clamp-3 ${styled.className}`}
+                              style={styled.style}
+                            >
+                              {caption.trim()}
+                            </p>
+                          </div>
+                        );
+                      })()}
                       {rawVideoFile && (
                         <button
                           type="button"
@@ -2124,6 +2252,7 @@ export function StoryCreatorModal({
                         type="button"
                         onClick={() => {
                           setVideoDataUrl('');
+                          setVideoPosterUrl('');
                           setVideoHttpsInput('');
                           setVideoDurationSec(0);
                           setRawVideoFile(null);
@@ -2288,6 +2417,7 @@ export function StoryCreatorModal({
               )}
 
               <textarea
+                ref={captionInputRef}
                 id="story-caption-input"
                 rows={storyType === 'text' ? 3 : 2}
                 maxLength={220}
@@ -2301,9 +2431,18 @@ export function StoryCreatorModal({
                 className="w-full px-3 py-2 rounded-xl border border-lk-border bg-lk-surface-soft focus:bg-lk-surface text-xs sm:text-sm text-lk-ink placeholder:text-lk-ink-subtle focus:outline-none focus:border-lk-accent-line resize-none"
               />
 
-              {/* Quick Text Font & Glow Controls when Caption is present or Text Story */}
-              {(storyType === 'text' || caption.trim().length > 0) && (
+              {/* Quick Text Font & Glow Controls when Caption is present, Texte button pressed, or Text Story */}
+              {(storyType === 'text' || showInlineTextStyles || caption.trim().length > 0) && (
                 <div className="p-2.5 rounded-xl border border-lk-border bg-lk-surface-soft space-y-2">
+                  {storyType !== 'text' && (
+                    <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-lk-accent">
+                      <span>
+                        {storyType === 'video'
+                          ? 'Texte flottant sur la vidéo (déplaçable à l’étape suivante)'
+                          : 'Texte flottant sur la photo (déplaçable à l’étape suivante)'}
+                      </span>
+                    </div>
+                  )}
                   <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                     {STORY_TEXT_FONT_OPTIONS.map((f) => (
                       <button
@@ -2492,8 +2631,9 @@ export function StoryCreatorModal({
           maxDurationSec={45}
           recommendedDurationSec={30}
           maxDataUrlChars={MAX_STORY_VIDEO_DATA_URL_CHARS}
-          onConfirm={({ dataUrl, durationSec }) => {
+          onConfirm={({ dataUrl, durationSec, posterUrl }) => {
             setVideoDataUrl(dataUrl);
+            setVideoPosterUrl(posterUrl || '');
             setVideoHttpsInput('');
             setVideoDurationSec(durationSec);
             setPendingVideoTrimFile(null);
