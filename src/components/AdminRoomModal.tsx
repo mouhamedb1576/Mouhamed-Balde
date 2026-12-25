@@ -1353,6 +1353,12 @@ export function AdminRoomModal({
                           <X className="w-4 h-4" aria-hidden="true" />
                         </button>
                       </div>
+                      <p className="text-[11px] font-medium text-lk-accent flex items-center gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>
+                          Vidéo prête ({roomVideoDurationSec || 15} s) — continuez et cliquez sur « Publier l’annonce ».
+                        </span>
+                      </p>
                     </div>
                   ) : (
                     <div className="grid grid-cols-3 gap-2">

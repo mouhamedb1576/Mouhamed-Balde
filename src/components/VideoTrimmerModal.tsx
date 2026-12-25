@@ -100,9 +100,12 @@ export function VideoTrimmerModal({
   const abortEncodingRef = useRef(false);
 
   useEffect(() => {
+    abortEncodingRef.current = false;
     const url = URL.createObjectURL(file);
     setObjectUrl(url);
     setMetadataLoaded(false);
+    setEncoding(false);
+    setProgressPct(0);
     setErrorMsg(null);
     return () => {
       abortEncodingRef.current = true;
@@ -303,11 +306,31 @@ export function VideoTrimmerModal({
 
     let audioCtx: AudioContext | null = null;
     let rafId = 0;
+    let safetyStopTimer = 0;
 
     try {
       await new Promise<void>((resolve, reject) => {
-        workVideo.onloadeddata = () => resolve();
-        workVideo.onerror = () => reject(new Error('Impossible de décoder cette vidéo.'));
+        if (workVideo.readyState >= 2) {
+          resolve();
+          return;
+        }
+        let settled = false;
+        const done = () => {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(loadFallbackTimer);
+          resolve();
+        };
+        const fail = () => {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(loadFallbackTimer);
+          reject(new Error('Impossible de décoder cette vidéo.'));
+        };
+        workVideo.onloadeddata = done;
+        workVideo.oncanplay = done;
+        workVideo.onerror = fail;
+        const loadFallbackTimer = window.setTimeout(done, 2500);
       });
 
       if (abortEncodingRef.current) return;
@@ -412,27 +435,51 @@ export function VideoTrimmerModal({
         };
       });
 
+      const stopRecordingCleanly = () => {
+        window.clearTimeout(safetyStopTimer);
+        window.cancelAnimationFrame(rafId);
+        workVideo.pause();
+        if (recorder.state !== 'inactive') {
+          try {
+            recorder.stop();
+          } catch {
+            // ignore already stopped
+          }
+        }
+      };
+
+      workVideo.onended = () => {
+        stopRecordingCleanly();
+      };
+
+      safetyStopTimer = window.setTimeout(
+        stopRecordingCleanly,
+        Math.max(4000, Math.round((clipDur + 5) * 1000))
+      );
+
       recorder.start(250);
       await workVideo.play().catch(() => {
         workVideo.muted = true;
         return workVideo.play();
       });
 
+      const validWorkDuration =
+        Number.isFinite(workVideo.duration) && workVideo.duration > 0
+          ? workVideo.duration
+          : endSec;
+      const targetStopSec = Math.min(endSec, Math.max(startSec + 0.4, validWorkDuration - 0.04));
+
       const drawTick = () => {
         if (abortEncodingRef.current) {
-          if (recorder.state !== 'inactive') recorder.stop();
-          workVideo.pause();
+          stopRecordingCleanly();
           return;
         }
         ctx.drawImage(workVideo, 0, 0, outW, outH);
         const elapsed = Math.max(0, workVideo.currentTime - startSec);
         const ratio = Math.max(0, Math.min(1, elapsed / clipDur));
         setProgressPct(Math.max(4, Math.min(96, Math.round(ratio * 96))));
-        if (workVideo.currentTime >= endSec || workVideo.ended) {
-          workVideo.pause();
-          if (recorder.state !== 'inactive') {
-            recorder.stop();
-          }
+        if (workVideo.currentTime >= targetStopSec || workVideo.ended) {
+          stopRecordingCleanly();
           return;
         }
         rafId = window.requestAnimationFrame(drawTick);
@@ -440,6 +487,7 @@ export function VideoTrimmerModal({
       rafId = window.requestAnimationFrame(drawTick);
 
       const blob = await recordingDone;
+      window.clearTimeout(safetyStopTimer);
       window.cancelAnimationFrame(rafId);
       combinedStream.getTracks().forEach((t) => t.stop());
 
@@ -472,7 +520,9 @@ export function VideoTrimmerModal({
       setEncoding(false);
       setProgressPct(0);
     } finally {
+      window.clearTimeout(safetyStopTimer);
       window.cancelAnimationFrame(rafId);
+      workVideo.onended = null;
       workVideo.pause();
       workVideo.src = '';
       if (audioCtx) {
@@ -488,22 +538,22 @@ export function VideoTrimmerModal({
 
   return (
     <div
-      className="fixed inset-0 z-[72] bg-black/95 flex items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-[90] bg-black/95 flex items-center justify-center p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Découper la vidéo"
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="w-full h-full sm:h-auto sm:max-h-[94vh] sm:max-w-lg bg-[#111316] text-white sm:rounded-3xl border border-white/15 shadow-2xl overflow-hidden flex flex-col">
+      <div className="w-full h-[100dvh] sm:h-auto sm:max-h-[92dvh] sm:max-w-lg bg-[#111316] text-white sm:rounded-3xl border border-white/15 shadow-2xl overflow-hidden flex flex-col">
         {/* Top Header */}
-        <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
+        <div className="px-4 py-2.5 sm:py-3 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
           <button
             type="button"
             onClick={() => {
               abortEncodingRef.current = true;
               onCancel();
             }}
-            className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
+            className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer shrink-0"
             aria-label="Annuler la découpe"
           >
             <X className="w-5 h-5" aria-hidden="true" />
@@ -526,7 +576,7 @@ export function VideoTrimmerModal({
           <button
             type="button"
             onClick={() => setPreviewMuted((m) => !m)}
-            className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
+            className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer shrink-0"
             aria-label={previewMuted ? 'Activer le son' : 'Couper le son'}
           >
             {previewMuted ? (
@@ -537,8 +587,8 @@ export function VideoTrimmerModal({
           </button>
         </div>
 
-        {/* Video Preview Stage */}
-        <div className="relative bg-black flex-1 min-h-[240px] max-h-[44vh] flex items-center justify-center overflow-hidden">
+        {/* Video Preview Stage (bounded height so controls + confirm footer never clip) */}
+        <div className="relative bg-black shrink-0 h-[27dvh] min-h-[150px] max-h-[260px] flex items-center justify-center overflow-hidden">
           {objectUrl && (
             <video
               ref={previewVideoRef}
@@ -594,8 +644,8 @@ export function VideoTrimmerModal({
           )}
         </div>
 
-        {/* Trimmer Controls */}
-        <div className="p-4 space-y-3.5 bg-[#16191E] border-t border-white/10 overflow-y-auto shrink-0">
+        {/* Scrollable Trimmer Controls */}
+        <div className="flex-1 min-h-0 p-3.5 sm:p-4 space-y-3 bg-[#16191E] border-t border-white/10 overflow-y-auto">
           {/* Recommended Duration Presets */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-[11px]">
@@ -709,29 +759,38 @@ export function VideoTrimmerModal({
               {errorMsg}
             </div>
           )}
+        </div>
 
-          {/* Bottom Confirm Bar */}
-          <div className="flex items-center gap-2.5 pt-1">
-            <button
-              type="button"
-              onClick={() => {
-                abortEncodingRef.current = true;
-                onCancel();
-              }}
-              className="min-h-[44px] px-4 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold text-white cursor-pointer"
-            >
-              {encoding ? 'Arrêter' : 'Annuler'}
-            </button>
-            <button
-              type="button"
-              disabled={encoding || !metadataLoaded}
-              onClick={() => void handleConfirmTrim()}
-              className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#25D366] hover:bg-[#1EBE5D] text-[#052311] text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-lg cursor-pointer disabled:opacity-50"
-            >
-              <Check className="w-4 h-4" strokeWidth={2.75} aria-hidden="true" />
-              <span>Valider cet extrait ({roundedSelectedDurationSec}s)</span>
-            </button>
-          </div>
+        {/* Always-Visible Pinned Bottom Confirm Footer */}
+        <div className="shrink-0 px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))] bg-[#111316] border-t border-white/10 flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              abortEncodingRef.current = true;
+              onCancel();
+            }}
+            className="min-h-[44px] px-4 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold text-white cursor-pointer"
+          >
+            {encoding ? 'Arrêter' : 'Annuler'}
+          </button>
+          <button
+            type="button"
+            disabled={encoding || !metadataLoaded}
+            onClick={() => void handleConfirmTrim()}
+            className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#25D366] hover:bg-[#1EBE5D] text-[#052311] text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-lg cursor-pointer disabled:opacity-50"
+          >
+            {encoding ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                <span>Découpe en cours… {progressPct}%</span>
+              </>
+            ) : (
+              <>
+                <Check className="w-4 h-4" strokeWidth={2.75} aria-hidden="true" />
+                <span>Confirmer cet extrait ({roundedSelectedDurationSec}s)</span>
+              </>
+            )}
+          </button>
         </div>
       </div>
     </div>
