@@ -998,10 +998,12 @@ export function StoryCreatorModal({
       onClose();
     } catch (err) {
       const rawMsg = err instanceof Error ? err.message : '';
+      const vidKb = activeVideoUrl ? Math.round(activeVideoUrl.length / 1024) : 0;
+      const vidHeader = activeVideoUrl ? activeVideoUrl.slice(0, 28) : '';
       const friendlyMsg =
         /missing or insufficient permissions|permission-denied/i.test(rawMsg)
           ? storyType === 'video'
-            ? 'La publication de cette vidéo a été refusée (format ou taille non acceptés, ou compte non vérifié). Essayez de découper un extrait de 15s–30s en MP4 puis réessayez.'
+            ? `Refus de publication vidéo (${vidHeader}…, ~${vidKb} Ko, ${videoDurationSec || 15}s). Essayez un extrait MP4 de 15s–30s ou rechargez l’application.`
             : 'Autorisation insuffisante pour publier cette story. Vérifiez votre connexion ou votre compte vérifié.'
           : rawMsg || 'Impossible de publier la story pour le moment.';
       setErrorMsg(friendlyMsg);

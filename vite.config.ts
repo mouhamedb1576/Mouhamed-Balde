@@ -11,7 +11,7 @@ export default defineConfig(() => {
       react(),
       tailwindcss(),
       VitePWA({
-        registerType: 'prompt',
+        registerType: 'autoUpdate',
         includeAssets: ['favicon.ico', 'logo-labyrinthe-kolda.png', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png', 'notif-icon-192.png', 'notif-badge-96.png', 'sw-notifications.js'],
         manifest: {
           id: '/',
@@ -58,6 +58,8 @@ export default defineConfig(() => {
         workbox: {
           importScripts: ['/sw-notifications.js'],
           cleanupOutdatedCaches: true,
+          skipWaiting: true,
+          clientsClaim: true,
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
           navigateFallbackDenylist: [/^\/\.well-known\//, /^\/og-image\.jpg$/],
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],

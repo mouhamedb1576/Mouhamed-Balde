@@ -78,7 +78,7 @@ service cloud.firestore {
         (
           uri.size() >= 100 &&
           uri.size() <= 520000 &&
-          uri.matches('^data:video/(mp4|webm|quicktime|3gpp|m4v|x-m4v)(;[a-zA-Z0-9,._=\\- ]+)?;base64,[A-Za-z0-9+/=].*')
+          uri[0:80].matches('^data:video/(mp4|webm|quicktime|3gpp|m4v|x-m4v)(;[a-zA-Z0-9,._=\\- ]+)?;base64,[A-Za-z0-9+/=]+.*')
         )
       );
     }
@@ -420,7 +420,7 @@ service cloud.firestore {
         (storyType == 'photo' && isValidImageUri(uri, 230000)) ||
         (storyType == 'video' && (
           (uri.size() >= 9 && uri.size() <= 500 && uri.matches('^https://[^\\s]+$')) ||
-          (uri.size() >= 100 && uri.size() <= 750000 && uri.matches('^data:video/(mp4|webm|quicktime|3gpp|m4v|x-m4v)(;[a-zA-Z0-9,._=\\- ]+)?;base64,[A-Za-z0-9+/=].*'))
+          (uri.size() >= 100 && uri.size() <= 750000 && uri[0:80].matches('^data:video/(mp4|webm|quicktime|3gpp|m4v|x-m4v)(;[a-zA-Z0-9,._=\\- ]+)?;base64,[A-Za-z0-9+/=]+.*'))
         ))
       );
     }
