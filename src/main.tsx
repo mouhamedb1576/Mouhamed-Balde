@@ -9,6 +9,16 @@ import { applyAppTheme, getStoredTheme } from './utils/theme.ts';
 applyAppTheme(getStoredTheme());
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  let hasReloadedForNewSw = false;
+  if (hadController) {
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (hasReloadedForNewSw) return;
+      hasReloadedForNewSw = true;
+      window.location.reload();
+    });
+  }
+
   const updateSW = registerSW({
     immediate: true,
     onNeedRefresh() {
