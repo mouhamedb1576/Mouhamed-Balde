@@ -276,7 +276,6 @@ export function StoryCreatorModal({
   const previewYtIframeRef = useRef<HTMLIFrameElement | null>(null);
   const previewStageRef = useRef<HTMLDivElement | null>(null);
   const captionInputRef = useRef<HTMLTextAreaElement | null>(null);
-  const preScanSeqRef = useRef(0);
   const verifiedMediaSignaturesRef = useRef<Set<string>>(new Set());
   const verifiedTextSigRef = useRef<string>('');
   const photoItemsCountRef = useRef(0);
@@ -453,64 +452,6 @@ export function StoryCreatorModal({
     }, 60);
   };
 
-  const runBackgroundMediaPreScan = async (opts: {
-    photos?: string[];
-    videoUrl?: string;
-  }) => {
-    if (!user) return;
-    const photosToScan = (opts.photos || []).filter(
-      (url) => url && !verifiedMediaSignaturesRef.current.has(`${url}|`)
-    );
-    const videoToScan =
-      opts.videoUrl && !verifiedMediaSignaturesRef.current.has(`|${opts.videoUrl}`)
-        ? opts.videoUrl
-        : undefined;
-    if (photosToScan.length === 0 && !videoToScan) return;
-
-    const seq = ++preScanSeqRef.current;
-    setAnalyzingMedia(true);
-    try {
-      const report = await moderateMediaAgainstSenegalPhones({
-        user,
-        photos: photosToScan.length > 0 ? photosToScan : undefined,
-        videoUrl: videoToScan,
-      });
-      if (preScanSeqRef.current !== seq) return;
-      if (!report.allowed) {
-        for (const url of photosToScan) {
-          verifiedMediaSignaturesRef.current.delete(`${url}|`);
-        }
-        if (videoToScan) {
-          verifiedMediaSignaturesRef.current.delete(`|${videoToScan}`);
-        }
-        setDetectedSources((prev) => ({
-          photo: report.detectedInPhoto || prev.photo,
-          video: report.detectedInVideo || prev.video,
-          text: report.detectedInText || prev.text,
-        }));
-        setErrorMsg(report.messageFr);
-      } else {
-        for (const url of photosToScan) {
-          verifiedMediaSignaturesRef.current.add(`${url}|`);
-        }
-        if (videoToScan) {
-          verifiedMediaSignaturesRef.current.add(`|${videoToScan}`);
-        }
-        setDetectedSources((prev) => ({
-          photo: photosToScan.length > 0 ? false : prev.photo,
-          video: videoToScan ? false : prev.video,
-          text: prev.text,
-        }));
-      }
-    } catch {
-      // Leave unverified so Publish will verify explicitly
-    } finally {
-      if (preScanSeqRef.current === seq) {
-        setAnalyzingMedia(false);
-      }
-    }
-  };
-
   // Appends selected photos to the draft queue without publishing existing ones
   const handlePhotoFilesSelected = async (
     inputEl: HTMLInputElement | null,
@@ -563,10 +504,6 @@ export function StoryCreatorModal({
       // Multiple photos picked -> batch-verify in a single request and keep all visible in the strip
       if (newDrafts.length === 1 && !showTikTokPreview) {
         setEditingPhotoIdx(nextStartIdx);
-      } else {
-        void runBackgroundMediaPreScan({
-          photos: newDrafts.map((item) => item.dataUrl),
-        });
       }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Impossible de charger cette photo.');
@@ -627,7 +564,6 @@ export function StoryCreatorModal({
       setVideoHttpsInput('');
       setVideoDurationSec(duration || 15);
       setDetectedSources((prev) => ({ ...prev, video: false }));
-      void runBackgroundMediaPreScan({ videoUrl: dataUrl });
     } catch {
       // Fall back to interactive trimmer instead of quitting
       setPendingVideoTrimFile(file);
@@ -2616,14 +2552,9 @@ export function StoryCreatorModal({
             );
             setEditingPhotoIdx(null);
             setDetectedSources((prev) => ({ ...prev, photo: false }));
-            void runBackgroundMediaPreScan({ photos: [editedDataUrl] });
           }}
           onCancel={() => {
-            const currentUrl = editingPhotoItem.dataUrl;
             setEditingPhotoIdx(null);
-            if (currentUrl && !verifiedMediaSignaturesRef.current.has(`${currentUrl}|`)) {
-              void runBackgroundMediaPreScan({ photos: [currentUrl] });
-            }
           }}
         />
       )}
@@ -2641,7 +2572,6 @@ export function StoryCreatorModal({
             setPendingVideoTrimFile(null);
             setDetectedSources((prev) => ({ ...prev, video: false }));
             setErrorMsg(null);
-            void runBackgroundMediaPreScan({ videoUrl: dataUrl });
           }}
           onCancel={() => {
             setPendingVideoTrimFile(null);

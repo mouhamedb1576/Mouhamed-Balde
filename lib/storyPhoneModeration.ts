@@ -212,6 +212,104 @@ function extractInteractionJsonText(interaction: {
   return raw || '{}';
 }
 
+const MODERATION_CACHE_TTL_MS = 30 * 60 * 1000;
+const MODERATION_CACHE_MAX_ENTRIES = 200;
+const moderationResultCache = new Map<string, { expiresAt: number; result: ModerationResult }>();
+const modelCooldownUntil = new Map<string, number>();
+
+const MODERATION_MODELS: ReadonlyArray<{ model: string; thinkingLevel: 'minimal' | 'low' }> = [
+  { model: 'gemini-3.5-flash-lite', thinkingLevel: 'minimal' },
+  { model: 'gemini-helium', thinkingLevel: 'low' },
+];
+
+function computeModerationCacheKey(
+  combinedText: string,
+  parsedPhotos: Array<{ mimeType: string; data: string }>,
+  parsedVideo: { mimeType: string; data: string } | null,
+  parsedVideoFrames: Array<{ mimeType: string; data: string }>
+): string {
+  const hash = crypto.createHash('sha256');
+  hash.update(combinedText);
+  hash.update('\0P:');
+  for (const p of parsedPhotos) {
+    hash.update(p.mimeType);
+    hash.update(':');
+    hash.update(p.data);
+    hash.update('|');
+  }
+  hash.update('\0V:');
+  if (parsedVideo) {
+    hash.update(parsedVideo.mimeType);
+    hash.update(':');
+    hash.update(parsedVideo.data);
+  }
+  hash.update('\0F:');
+  for (const f of parsedVideoFrames) {
+    hash.update(f.mimeType);
+    hash.update(':');
+    hash.update(f.data);
+    hash.update('|');
+  }
+  return hash.digest('hex');
+}
+
+function getCachedModeration(key: string): ModerationResult | null {
+  const entry = moderationResultCache.get(key);
+  if (!entry) return null;
+  if (entry.expiresAt <= Date.now()) {
+    moderationResultCache.delete(key);
+    return null;
+  }
+  return entry.result;
+}
+
+function setCachedModeration(key: string, result: ModerationResult): void {
+  if (moderationResultCache.size >= MODERATION_CACHE_MAX_ENTRIES) {
+    const oldestKey = moderationResultCache.keys().next().value;
+    if (oldestKey) moderationResultCache.delete(oldestKey);
+  }
+  moderationResultCache.set(key, {
+    expiresAt: Date.now() + MODERATION_CACHE_TTL_MS,
+    result,
+  });
+}
+
+function getErrorMessage(err: unknown): string {
+  if (err instanceof Error) {
+    const causeMsg =
+      err.cause instanceof Error ? ` ${err.cause.message}` : '';
+    return `${err.name}: ${err.message}${causeMsg}`;
+  }
+  return String(err || '');
+}
+
+function isRateLimitError(err: unknown): boolean {
+  if (err && typeof err === 'object') {
+    const status = (err as { status?: unknown; statusCode?: unknown }).status ??
+      (err as { statusCode?: unknown }).statusCode;
+    if (status === 429) return true;
+    const name = String((err as { name?: unknown }).name || '');
+    if (/RateLimit/i.test(name)) return true;
+  }
+  const msg = getErrorMessage(err);
+  return /\b429\b|rate[_\s-]*limit|too_many_requests|resource_exhausted|quota exceeded/i.test(msg);
+}
+
+function parseRetryCooldownMs(err: unknown): number {
+  const msg = getErrorMessage(err);
+  const fullMatch = msg.match(/retry in\s+(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?/i);
+  if (fullMatch && (fullMatch[1] || fullMatch[2] || fullMatch[3])) {
+    const hours = Number(fullMatch[1] || 0);
+    const mins = Number(fullMatch[2] || 0);
+    const secs = Number(fullMatch[3] || 0);
+    const totalMs = (hours * 3600 + mins * 60 + secs) * 1000;
+    if (totalMs > 0) {
+      return Math.min(totalMs, 60 * 60 * 1000);
+    }
+  }
+  return 60 * 1000;
+}
+
 export async function moderateStoryPhonePayload(
   rawBody: unknown,
   apiKey: string | undefined
@@ -269,6 +367,17 @@ export async function moderateStoryPhonePayload(
       reasonFr: textDeterministic.reasonFr,
     };
     return { status: 200, body: result as unknown as Record<string, unknown> };
+  }
+
+  const cacheKey = computeModerationCacheKey(
+    combinedText,
+    parsedPhotos,
+    parsedVideo,
+    parsedVideoFrames
+  );
+  const cachedResult = getCachedModeration(cacheKey);
+  if (cachedResult) {
+    return { status: 200, body: cachedResult as unknown as Record<string, unknown> };
   }
 
   if (!apiKey) {
@@ -343,12 +452,15 @@ export async function moderateStoryPhonePayload(
     return contentBlocks;
   };
 
-  const runGeminiCheck = async (includeRawVideo: boolean) => {
+  const runGeminiCheck = async (
+    modelConfig: { model: string; thinkingLevel: 'minimal' | 'low' },
+    includeRawVideo: boolean
+  ) => {
     const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
+      model: modelConfig.model,
       input: buildContentBlocks(includeRawVideo),
       system_instruction: MODERATION_SYSTEM_INSTRUCTION,
-      generation_config: { thinking_level: 'medium' },
+      generation_config: { thinking_level: modelConfig.thinkingLevel },
       store: false,
       response_format: {
         type: 'text',
@@ -366,22 +478,57 @@ export async function moderateStoryPhonePayload(
   };
 
   try {
-    let parsed: Partial<ModerationResult>;
-    try {
-      parsed = await runGeminiCheck(Boolean(parsedVideo));
-    } catch (firstErr) {
-      // If a raw mobile video codec (e.g. 3gpp/quicktime) failed upstream AND we have sampled frames,
-      // retry once using the extracted JPEG frames; otherwise perform 1 transient retry.
-      if (parsedVideo && parsedVideoFrames.length > 0) {
-        parsed = await runGeminiCheck(false);
-      } else {
-        await new Promise((r) => setTimeout(r, 450));
-        try {
-          parsed = await runGeminiCheck(Boolean(parsedVideo));
-        } catch {
-          throw firstErr;
+    let parsed: Partial<ModerationResult> | null = null;
+    let lastErr: unknown = null;
+    let sawRateLimit = false;
+    const now = Date.now();
+
+    for (const modelConfig of MODERATION_MODELS) {
+      const cooldown = modelCooldownUntil.get(modelConfig.model) ?? 0;
+      if (cooldown > now) {
+        sawRateLimit = true;
+        continue;
+      }
+
+      try {
+        parsed = await runGeminiCheck(modelConfig, Boolean(parsedVideo));
+        break;
+      } catch (err) {
+        lastErr = err;
+        if (isRateLimitError(err)) {
+          sawRateLimit = true;
+          modelCooldownUntil.set(modelConfig.model, Date.now() + parseRetryCooldownMs(err));
+          continue;
+        }
+        // If a raw mobile video codec (e.g. 3gpp/quicktime) failed AND we have sampled JPEG frames,
+        // retry once with the same model using extracted frames only.
+        if (parsedVideo && parsedVideoFrames.length > 0) {
+          try {
+            parsed = await runGeminiCheck(modelConfig, false);
+            break;
+          } catch (frameErr) {
+            lastErr = frameErr;
+            if (isRateLimitError(frameErr)) {
+              sawRateLimit = true;
+              modelCooldownUntil.set(modelConfig.model, Date.now() + parseRetryCooldownMs(frameErr));
+            }
+          }
         }
       }
+    }
+
+    if (!parsed) {
+      if (sawRateLimit && (!lastErr || isRateLimitError(lastErr))) {
+        console.warn('Quota anti-numéro Gemini temporairement atteint (429).');
+        return {
+          status: 429,
+          body: {
+            error:
+              'La limite quotidienne d’analyse automatique des médias est temporairement atteinte. Réessayez plus tard ou passez votre clé Gemini sur un forfait supérieur.',
+          },
+        };
+      }
+      throw lastErr || new Error('Échec de l’analyse anti-numéro.');
     }
 
     const detectedInPhoto = parsedPhotos.length > 0 && Boolean(parsed.detectedInPhoto);
@@ -409,9 +556,20 @@ export async function moderateStoryPhonePayload(
       detectedInText,
       reasonFr,
     };
+    setCachedModeration(cacheKey, finalResult);
     return { status: 200, body: finalResult as unknown as Record<string, unknown> };
   } catch (err) {
-    console.error('Erreur analyse anti-numéro Gemini:', err);
+    if (isRateLimitError(err)) {
+      console.warn('Quota anti-numéro Gemini temporairement atteint (429).');
+      return {
+        status: 429,
+        body: {
+          error:
+            'La limite quotidienne d’analyse automatique des médias est temporairement atteinte. Réessayez plus tard ou passez votre clé Gemini sur un forfait supérieur.',
+        },
+      };
+    }
+    console.error('Erreur analyse anti-numéro Gemini:', getErrorMessage(err));
     return {
       status: 502,
       body: {

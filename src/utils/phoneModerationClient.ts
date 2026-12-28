@@ -279,6 +279,11 @@ export async function moderateMediaAgainstSenegalPhones(params: {
         'Le service serveur de vérification des médias n’est pas encore activé sur cet hébergement (redéployez avec /api/moderate/story-phone et GEMINI_API_KEY).'
       );
     }
+    if (resp.status === 429) {
+      throw new Error(
+        'La limite quotidienne d’analyse automatique des médias est temporairement atteinte. Réessayez plus tard.'
+      );
+    }
     if (resp.status === 413) {
       throw new Error(
         'Les fichiers sélectionnés sont trop volumineux pour la vérification. Choisissez une image ou vidéo plus légère.'
