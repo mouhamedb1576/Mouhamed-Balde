@@ -44,6 +44,7 @@ import {
 } from '../utils/youtube';
 import { PublisherAvatar } from './PublisherAvatar';
 import { StoryStickerOverlay } from './StoryStickerOverlay';
+import { createBlobUrlFromDataUrl, isDataVideoUrl } from '../utils/videoDataUrl';
 
 export interface StoryAuthorGroup {
   authorUid: string;
@@ -138,6 +139,10 @@ export function StoryViewerModal({
   >('idle');
   const [ytGraceExpired, setYtGraceExpired] = useState(false);
   const [ytAutoplayBlocked, setYtAutoplayBlocked] = useState(false);
+  const [videoForceRawUrl, setVideoForceRawUrl] = useState(false);
+  const [videoLoading, setVideoLoading] = useState(false);
+  const [videoError, setVideoError] = useState(false);
+  const [videoTapToPlay, setVideoTapToPlay] = useState(false);
 
   const backdropRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -224,6 +229,35 @@ export function StoryViewerModal({
   const activeGroup = groups[groupIndex] ?? groups[0] ?? null;
   const activeStory =
     activeGroup?.stories[storyIndex] ?? activeGroup?.stories[0] ?? null;
+  const isVideoStoryWithMedia = Boolean(
+    activeStory && activeStory.storyType === 'video' && activeStory.mediaUrl
+  );
+  const videoIsDataUrl =
+    isVideoStoryWithMedia && isDataVideoUrl(activeStory?.mediaUrl);
+  const videoBlobUrl = useMemo(() => {
+    if (!open || !videoIsDataUrl || !activeStory?.mediaUrl) return '';
+    return createBlobUrlFromDataUrl(activeStory.mediaUrl);
+  }, [open, videoIsDataUrl, activeStory?.mediaUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (videoBlobUrl) {
+        URL.revokeObjectURL(videoBlobUrl);
+      }
+    };
+  }, [videoBlobUrl]);
+
+  useEffect(() => {
+    setVideoForceRawUrl(false);
+    setVideoError(false);
+    setVideoTapToPlay(false);
+    setVideoLoading(isVideoStoryWithMedia);
+  }, [open, activeStory?.id, isVideoStoryWithMedia]);
+
+  const effectiveVideoSrc = videoForceRawUrl
+    ? activeStory?.mediaUrl || ''
+    : videoBlobUrl || activeStory?.mediaUrl || '';
+
   const isOwnGroup = Boolean(
     currentUserUid && activeGroup && activeGroup.authorUid === currentUserUid
   );
@@ -466,13 +500,25 @@ export function StoryViewerModal({
     if (isPaused) {
       vid.pause();
     } else {
-      void vid.play().catch(() => {
-        vid.muted = true;
-        setMuted(true);
-        void vid.play().catch(() => {});
-      });
+      void vid
+        .play()
+        .then(() => {
+          setVideoTapToPlay(false);
+        })
+        .catch(() => {
+          vid.muted = true;
+          setMuted(true);
+          void vid
+            .play()
+            .then(() => {
+              setVideoTapToPlay(false);
+            })
+            .catch(() => {
+              setVideoTapToPlay(true);
+            });
+        });
     }
-  }, [open, activeStory?.id, activeStory?.storyType, isPaused, muted]);
+  }, [open, activeStory?.id, activeStory?.storyType, effectiveVideoSrc, isPaused, muted]);
 
   // Sync YouTube music iframe play/pause, mute & audio-to-story progress lock
   const activeYoutubeId = isValidYouTubeVideoId(activeStory?.youtubeVideoId)
@@ -970,7 +1016,9 @@ export function StoryViewerModal({
       <div
         key={`stage-${activeGroup.authorUid}`}
         ref={stageRef}
-        className={`relative w-full h-full sm:h-[92vh] sm:max-w-[430px] sm:rounded-3xl overflow-hidden shadow-2xl ${bgPreset.gradientClass} flex flex-col justify-between will-change-transform ${stageSlideClass}`}
+        className={`relative w-full h-full sm:h-[92vh] sm:max-w-[430px] sm:rounded-3xl overflow-hidden shadow-2xl ${
+          isVideoStoryWithMedia ? 'bg-black' : bgPreset.gradientClass
+        } flex flex-col justify-between will-change-transform ${stageSlideClass}`}
       >
         {/* Media Content */}
         {activeStory.storyType === 'photo' && activeStory.mediaUrl && (
@@ -985,16 +1033,119 @@ export function StoryViewerModal({
         )}
 
         {activeStory.storyType === 'video' && activeStory.mediaUrl && (
-          <video
-            key={`vid-${activeStory.id}`}
-            ref={videoRef}
-            src={activeStory.mediaUrl}
-            playsInline
-            autoPlay
-            muted={muted}
-            onEnded={goNextStory}
-            className="absolute inset-0 w-full h-full object-cover"
-          />
+          <>
+            <video
+              key={`vid-${activeStory.id}-${videoForceRawUrl ? 'raw' : 'blob'}`}
+              ref={videoRef}
+              src={effectiveVideoSrc}
+              playsInline
+              autoPlay
+              preload="auto"
+              muted={muted}
+              onLoadStart={() => {
+                setVideoLoading(true);
+                setVideoError(false);
+              }}
+              onLoadedData={(e) => {
+                setVideoLoading(false);
+                setVideoError(false);
+                const vid = e.currentTarget;
+                if (!isPaused) {
+                  void vid
+                    .play()
+                    .then(() => {
+                      setVideoTapToPlay(false);
+                    })
+                    .catch(() => {
+                      vid.muted = true;
+                      setMuted(true);
+                      void vid
+                        .play()
+                        .then(() => {
+                          setVideoTapToPlay(false);
+                        })
+                        .catch(() => {
+                          setVideoTapToPlay(true);
+                        });
+                    });
+                }
+              }}
+              onCanPlay={() => {
+                setVideoLoading(false);
+                setVideoError(false);
+              }}
+              onPlaying={() => {
+                setVideoLoading(false);
+                setVideoTapToPlay(false);
+                setVideoError(false);
+              }}
+              onError={() => {
+                if (!videoForceRawUrl && videoBlobUrl && activeStory.mediaUrl) {
+                  setVideoForceRawUrl(true);
+                  setVideoError(false);
+                  setVideoLoading(true);
+                  return;
+                }
+                setVideoLoading(false);
+                setVideoError(true);
+              }}
+              onEnded={goNextStory}
+              className="absolute inset-0 w-full h-full object-cover bg-black"
+            />
+            {videoLoading && !videoError && (
+              <div className="pointer-events-none absolute inset-0 z-[5] flex items-center justify-center">
+                <div className="w-9 h-9 rounded-full border-2 border-white/30 border-t-white animate-spin" />
+              </div>
+            )}
+            {videoTapToPlay && !videoError && !isPaused && (
+              <button
+                type="button"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const vid = videoRef.current;
+                  if (!vid) return;
+                  void vid
+                    .play()
+                    .then(() => setVideoTapToPlay(false))
+                    .catch(() => {
+                      vid.muted = true;
+                      setMuted(true);
+                      void vid
+                        .play()
+                        .then(() => setVideoTapToPlay(false))
+                        .catch(() => {});
+                    });
+                }}
+                aria-label="Lire la vidéo"
+                className="absolute inset-0 m-auto z-25 w-14 h-14 rounded-full bg-black/65 hover:bg-black/85 border border-white/30 text-white flex items-center justify-center shadow-xl cursor-pointer"
+              >
+                <Play className="w-6 h-6 ml-0.5" aria-hidden="true" />
+              </button>
+            )}
+            {videoError && (
+              <div
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => e.stopPropagation()}
+                className="absolute inset-x-6 top-1/2 -translate-y-1/2 z-25 p-4 rounded-2xl bg-black/80 border border-white/20 text-center space-y-2.5 text-white"
+              >
+                <p className="text-xs font-medium text-white/90">
+                  Cette vidéo ne peut pas être lue sur cet appareil.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVideoError(false);
+                    setVideoLoading(true);
+                    setVideoForceRawUrl((prev) => !prev);
+                  }}
+                  className="min-h-[36px] px-4 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold cursor-pointer"
+                >
+                  Réessayer
+                </button>
+              </div>
+            )}
+          </>
         )}
 
         {/* Background YouTube Music Audio Player */}

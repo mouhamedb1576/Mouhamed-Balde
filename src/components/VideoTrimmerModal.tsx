@@ -255,17 +255,25 @@ export function VideoTrimmerModal({
       : `${maxDurationSec}s`;
 
   const isCanvasFrameNonBlack = (
-    ctx: CanvasRenderingContext2D,
+    sourceCanvas: HTMLCanvasElement,
     w: number,
     h: number
   ): boolean => {
     try {
-      const sampleW = Math.min(32, w);
-      const sampleH = Math.min(32, h);
-      const data = ctx.getImageData(0, 0, sampleW, sampleH).data;
-      for (let i = 0; i < data.length; i += 16) {
+      if (w <= 0 || h <= 0) return false;
+      const sampleSize = 16;
+      const sampleCanvas = document.createElement('canvas');
+      sampleCanvas.width = sampleSize;
+      sampleCanvas.height = sampleSize;
+      const sCtx = sampleCanvas.getContext('2d');
+      if (!sCtx) return true;
+      sCtx.drawImage(sourceCanvas, 0, 0, sampleSize, sampleSize);
+      const data = sCtx.getImageData(0, 0, sampleSize, sampleSize).data;
+      let litPixels = 0;
+      for (let i = 0; i < data.length; i += 4) {
         if (data[i] > 10 || data[i + 1] > 10 || data[i + 2] > 10) {
-          return true;
+          litPixels += 1;
+          if (litPixels >= 3) return true;
         }
       }
       return false;
@@ -288,7 +296,7 @@ export function VideoTrimmerModal({
       const pCtx = pCanvas.getContext('2d');
       if (!pCtx) return undefined;
       pCtx.drawImage(vid, 0, 0, pCanvas.width, pCanvas.height);
-      if (!isCanvasFrameNonBlack(pCtx, pCanvas.width, pCanvas.height)) {
+      if (!isCanvasFrameNonBlack(pCanvas, pCanvas.width, pCanvas.height)) {
         return undefined;
       }
       const jpg = pCanvas.toDataURL('image/jpeg', 0.76);
@@ -451,7 +459,7 @@ export function VideoTrimmerModal({
         if (workVideo.readyState < 2 || workVideo.videoWidth <= 0) return false;
         ctx.drawImage(workVideo, 0, 0, outW, outH);
         totalFramesDrawn += 1;
-        const nonBlack = isCanvasFrameNonBlack(ctx, outW, outH);
+        const nonBlack = isCanvasFrameNonBlack(canvas, outW, outH);
         if (nonBlack) {
           nonBlackFrames += 1;
           if (!posterUrl) {
@@ -611,7 +619,7 @@ export function VideoTrimmerModal({
 
       if (abortEncodingRef.current) return;
 
-      if (totalFramesDrawn === 0 || (nonBlackFrames === 0 && !previewPoster)) {
+      if (totalFramesDrawn === 0 || nonBlackFrames === 0) {
         setErrorMsg(
           'Impossible de lire les images de cette vidéo pendant la découpe (écran noir). Essayez une vidéo MP4 ou activez un navigateur récent.'
         );

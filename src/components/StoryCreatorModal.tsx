@@ -65,6 +65,7 @@ import {
   StoryStickerOverlay,
 } from './StoryStickerOverlay';
 import { StoryYouTubePicker, type StoryMusicValue } from './StoryYouTubePicker';
+import { createBlobUrlFromDataUrl } from '../utils/videoDataUrl';
 import { VideoTrimmerModal } from './VideoTrimmerModal';
 
 export interface StoryPublishPayload {
@@ -161,26 +162,6 @@ function readFileAsDataUrl(file: File): Promise<string> {
   });
 }
 
-function createBlobUrlFromDataUrl(dataUrl: string): string {
-  try {
-    const commaIdx = dataUrl.indexOf(',');
-    if (commaIdx === -1) return '';
-    const header = dataUrl.slice(0, commaIdx);
-    const b64 = dataUrl.slice(commaIdx + 1).replace(/\s+/g, '');
-    if (b64.length < 100) return '';
-    const mimeMatch = header.match(/^data:([^;]+);base64$/i);
-    const mime = mimeMatch ? mimeMatch[1] : 'video/webm';
-    const binary = window.atob(b64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) {
-      bytes[i] = binary.charCodeAt(i);
-    }
-    return URL.createObjectURL(new Blob([bytes], { type: mime }));
-  } catch {
-    return '';
-  }
-}
-
 function probeVideoDurationSec(fileOrSrc: File | string): Promise<number> {
   return new Promise((resolve) => {
     const video = document.createElement('video');
@@ -230,6 +211,7 @@ export function StoryCreatorModal({
   const [previewMuted, setPreviewMuted] = useState(false);
   const [previewVideoPaused, setPreviewVideoPaused] = useState(false);
   const [previewVideoError, setPreviewVideoError] = useState(false);
+  const [previewForceRawVideo, setPreviewForceRawVideo] = useState(false);
   const [previewTool, setPreviewTool] = useState<'none' | 'text' | 'music' | 'layout'>('none');
 
   // Draggable & Customizable Music Sticker
@@ -328,6 +310,7 @@ export function StoryCreatorModal({
   useEffect(() => {
     setPreviewVideoError(false);
     setPreviewVideoPaused(false);
+    setPreviewForceRawVideo(false);
     if (!videoDataUrl) {
       setVideoBlobPreviewUrl('');
       return;
@@ -445,7 +428,9 @@ export function StoryCreatorModal({
 
   const selectedRoom = selectableRooms.find((r) => r.id === selectedRoomId) ?? null;
   const activeVideoUrl = videoDataUrl || videoHttpsInput.trim();
-  const effectiveVideoPreviewSrc = videoBlobPreviewUrl || activeVideoUrl;
+  const effectiveVideoPreviewSrc = previewForceRawVideo
+    ? activeVideoUrl
+    : videoBlobPreviewUrl || activeVideoUrl;
   const currentBg = STORY_BG_STYLES[bgStyle];
 
   const focusFloatingTextInput = () => {
@@ -565,6 +550,7 @@ export function StoryCreatorModal({
         return;
       }
 
+      setStoryType('video');
       setVideoDataUrl(dataUrl);
       setVideoPosterUrl('');
       setVideoHttpsInput('');
@@ -1143,6 +1129,10 @@ export function StoryCreatorModal({
                   onPlay={() => setPreviewVideoPaused(false)}
                   onPause={() => setPreviewVideoPaused(true)}
                   onError={() => {
+                    if (!previewForceRawVideo && videoBlobPreviewUrl && activeVideoUrl) {
+                      setPreviewForceRawVideo(true);
+                      return;
+                    }
                     setPreviewVideoError(true);
                     setPreviewVideoPaused(true);
                   }}
@@ -2651,6 +2641,7 @@ export function StoryCreatorModal({
           recommendedDurationSec={30}
           maxDataUrlChars={MAX_STORY_VIDEO_DATA_URL_CHARS}
           onConfirm={({ dataUrl, durationSec, posterUrl }) => {
+            setStoryType('video');
             setVideoDataUrl(dataUrl);
             setVideoPosterUrl(posterUrl || '');
             setVideoHttpsInput('');
