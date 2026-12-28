@@ -56,6 +56,11 @@ import {
   getYouTubeThumbnailUrl,
   isValidYouTubeVideoId,
 } from '../utils/youtube';
+import {
+  createBlobUrlFromDataUrl,
+  getVideoMimeSubtype,
+  isDataVideoUrl,
+} from '../utils/videoDataUrl';
 
 interface RoomDetailModalProps {
   room: Room | null;
@@ -119,6 +124,10 @@ export function RoomDetailModal({
   const [copied, setCopied] = useState(false);
   const [playingMusic, setPlayingMusic] = useState(false);
   const [showVisitVideo, setShowVisitVideo] = useState(false);
+  const [visitVideoBlobUrl, setVisitVideoBlobUrl] = useState('');
+  const [visitVideoForceRaw, setVisitVideoForceRaw] = useState(false);
+  const [visitVideoError, setVisitVideoError] = useState(false);
+  const [visitVideoErrorDetail, setVisitVideoErrorDetail] = useState('');
   const [fullscreenOpen, setFullscreenOpen] = useState(false);
   const [fullscreenZoomed, setFullscreenZoomed] = useState(false);
   const ytIframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -159,9 +168,30 @@ export function RoomDetailModal({
     setFailedPhotoMap({});
     setPlayingMusic(false);
     setShowVisitVideo(false);
+    setVisitVideoForceRaw(false);
+    setVisitVideoError(false);
+    setVisitVideoErrorDetail('');
     setFullscreenOpen(false);
     setFullscreenZoomed(false);
   }, [room?.id]);
+
+  // Decode data:video/... URLs inside useEffect so React StrictMode never revokes a reused blob URL
+  useEffect(() => {
+    setVisitVideoForceRaw(false);
+    setVisitVideoError(false);
+    setVisitVideoErrorDetail('');
+    if (!showVisitVideo || !room?.videoUrl || !isDataVideoUrl(room.videoUrl)) {
+      setVisitVideoBlobUrl('');
+      return;
+    }
+    const blobUrl = createBlobUrlFromDataUrl(room.videoUrl);
+    setVisitVideoBlobUrl(blobUrl);
+    return () => {
+      if (blobUrl) {
+        URL.revokeObjectURL(blobUrl);
+      }
+    };
+  }, [showVisitVideo, room?.videoUrl]);
 
   useEffect(() => {
     setFullscreenZoomed(false);
@@ -495,13 +525,71 @@ export function RoomDetailModal({
                 >
                   {/^data:video\//i.test(room.videoUrl) ||
                   /\.(mp4|webm|mov)(\?|$)/i.test(room.videoUrl) ? (
-                    <video
-                      src={room.videoUrl}
-                      controls
-                      autoPlay
-                      playsInline
-                      className="w-full h-full object-contain"
-                    />
+                    (() => {
+                      const isData = isDataVideoUrl(room.videoUrl);
+                      const effectiveSrc = isData
+                        ? visitVideoForceRaw
+                          ? room.videoUrl
+                          : visitVideoBlobUrl
+                        : room.videoUrl;
+                      return (
+                        <>
+                          {effectiveSrc && !visitVideoError && (
+                            <video
+                              key={effectiveSrc}
+                              src={effectiveSrc}
+                              controls
+                              autoPlay
+                              playsInline
+                              preload="auto"
+                              onLoadedData={() => {
+                                setVisitVideoError(false);
+                                setVisitVideoErrorDetail('');
+                              }}
+                              onError={(e) => {
+                                if (!visitVideoForceRaw && visitVideoBlobUrl && isData) {
+                                  setVisitVideoForceRaw(true);
+                                  return;
+                                }
+                                const errCode = e.currentTarget.error?.code;
+                                const subtype = getVideoMimeSubtype(room.videoUrl) || 'vidéo';
+                                setVisitVideoErrorDetail(
+                                  errCode ? `${subtype} · code ${errCode}` : subtype
+                                );
+                                setVisitVideoError(true);
+                              }}
+                              className="w-full h-full object-contain"
+                            />
+                          )}
+                          {visitVideoError && (
+                            <div className="p-6 text-center text-white space-y-2.5">
+                              <Video className="w-9 h-9 text-[#FDE68A] mx-auto" aria-hidden="true" />
+                              <div className="space-y-1">
+                                <p className="text-xs font-medium text-white/90">
+                                  Cette vidéo ne peut pas être lue sur cet appareil.
+                                </p>
+                                {visitVideoErrorDetail && (
+                                  <p className="text-[10.5px] text-white/60">
+                                    Format : {visitVideoErrorDetail}
+                                  </p>
+                                )}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setVisitVideoError(false);
+                                  setVisitVideoErrorDetail('');
+                                  setVisitVideoForceRaw((prev) => !prev);
+                                }}
+                                className="min-h-[36px] px-4 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold cursor-pointer"
+                              >
+                                Réessayer
+                              </button>
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()
                   ) : (
                     <div className="p-6 text-center text-white space-y-3">
                       <Video className="w-9 h-9 text-[#FDE68A] mx-auto" aria-hidden="true" />
