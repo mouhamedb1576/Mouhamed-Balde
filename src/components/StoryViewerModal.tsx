@@ -44,7 +44,11 @@ import {
 } from '../utils/youtube';
 import { PublisherAvatar } from './PublisherAvatar';
 import { StoryStickerOverlay } from './StoryStickerOverlay';
-import { createBlobUrlFromDataUrl, isDataVideoUrl } from '../utils/videoDataUrl';
+import {
+  createBlobUrlFromDataUrl,
+  getVideoMimeSubtype,
+  isDataVideoUrl,
+} from '../utils/videoDataUrl';
 
 export interface StoryAuthorGroup {
   authorUid: string;
@@ -142,6 +146,7 @@ export function StoryViewerModal({
   const [videoForceRawUrl, setVideoForceRawUrl] = useState(false);
   const [videoLoading, setVideoLoading] = useState(false);
   const [videoError, setVideoError] = useState(false);
+  const [videoErrorDetail, setVideoErrorDetail] = useState('');
   const [videoTapToPlay, setVideoTapToPlay] = useState(false);
 
   const backdropRef = useRef<HTMLDivElement | null>(null);
@@ -234,29 +239,35 @@ export function StoryViewerModal({
   );
   const videoIsDataUrl =
     isVideoStoryWithMedia && isDataVideoUrl(activeStory?.mediaUrl);
-  const videoBlobUrl = useMemo(() => {
-    if (!open || !videoIsDataUrl || !activeStory?.mediaUrl) return '';
-    return createBlobUrlFromDataUrl(activeStory.mediaUrl);
-  }, [open, videoIsDataUrl, activeStory?.mediaUrl]);
+  const [videoBlobUrl, setVideoBlobUrl] = useState('');
 
   useEffect(() => {
+    if (!open || !videoIsDataUrl || !activeStory?.mediaUrl) {
+      setVideoBlobUrl('');
+      return;
+    }
+    const url = createBlobUrlFromDataUrl(activeStory.mediaUrl);
+    setVideoBlobUrl(url);
     return () => {
-      if (videoBlobUrl) {
-        URL.revokeObjectURL(videoBlobUrl);
+      if (url) {
+        URL.revokeObjectURL(url);
       }
     };
-  }, [videoBlobUrl]);
+  }, [open, videoIsDataUrl, activeStory?.mediaUrl]);
 
   useEffect(() => {
     setVideoForceRawUrl(false);
     setVideoError(false);
+    setVideoErrorDetail('');
     setVideoTapToPlay(false);
     setVideoLoading(isVideoStoryWithMedia);
   }, [open, activeStory?.id, isVideoStoryWithMedia]);
 
-  const effectiveVideoSrc = videoForceRawUrl
-    ? activeStory?.mediaUrl || ''
-    : videoBlobUrl || activeStory?.mediaUrl || '';
+  const effectiveVideoSrc = videoIsDataUrl
+    ? videoForceRawUrl
+      ? activeStory?.mediaUrl || ''
+      : videoBlobUrl
+    : activeStory?.mediaUrl || '';
 
   const isOwnGroup = Boolean(
     currentUserUid && activeGroup && activeGroup.authorUid === currentUserUid
@@ -1034,6 +1045,7 @@ export function StoryViewerModal({
 
         {activeStory.storyType === 'video' && activeStory.mediaUrl && (
           <>
+            {effectiveVideoSrc && (
             <video
               key={`vid-${activeStory.id}-${videoForceRawUrl ? 'raw' : 'blob'}`}
               ref={videoRef}
@@ -1079,19 +1091,23 @@ export function StoryViewerModal({
                 setVideoTapToPlay(false);
                 setVideoError(false);
               }}
-              onError={() => {
+              onError={(e) => {
                 if (!videoForceRawUrl && videoBlobUrl && activeStory.mediaUrl) {
                   setVideoForceRawUrl(true);
                   setVideoError(false);
                   setVideoLoading(true);
                   return;
                 }
+                const errCode = e.currentTarget.error?.code;
+                const subtype = getVideoMimeSubtype(activeStory.mediaUrl) || 'vidéo';
+                setVideoErrorDetail(errCode ? `${subtype} · code ${errCode}` : subtype);
                 setVideoLoading(false);
                 setVideoError(true);
               }}
               onEnded={goNextStory}
               className="absolute inset-0 w-full h-full object-cover bg-black"
             />
+            )}
             {videoLoading && !videoError && (
               <div className="pointer-events-none absolute inset-0 z-[5] flex items-center justify-center">
                 <div className="w-9 h-9 rounded-full border-2 border-white/30 border-t-white animate-spin" />
@@ -1129,13 +1145,21 @@ export function StoryViewerModal({
                 onClick={(e) => e.stopPropagation()}
                 className="absolute inset-x-6 top-1/2 -translate-y-1/2 z-25 p-4 rounded-2xl bg-black/80 border border-white/20 text-center space-y-2.5 text-white"
               >
-                <p className="text-xs font-medium text-white/90">
-                  Cette vidéo ne peut pas être lue sur cet appareil.
-                </p>
+                <div className="space-y-1">
+                  <p className="text-xs font-medium text-white/90">
+                    Cette vidéo ne peut pas être lue sur cet appareil.
+                  </p>
+                  {videoErrorDetail && (
+                    <p className="text-[10.5px] text-white/60">
+                      Format : {videoErrorDetail}
+                    </p>
+                  )}
+                </div>
                 <button
                   type="button"
                   onClick={() => {
                     setVideoError(false);
+                    setVideoErrorDetail('');
                     setVideoLoading(true);
                     setVideoForceRawUrl((prev) => !prev);
                   }}

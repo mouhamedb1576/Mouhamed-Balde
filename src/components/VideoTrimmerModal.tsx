@@ -10,6 +10,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import { probeVideoDataUrlPlayable } from '../utils/videoDataUrl';
 
 interface VideoTrimmerModalProps {
   file: File;
@@ -30,7 +31,18 @@ function formatMmSs(sec: number): string {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
-function readBlobAsNormalizedVideoDataUrl(blob: Blob): Promise<string> {
+function inferBaseVideoSubtype(mimeOrType: string | undefined): 'mp4' | 'webm' {
+  const s = (mimeOrType || '').toLowerCase();
+  if (s.includes('mp4') || s.includes('m4v') || s.includes('quicktime') || s.includes('3gp')) {
+    return 'mp4';
+  }
+  return 'webm';
+}
+
+function readBlobAsNormalizedVideoDataUrl(
+  blob: Blob,
+  fallbackSubtype: 'mp4' | 'webm' = 'webm'
+): Promise<string> {
   if (!blob || blob.size < 1024) {
     return Promise.reject(
       new Error('La vidéo découpée est vide ou corrompue sur cet appareil. Essayez une autre durée (ex. 15s) ou une vidéo MP4.')
@@ -58,7 +70,7 @@ function readBlobAsNormalizedVideoDataUrl(blob: Blob): Promise<string> {
         return;
       }
       const baseMimeMatch = header.match(/^data:video\/(mp4|webm|quicktime|3gpp|m4v|x-m4v)/i);
-      const subtype = baseMimeMatch ? baseMimeMatch[1].toLowerCase() : 'webm';
+      const subtype = baseMimeMatch ? baseMimeMatch[1].toLowerCase() : fallbackSubtype;
       resolve(`data:video/${subtype};base64,${b64}`);
     };
     reader.onerror = () => reject(new Error('Erreur de conversion de la vidéo découpée.'));
@@ -66,23 +78,51 @@ function readBlobAsNormalizedVideoDataUrl(blob: Blob): Promise<string> {
   });
 }
 
-function pickSupportedRecorderMime(): string {
+interface RecorderAttemptPlan {
+  mimeType: string;
+  withAudio: boolean;
+  label: string;
+}
+
+function buildRecorderAttemptPlans(includeAudio: boolean): RecorderAttemptPlan[] {
   if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
-    return '';
+    return [];
   }
-  const candidates = [
-    'video/webm;codecs=vp8,opus',
-    'video/webm;codecs=vp9,opus',
-    'video/webm;codecs=vp8',
-    'video/webm',
-    'video/mp4',
-  ];
-  for (const mime of candidates) {
-    if (MediaRecorder.isTypeSupported(mime)) {
-      return mime;
+  const supports = (m: string) => {
+    try {
+      return MediaRecorder.isTypeSupported(m);
+    } catch {
+      return false;
     }
+  };
+
+  const plans: RecorderAttemptPlan[] = [];
+  const seen = new Set<string>();
+  const add = (mimeType: string, withAudio: boolean, label: string) => {
+    const key = `${mimeType}|${withAudio ? 'a' : 'v'}`;
+    if (seen.has(key)) return;
+    if (mimeType && !supports(mimeType)) return;
+    seen.add(key);
+    plans.push({ mimeType, withAudio, label });
+  };
+
+  if (includeAudio) {
+    add('video/mp4;codecs=avc1.42E01E,mp4a.40.2', true, 'MP4 H.264');
+    add('video/mp4;codecs=avc1,mp4a.40.2', true, 'MP4 H.264');
+    add('video/mp4', true, 'MP4');
+    add('video/webm;codecs=vp8,opus', true, 'WebM VP8');
+    add('video/webm', true, 'WebM');
   }
-  return '';
+
+  // Reliable video-only fallbacks (never corrupt the container with an incompatible audio clock)
+  add('video/mp4;codecs=avc1.42E01E', false, 'MP4 vidéo');
+  add('video/mp4', false, 'MP4 vidéo');
+  add('video/webm;codecs=vp8', false, 'WebM VP8 vidéo');
+  add('video/webm', false, 'WebM vidéo');
+  add('', false, 'Format auto');
+
+  // Keep at most 3 distinct attempts so encoding stays responsive
+  return plans.slice(0, 3);
 }
 
 export function VideoTrimmerModal({
@@ -306,65 +346,15 @@ export function VideoTrimmerModal({
     }
   };
 
-  const handleConfirmTrim = async () => {
-    setErrorMsg(null);
-    abortEncodingRef.current = false;
-
-    const previewPoster = capturePosterFromVideoElement(previewVideoRef.current);
-
-    const clipDur = Math.max(1, endSec - startSec);
-    const fullUntrimmed =
-      startSec <= 0.25 &&
-      endSec >= sourceDurationSec - 0.25 &&
-      clipDur <= maxDurationSec &&
-      file.size <= 510 * 1024;
-
-    if (fullUntrimmed) {
-      setEncoding(true);
-      setProgressPct(60);
-      try {
-        const directUrl = await readBlobAsNormalizedVideoDataUrl(file);
-        if (directUrl.length <= maxDataUrlChars) {
-          setProgressPct(100);
-          onConfirm({
-            dataUrl: directUrl,
-            durationSec: Math.max(1, Math.min(maxDurationSec, Math.round(clipDur))),
-            posterUrl: previewPoster,
-          });
-          return;
-        }
-      } catch {
-        // Fall back to canvas transcode below
-      }
-    }
-
-    if (typeof MediaRecorder === 'undefined') {
-      setEncoding(false);
-      setErrorMsg(
-        'Votre navigateur ne prend pas en charge la découpe vidéo directe. Choisissez un extrait plus léger.'
-      );
-      return;
-    }
-
-    const mimeType = pickSupportedRecorderMime();
-    if (!mimeType) {
-      setEncoding(false);
-      setErrorMsg(
-        'Format vidéo non compatible avec la découpe sur ce navigateur.'
-      );
-      return;
-    }
-
-    setEncoding(true);
-    setProgressPct(2);
-
-    // Pause background preview video during transcode
-    if (previewVideoRef.current) {
-      previewVideoRef.current.pause();
-      setPreviewPlaying(false);
-    }
-
-    // Mount workVideo inside the live DOM (nearly invisible) so Chrome/Android WebView actually decodes frames
+  const runSingleTranscodeAttempt = async (
+    plan: RecorderAttemptPlan,
+    clipDur: number,
+    previewPoster: string | undefined,
+    bitrateScale: number
+  ): Promise<
+    | { ok: true; dataUrl: string; posterUrl?: string }
+    | { ok: false; reason: 'too-large' | 'unplayable' | 'error'; detail: string; sizeKb?: number }
+  > => {
     const workVideo = document.createElement('video');
     workVideo.muted = true;
     workVideo.playsInline = true;
@@ -382,7 +372,9 @@ export function VideoTrimmerModal({
 
     let audioCtx: AudioContext | null = null;
     let rafId = 0;
+    let pumpIntervalId = 0;
     let safetyStopTimer = 0;
+    let combinedStream: MediaStream | null = null;
 
     try {
       await new Promise<void>((resolve, reject) => {
@@ -401,7 +393,7 @@ export function VideoTrimmerModal({
           if (settled) return;
           settled = true;
           window.clearTimeout(loadFallbackTimer);
-          reject(new Error('Impossible de décoder cette vidéo.'));
+          reject(new Error('Impossible de décoder cette vidéo source.'));
         };
         workVideo.onloadeddata = done;
         workVideo.oncanplay = done;
@@ -409,7 +401,9 @@ export function VideoTrimmerModal({
         const loadFallbackTimer = window.setTimeout(done, 4000);
       });
 
-      if (abortEncodingRef.current) return;
+      if (abortEncodingRef.current) {
+        return { ok: false, reason: 'error', detail: 'Annulé' };
+      }
 
       // Seek to startSec and wait for the decoded frame
       await new Promise<void>((resolve) => {
@@ -429,12 +423,15 @@ export function VideoTrimmerModal({
         const seekTimer = window.setTimeout(finish, 2000);
       });
 
-      if (abortEncodingRef.current) return;
+      if (abortEncodingRef.current) {
+        return { ok: false, reason: 'error', detail: 'Annulé' };
+      }
 
       const srcW = workVideo.videoWidth || previewVideoRef.current?.videoWidth || 720;
       const srcH = workVideo.videoHeight || previewVideoRef.current?.videoHeight || 1280;
-      const maxLongSide =
+      const baseLongSide =
         clipDur <= 15 ? 480 : clipDur <= 30 ? 400 : clipDur <= 45 ? 340 : 300;
+      const maxLongSide = Math.max(240, Math.round(baseLongSide * (bitrateScale < 1 ? 0.85 : 1)));
       const scale = Math.min(1, maxLongSide / Math.max(srcW, srcH));
       const outW = Math.max(160, Math.round((srcW * scale) / 2) * 2);
       const outH = Math.max(160, Math.round((srcH * scale) / 2) * 2);
@@ -444,13 +441,13 @@ export function VideoTrimmerModal({
       canvas.height = outH;
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
       if (!ctx) {
-        throw new Error('Impossible d’initialiser le moteur vidéo.');
+        return { ok: false, reason: 'error', detail: 'Canvas indisponible' };
       }
 
-      // Start playback first (muted so browsers never block frame decoding)
+      // Always warm up muted so Chrome/Android decodes real video frames reliably
+      workVideo.muted = true;
       await workVideo.play().catch(() => {});
 
-      // Wait briefly until at least one real frame is ready before starting MediaRecorder
       let posterUrl: string | undefined = previewPoster;
       let nonBlackFrames = 0;
       let totalFramesDrawn = 0;
@@ -482,14 +479,21 @@ export function VideoTrimmerModal({
         await new Promise((r) => window.setTimeout(r, 60));
       }
 
-      if (abortEncodingRef.current) return;
+      if (abortEncodingRef.current) {
+        return { ok: false, reason: 'error', detail: 'Annulé' };
+      }
 
-      const targetFps = clipDur <= 20 ? 22 : clipDur <= 40 ? 18 : 14;
+      const targetFps = clipDur <= 20 ? 20 : clipDur <= 40 ? 16 : 14;
       const canvasStream = canvas.captureStream(targetFps);
-      const outputTracks: MediaStreamTrack[] = [...canvasStream.getVideoTracks()];
+      const canvasVideoTrack = canvasStream.getVideoTracks()[0] as
+        | (MediaStreamTrack & { requestFrame?: () => void })
+        | undefined;
+      const outputTracks: MediaStreamTrack[] = canvasVideoTrack ? [canvasVideoTrack] : [];
+      if (outputTracks.length === 0) {
+        return { ok: false, reason: 'error', detail: 'Piste vidéo indisponible' };
+      }
 
-      // Capture audio track when requested (never let audio capture block video)
-      if (includeAudio) {
+      if (plan.withAudio) {
         try {
           const capVideo = workVideo as HTMLVideoElement & {
             captureStream?: () => MediaStream;
@@ -498,20 +502,24 @@ export function VideoTrimmerModal({
           const mediaStream =
             capVideo.captureStream?.() ?? capVideo.mozCaptureStream?.() ?? null;
           if (mediaStream) {
-            const audioTracks = mediaStream.getAudioTracks();
-            if (audioTracks.length > 0) {
+            const liveAudio = mediaStream
+              .getAudioTracks()
+              .find((t) => t.readyState === 'live' && t.enabled);
+            if (liveAudio) {
               workVideo.muted = false;
-              outputTracks.push(audioTracks[0]);
+              outputTracks.push(liveAudio);
             }
           } else if (typeof AudioContext !== 'undefined') {
             audioCtx = new AudioContext();
             const srcNode = audioCtx.createMediaElementSource(workVideo);
             const destNode = audioCtx.createMediaStreamDestination();
             srcNode.connect(destNode);
-            const tracks = destNode.stream.getAudioTracks();
-            if (tracks.length > 0) {
+            const liveAudio = destNode.stream
+              .getAudioTracks()
+              .find((t) => t.readyState === 'live' && t.enabled);
+            if (liveAudio) {
               workVideo.muted = false;
-              outputTracks.push(tracks[0]);
+              outputTracks.push(liveAudio);
             }
           }
         } catch {
@@ -519,46 +527,70 @@ export function VideoTrimmerModal({
         }
       }
 
-      const combinedStream = new MediaStream(outputTracks);
-      // Compute target binary byte budget strictly from maxDataUrlChars (accounting for 4/3 Base64 overhead + container framing margin)
+      combinedStream = new MediaStream(outputTracks);
       const targetMaxBinaryBytes = Math.max(
         140 * 1024,
-        Math.min(475 * 1024, Math.floor(maxDataUrlChars * 0.72 * 0.9))
+        Math.min(475 * 1024, Math.floor(maxDataUrlChars * 0.72 * 0.88 * bitrateScale))
       );
       const targetTotalBitsPerSec = Math.floor((targetMaxBinaryBytes * 8) / Math.max(1, clipDur));
-      const audioBps =
-        outputTracks.length > 1
-          ? Math.min(20000, Math.floor(targetTotalBitsPerSec * 0.2))
-          : 0;
-      const videoBps = Math.max(48000, Math.min(360000, targetTotalBitsPerSec - audioBps));
+      const hasAudioTrack = outputTracks.length > 1;
+      const audioBps = hasAudioTrack
+        ? Math.min(20000, Math.floor(targetTotalBitsPerSec * 0.2))
+        : 0;
+      const videoBps = Math.max(
+        clipDur <= 35 ? 80000 : 56000,
+        Math.min(360000, targetTotalBitsPerSec - audioBps)
+      );
 
       const chunks: Blob[] = [];
       const recorderOptions: MediaRecorderOptions = {
-        mimeType,
+        ...(plan.mimeType ? { mimeType: plan.mimeType } : {}),
         videoBitsPerSecond: videoBps,
         ...(audioBps > 0 ? { audioBitsPerSecond: audioBps } : {}),
       };
-      const recorder = new MediaRecorder(combinedStream, recorderOptions);
+      let recorder: MediaRecorder;
+      try {
+        recorder = new MediaRecorder(combinedStream, recorderOptions);
+      } catch {
+        recorder = plan.mimeType
+          ? new MediaRecorder(combinedStream, { mimeType: plan.mimeType })
+          : new MediaRecorder(combinedStream);
+      }
+
       recorder.ondataavailable = (ev) => {
         if (ev.data && ev.data.size > 0) {
           chunks.push(ev.data);
         }
       };
 
+      const detectedRecorderMime = plan.mimeType || recorder.mimeType || 'video/webm';
+      const fallbackSubtype = inferBaseVideoSubtype(detectedRecorderMime);
+      const cleanBlobMime = `video/${fallbackSubtype}`;
+
       const recordingDone = new Promise<Blob>((resolve, reject) => {
         recorder.onstop = () => {
-          resolve(new Blob(chunks, { type: mimeType }));
+          resolve(new Blob(chunks, { type: cleanBlobMime }));
         };
         recorder.onerror = () => {
           reject(new Error('Échec pendant la découpe vidéo.'));
         };
       });
 
+      let stopped = false;
+      let startedAtMs = 0;
       const stopRecordingCleanly = () => {
+        if (stopped) return;
+        stopped = true;
         window.clearTimeout(safetyStopTimer);
+        window.clearInterval(pumpIntervalId);
         window.cancelAnimationFrame(rafId);
         workVideo.pause();
         if (recorder.state !== 'inactive') {
+          try {
+            recorder.requestData?.();
+          } catch {
+            // ignore
+          }
           try {
             recorder.stop();
           } catch {
@@ -573,15 +605,19 @@ export function VideoTrimmerModal({
 
       safetyStopTimer = window.setTimeout(
         stopRecordingCleanly,
-        Math.max(4000, Math.round((clipDur + 5) * 1000))
+        Math.max(4500, Math.round((clipDur + 5) * 1000))
       );
 
-      // Re-seek cleanly to startSec only if playback drifted far past it during warm-up
       if (workVideo.currentTime > startSec + 1.0) {
         workVideo.currentTime = startSec;
       }
 
+      // Draw one clean frame right as recording begins
+      drawCurrentFrame();
+      startedAtMs = Date.now();
       recorder.start(250);
+      canvasVideoTrack?.requestFrame?.();
+
       if (workVideo.paused) {
         await workVideo.play().catch(() => {
           workVideo.muted = true;
@@ -593,44 +629,189 @@ export function VideoTrimmerModal({
         Number.isFinite(workVideo.duration) && workVideo.duration > 0
           ? workVideo.duration
           : endSec;
-      const targetStopSec = Math.min(endSec, Math.max(startSec + 0.4, validWorkDuration - 0.04));
+      const targetStopSec = Math.min(endSec, Math.max(startSec + 0.5, validWorkDuration - 0.04));
 
-      const drawTick = () => {
+      const pumpFrame = () => {
+        if (stopped) return;
         if (abortEncodingRef.current) {
           stopRecordingCleanly();
           return;
         }
         drawCurrentFrame();
+        canvasVideoTrack?.requestFrame?.();
         const elapsed = Math.max(0, workVideo.currentTime - startSec);
         const ratio = Math.max(0, Math.min(1, elapsed / clipDur));
-        setProgressPct(Math.max(4, Math.min(96, Math.round(ratio * 96))));
-        if (workVideo.currentTime >= targetStopSec || workVideo.ended) {
+        setProgressPct(Math.max(4, Math.min(92, Math.round(ratio * 92))));
+        const recordedMs = Date.now() - startedAtMs;
+        if ((workVideo.currentTime >= targetStopSec || workVideo.ended) && recordedMs >= 450) {
           stopRecordingCleanly();
-          return;
         }
-        rafId = window.requestAnimationFrame(drawTick);
+      };
+
+      pumpIntervalId = window.setInterval(pumpFrame, Math.max(33, Math.round(1000 / targetFps)));
+      const drawTick = () => {
+        if (stopped) return;
+        pumpFrame();
+        if (!stopped) {
+          rafId = window.requestAnimationFrame(drawTick);
+        }
       };
       rafId = window.requestAnimationFrame(drawTick);
 
       const blob = await recordingDone;
       window.clearTimeout(safetyStopTimer);
+      window.clearInterval(pumpIntervalId);
       window.cancelAnimationFrame(rafId);
       combinedStream.getTracks().forEach((t) => t.stop());
 
+      if (abortEncodingRef.current) {
+        return { ok: false, reason: 'error', detail: 'Annulé' };
+      }
+
+      if (totalFramesDrawn === 0 || nonBlackFrames === 0 || blob.size < 2048) {
+        return {
+          ok: false,
+          reason: 'unplayable',
+          detail: `${plan.label} (${totalFramesDrawn} img, ${Math.round(blob.size / 1024)} Ko)`,
+        };
+      }
+
+      const dataUrl = await readBlobAsNormalizedVideoDataUrl(blob, fallbackSubtype);
+      if (dataUrl.length > maxDataUrlChars) {
+        return {
+          ok: false,
+          reason: 'too-large',
+          detail: `Taille excessive`,
+          sizeKb: Math.round(blob.size / 1024),
+        };
+      }
+
+      setProgressPct(96);
+      const probe = await probeVideoDataUrlPlayable(dataUrl, 3000);
+      if (!probe.ok) {
+        return {
+          ok: false,
+          reason: 'unplayable',
+          detail: `${plan.label} · code ${probe.errorCode}`,
+        };
+      }
+
+      return { ok: true, dataUrl, posterUrl };
+    } catch (err) {
+      return {
+        ok: false,
+        reason: 'error',
+        detail: err instanceof Error ? err.message : 'Erreur d’encodage',
+      };
+    } finally {
+      window.clearTimeout(safetyStopTimer);
+      window.clearInterval(pumpIntervalId);
+      window.cancelAnimationFrame(rafId);
+      if (combinedStream) {
+        combinedStream.getTracks().forEach((t) => t.stop());
+      }
+      workVideo.onended = null;
+      workVideo.onseeked = null;
+      workVideo.onloadeddata = null;
+      workVideo.oncanplay = null;
+      workVideo.onerror = null;
+      workVideo.pause();
+      workVideo.removeAttribute('src');
+      try {
+        workVideo.load();
+      } catch {
+        // ignore
+      }
+      if (workVideo.parentNode) {
+        workVideo.parentNode.removeChild(workVideo);
+      }
+      if (audioCtx) {
+        void audioCtx.close().catch(() => {});
+      }
+    }
+  };
+
+  const handleConfirmTrim = async () => {
+    setErrorMsg(null);
+    abortEncodingRef.current = false;
+
+    const previewPoster = capturePosterFromVideoElement(previewVideoRef.current);
+
+    const clipDur = Math.max(1, endSec - startSec);
+    const fullUntrimmed =
+      startSec <= 0.25 &&
+      endSec >= sourceDurationSec - 0.25 &&
+      clipDur <= maxDurationSec &&
+      file.size <= 510 * 1024;
+
+    if (fullUntrimmed) {
+      setEncoding(true);
+      setProgressPct(60);
+      try {
+        const directUrl = await readBlobAsNormalizedVideoDataUrl(
+          file,
+          inferBaseVideoSubtype(file.type || file.name)
+        );
+        if (directUrl.length <= maxDataUrlChars) {
+          const directProbe = await probeVideoDataUrlPlayable(directUrl, 3000);
+          if (directProbe.ok) {
+            setProgressPct(100);
+            onConfirm({
+              dataUrl: directUrl,
+              durationSec: Math.max(1, Math.min(maxDurationSec, Math.round(clipDur))),
+              posterUrl: previewPoster,
+            });
+            return;
+          }
+        }
+      } catch {
+        // Fall back to verified canvas transcode below
+      }
+    }
+
+    if (typeof MediaRecorder === 'undefined') {
+      setEncoding(false);
+      setErrorMsg(
+        'Votre navigateur ne prend pas en charge la découpe vidéo directe. Choisissez un extrait plus léger.'
+      );
+      return;
+    }
+
+    const plans = buildRecorderAttemptPlans(includeAudio);
+    if (plans.length === 0) {
+      setEncoding(false);
+      setErrorMsg('Format vidéo non compatible avec la découpe sur ce navigateur.');
+      return;
+    }
+
+    setEncoding(true);
+    setProgressPct(2);
+
+    if (previewVideoRef.current) {
+      previewVideoRef.current.pause();
+      setPreviewPlaying(false);
+    }
+
+    let lastDetail = '';
+    for (let i = 0; i < plans.length; i += 1) {
+      if (abortEncodingRef.current) return;
+      const plan = plans[i];
+      setProgressPct(i === 0 ? 4 : 10);
+      const result = await runSingleTranscodeAttempt(plan, clipDur, previewPoster, 1);
       if (abortEncodingRef.current) return;
 
-      if (totalFramesDrawn === 0 || nonBlackFrames === 0) {
-        setErrorMsg(
-          'Impossible de lire les images de cette vidéo pendant la découpe (écran noir). Essayez une vidéo MP4 ou activez un navigateur récent.'
-        );
-        setEncoding(false);
-        setProgressPct(0);
+      if (result.ok) {
+        setProgressPct(100);
+        onConfirm({
+          dataUrl: result.dataUrl,
+          durationSec: roundedSelectedDurationSec,
+          posterUrl: result.posterUrl,
+        });
         return;
       }
 
-      const dataUrl = await readBlobAsNormalizedVideoDataUrl(blob);
-      if (dataUrl.length > maxDataUrlChars) {
-        const estimatedKb = Math.round(blob.size / 1024);
+      if (result.reason === 'too-large') {
+        const estimatedKb = result.sizeKb ?? 0;
         setErrorMsg(
           `Cet extrait fait encore ~${estimatedKb} Ko. Sélectionnez une durée recommandée plus courte (ex. 15s ou 30s) puis réessayez.`
         );
@@ -639,40 +820,14 @@ export function VideoTrimmerModal({
         return;
       }
 
-      setProgressPct(100);
-      onConfirm({
-        dataUrl,
-        durationSec: roundedSelectedDurationSec,
-        posterUrl,
-      });
-    } catch (err) {
-      if (!abortEncodingRef.current) {
-        setErrorMsg(
-          err instanceof Error
-            ? err.message
-            : 'Impossible de découper cette vidéo sur cet appareil.'
-        );
-      }
-      setEncoding(false);
-      setProgressPct(0);
-    } finally {
-      window.clearTimeout(safetyStopTimer);
-      window.cancelAnimationFrame(rafId);
-      workVideo.onended = null;
-      workVideo.onseeked = null;
-      workVideo.onloadeddata = null;
-      workVideo.oncanplay = null;
-      workVideo.onerror = null;
-      workVideo.pause();
-      workVideo.removeAttribute('src');
-      workVideo.load();
-      if (workVideo.parentNode) {
-        workVideo.parentNode.removeChild(workVideo);
-      }
-      if (audioCtx) {
-        void audioCtx.close().catch(() => {});
-      }
+      lastDetail = result.detail;
     }
+
+    setErrorMsg(
+      `Impossible de préparer une vidéo lisible sur cet appareil${lastDetail ? ` (${lastDetail})` : ''}. Essayez un extrait MP4 plus court (15s).`
+    );
+    setEncoding(false);
+    setProgressPct(0);
   };
 
   const progressInWindowPct =

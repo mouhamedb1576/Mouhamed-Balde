@@ -65,7 +65,11 @@ import {
   StoryStickerOverlay,
 } from './StoryStickerOverlay';
 import { StoryYouTubePicker, type StoryMusicValue } from './StoryYouTubePicker';
-import { createBlobUrlFromDataUrl } from '../utils/videoDataUrl';
+import {
+  createBlobUrlFromDataUrl,
+  getVideoMimeSubtype,
+  probeVideoDataUrlPlayable,
+} from '../utils/videoDataUrl';
 import { VideoTrimmerModal } from './VideoTrimmerModal';
 
 export interface StoryPublishPayload {
@@ -211,6 +215,7 @@ export function StoryCreatorModal({
   const [previewMuted, setPreviewMuted] = useState(false);
   const [previewVideoPaused, setPreviewVideoPaused] = useState(false);
   const [previewVideoError, setPreviewVideoError] = useState(false);
+  const [previewVideoErrorDetail, setPreviewVideoErrorDetail] = useState('');
   const [previewForceRawVideo, setPreviewForceRawVideo] = useState(false);
   const [previewTool, setPreviewTool] = useState<'none' | 'text' | 'music' | 'layout'>('none');
 
@@ -228,8 +233,8 @@ export function StoryCreatorModal({
   const [textPosY, setTextPosY] = useState(0.48);
 
   const [videoDataUrl, setVideoDataUrl] = useState('');
-  const [videoPosterUrl, setVideoPosterUrl] = useState('');
   const [videoBlobPreviewUrl, setVideoBlobPreviewUrl] = useState('');
+  const [videoPosterUrl, setVideoPosterUrl] = useState('');
   const [videoHttpsInput, setVideoHttpsInput] = useState('');
   const [videoDurationSec, setVideoDurationSec] = useState(0);
   const [rawVideoFile, setRawVideoFile] = useState<File | null>(null);
@@ -306,9 +311,10 @@ export function StoryCreatorModal({
     setDetectedSources({ photo: false, video: false, text: false });
   }, [open]);
 
-  // Decode data:video/... URLs into a lightweight blob: URL so Android Chrome plays previews reliably
+  // Decode data:video/... URLs inside useEffect so React StrictMode never revokes a reused blob URL
   useEffect(() => {
     setPreviewVideoError(false);
+    setPreviewVideoErrorDetail('');
     setPreviewVideoPaused(false);
     setPreviewForceRawVideo(false);
     if (!videoDataUrl) {
@@ -428,9 +434,11 @@ export function StoryCreatorModal({
 
   const selectedRoom = selectableRooms.find((r) => r.id === selectedRoomId) ?? null;
   const activeVideoUrl = videoDataUrl || videoHttpsInput.trim();
-  const effectiveVideoPreviewSrc = previewForceRawVideo
-    ? activeVideoUrl
-    : videoBlobPreviewUrl || activeVideoUrl;
+  const effectiveVideoPreviewSrc = videoDataUrl
+    ? previewForceRawVideo
+      ? videoDataUrl
+      : videoBlobPreviewUrl
+    : activeVideoUrl;
   const currentBg = STORY_BG_STYLES[bgStyle];
 
   const focusFloatingTextInput = () => {
@@ -550,11 +558,17 @@ export function StoryCreatorModal({
         return;
       }
 
+      const directProbe = await probeVideoDataUrlPlayable(dataUrl, 3000);
+      if (!directProbe.ok) {
+        setPendingVideoTrimFile(file);
+        return;
+      }
+
       setStoryType('video');
       setVideoDataUrl(dataUrl);
       setVideoPosterUrl('');
       setVideoHttpsInput('');
-      setVideoDurationSec(duration || 15);
+      setVideoDurationSec(duration || Math.round(directProbe.duration) || 15);
       setDetectedSources((prev) => ({ ...prev, video: false }));
     } catch {
       // Fall back to interactive trimmer instead of quitting
@@ -1100,6 +1114,7 @@ export function StoryCreatorModal({
                     className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none"
                   />
                 )}
+                {effectiveVideoPreviewSrc && (
                 <video
                   key={effectiveVideoPreviewSrc}
                   ref={previewVideoElRef}
@@ -1128,15 +1143,21 @@ export function StoryCreatorModal({
                   }}
                   onPlay={() => setPreviewVideoPaused(false)}
                   onPause={() => setPreviewVideoPaused(true)}
-                  onError={() => {
+                  onError={(e) => {
                     if (!previewForceRawVideo && videoBlobPreviewUrl && activeVideoUrl) {
                       setPreviewForceRawVideo(true);
                       return;
                     }
+                    const errCode = e.currentTarget.error?.code;
+                    const subtype = getVideoMimeSubtype(activeVideoUrl) || 'vidéo';
+                    setPreviewVideoErrorDetail(
+                      errCode ? `${subtype} · code ${errCode}` : subtype
+                    );
                     setPreviewVideoError(true);
                     setPreviewVideoPaused(true);
                   }}
                 />
+                )}
                 {previewVideoPaused && !previewVideoError && (
                   <button
                     type="button"
@@ -1165,9 +1186,16 @@ export function StoryCreatorModal({
                     onClick={(e) => e.stopPropagation()}
                     className="absolute inset-x-4 top-1/2 -translate-y-1/2 z-30 p-3.5 rounded-2xl bg-black/85 border border-white/20 text-center space-y-2.5 text-white"
                   >
-                    <p className="text-xs font-medium">
-                      Aperçu vidéo illisible sur cet appareil.
-                    </p>
+                    <div className="space-y-1">
+                      <p className="text-xs font-medium">
+                        Aperçu vidéo illisible sur cet appareil.
+                      </p>
+                      {previewVideoErrorDetail && (
+                        <p className="text-[10.5px] text-white/65">
+                          Format détecté : {previewVideoErrorDetail}
+                        </p>
+                      )}
+                    </div>
                     {rawVideoFile && (
                       <button
                         type="button"
@@ -1667,9 +1695,14 @@ export function StoryCreatorModal({
                 </button>
                 <button
                   type="button"
-                  disabled={submitting || processingMedia || analyzingMedia}
+                  disabled={
+                    submitting ||
+                    processingMedia ||
+                    analyzingMedia ||
+                    (storyType === 'video' && previewVideoError)
+                  }
                   onClick={() => void handleFinalPublish()}
-                  className="flex-1 min-h-[46px] px-5 rounded-2xl bg-[#25D366] hover:bg-[#1EBE5D] text-[#052311] text-sm font-bold inline-flex items-center justify-center gap-2 shadow-lg cursor-pointer disabled:opacity-60"
+                  className="flex-1 min-h-[46px] px-5 rounded-2xl bg-[#25D366] hover:bg-[#1EBE5D] text-[#052311] text-sm font-bold inline-flex items-center justify-center gap-2 shadow-lg cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {submitting || analyzingMedia ? (
                     <>
@@ -2222,17 +2255,27 @@ export function StoryCreatorModal({
 
                   {activeVideoUrl ? (
                     <div className="col-span-2 relative aspect-[3/2] rounded-xl overflow-hidden bg-black border border-lk-border">
-                      <video
-                        key={effectiveVideoPreviewSrc}
-                        src={effectiveVideoPreviewSrc}
-                        poster={videoPosterUrl || undefined}
-                        className="w-full h-full object-cover"
-                        autoPlay
-                        muted
-                        loop
-                        playsInline
-                        preload="auto"
-                      />
+                      {videoPosterUrl && (
+                        <img
+                          src={videoPosterUrl}
+                          alt=""
+                          aria-hidden="true"
+                          className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none"
+                        />
+                      )}
+                      {effectiveVideoPreviewSrc && (
+                        <video
+                          key={effectiveVideoPreviewSrc}
+                          src={effectiveVideoPreviewSrc}
+                          poster={videoPosterUrl || undefined}
+                          className="relative w-full h-full object-cover"
+                          autoPlay
+                          muted
+                          loop
+                          playsInline
+                          preload="auto"
+                        />
+                      )}
                       {caption.trim().length > 0 && (() => {
                         const styled = getStoryTextTypographyStyle(
                           textFont,
