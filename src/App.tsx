@@ -4884,9 +4884,9 @@ export default function App() {
   const swUpdateBanner = pendingSwUpdate ? (
     <div
       role="status"
-      className="fixed bottom-[72px] md:bottom-12 right-4 z-50 flex items-center gap-3 rounded-xl bg-[#0F4C3A] px-4 py-2.5 text-xs font-medium text-white shadow-xl border border-[#1E6E56]"
+      className="fixed bottom-[76px] md:bottom-6 right-4 z-[95] flex items-center gap-3 rounded-xl bg-[#0F4C3A] px-4 py-2.5 text-xs font-medium text-white shadow-xl border border-[#FDE68A]/35"
     >
-      <span>Nouvelle version disponible</span>
+      <span>Mise à jour disponible</span>
       <button
         type="button"
         onClick={() => {

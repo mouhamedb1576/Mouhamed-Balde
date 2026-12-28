@@ -37,6 +37,7 @@ import {
   MapPin,
   MessageCircle,
   MessageSquare,
+  MessageSquareText,
   Mic,
   Paperclip,
   Pause,
@@ -78,6 +79,7 @@ import {
 } from '../utils/chatMedia';
 import { compressImageFile } from '../utils/media';
 import {
+  buildAdminLandlordTemplates,
   buildAdminToLandlordChatMessage,
   buildCoordinatorContactUrl,
   buildFullListingMessage,
@@ -586,6 +588,7 @@ export function DirectChatSection({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showAttachMenu, setShowAttachMenu] = useState(false);
   const [showStickerPicker, setShowStickerPicker] = useState(false);
+  const [showTemplatesPicker, setShowTemplatesPicker] = useState(false);
   const [lightboxImage, setLightboxImage] = useState<{ url: string; name: string } | null>(null);
   const [cameraModalMode, setCameraModalMode] = useState<CameraCaptureMode | null>(null);
 
@@ -1057,6 +1060,7 @@ export function DirectChatSection({
   const handleSendSticker = async (stickerId: string, label: string, emoji: string) => {
     setShowStickerPicker(false);
     setShowAttachMenu(false);
+    setShowTemplatesPicker(false);
     await commitChatMessage({
       text: `${emoji} ${label}`,
       messageType: 'sticker',
@@ -2206,6 +2210,82 @@ export function DirectChatSection({
                 className="hidden"
               />
 
+              {/* Admin-only Landlord Quick Message Templates Tray */}
+              {isAdmin && showTemplatesPicker && (() => {
+                const targetOwnerName =
+                  activeConversation?.userName ||
+                  (adminTargetOwner?.ownerUid === activeConversationId
+                    ? adminTargetOwner.ownerName
+                    : '');
+                const targetRoomTitle =
+                  activeConversation?.lastRoomTitle || contextRoom?.title || '';
+                const templates = buildAdminLandlordTemplates(
+                  targetOwnerName,
+                  targetRoomTitle
+                );
+                return (
+                  <div className="p-2.5 border-t border-lk-border bg-lk-surface-soft">
+                    <div className="flex items-center justify-between px-1 mb-2">
+                      <span className="text-[11px] font-semibold text-lk-ink inline-flex items-center gap-1.5">
+                        <MessageSquareText className="w-3.5 h-3.5 text-lk-accent" aria-hidden="true" />
+                        <span>Modèles rapides (bailleurs)</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowTemplatesPicker(false)}
+                        aria-label="Fermer les modèles"
+                        className="p-0.5 text-lk-ink-muted hover:text-lk-ink cursor-pointer"
+                      >
+                        <X className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                    <div className="space-y-2 max-h-56 overflow-y-auto pr-0.5">
+                      {templates.map((tpl) => (
+                        <div
+                          key={tpl.id}
+                          className="p-2.5 rounded-xl border border-lk-border bg-lk-surface space-y-2"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-bold text-lk-accent">
+                              {tpl.label}
+                            </span>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                disabled={sending}
+                                onClick={() => {
+                                  setDraft(tpl.text);
+                                  setShowTemplatesPicker(false);
+                                  window.setTimeout(() => inputRef.current?.focus(), 20);
+                                }}
+                                className="min-h-[28px] px-2.5 rounded-lg bg-lk-track hover:bg-lk-track-hover border border-lk-border text-[11px] font-semibold text-lk-ink cursor-pointer"
+                              >
+                                Modifier
+                              </button>
+                              <button
+                                type="button"
+                                disabled={sending}
+                                onClick={() => {
+                                  setShowTemplatesPicker(false);
+                                  void sendMessageText(tpl.text);
+                                }}
+                                className="min-h-[28px] px-2.5 rounded-lg bg-lk-primary hover:bg-lk-primary-hover text-[11px] font-semibold text-white inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                              >
+                                <Send className="w-3 h-3" aria-hidden="true" />
+                                <span>Envoyer</span>
+                              </button>
+                            </div>
+                          </div>
+                          <p className="text-[11.5px] text-lk-ink-muted leading-snug">
+                            {tpl.text}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
+
               {/* Sticker Picker Tray */}
               {showStickerPicker && (
                 <div className="p-2.5 border-t border-lk-border bg-lk-surface-soft">
@@ -2341,6 +2421,7 @@ export function DirectChatSection({
                     disabled={sending}
                     onClick={() => {
                       setShowStickerPicker(false);
+                      setShowTemplatesPicker(false);
                       setShowAttachMenu((v) => !v);
                     }}
                     aria-label="Joindre une photo, document ou vidéo"
@@ -2358,6 +2439,7 @@ export function DirectChatSection({
                     disabled={sending}
                     onClick={() => {
                       setShowAttachMenu(false);
+                      setShowTemplatesPicker(false);
                       setShowStickerPicker((v) => !v);
                     }}
                     aria-label="Choisir un sticker"
@@ -2370,6 +2452,26 @@ export function DirectChatSection({
                   >
                     <Smile className="w-4 h-4" aria-hidden="true" />
                   </button>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      disabled={sending}
+                      onClick={() => {
+                        setShowAttachMenu(false);
+                        setShowStickerPicker(false);
+                        setShowTemplatesPicker((v) => !v);
+                      }}
+                      aria-label="Modèles de messages rapides pour bailleurs"
+                      title="Modèles de messages"
+                      className={`min-w-[40px] min-h-[44px] inline-flex items-center justify-center rounded-xl border transition-colors cursor-pointer shrink-0 ${
+                        showTemplatesPicker
+                          ? 'bg-lk-accent-tint/15 border-lk-accent-line/40 text-lk-accent'
+                          : 'bg-lk-surface-soft border-lk-border text-lk-ink-muted hover:text-lk-ink'
+                      }`}
+                    >
+                      <MessageSquareText className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  )}
                   <textarea
                     ref={inputRef}
                     rows={1}

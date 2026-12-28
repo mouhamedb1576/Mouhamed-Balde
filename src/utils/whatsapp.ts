@@ -254,6 +254,52 @@ export function buildAdminToLandlordChatMessage(room: Room, appUrl?: string): st
   });
 }
 
+export interface AdminLandlordTemplate {
+  id: string;
+  label: string;
+  text: string;
+}
+
+/**
+ * Admin-only reusable quick-reply templates for coordinating visits with landlords in Direct Chat.
+ */
+export function buildAdminLandlordTemplates(
+  ownerName?: string,
+  roomTitle?: string
+): AdminLandlordTemplate[] {
+  const cleanName = (ownerName || '').trim();
+  const safeName =
+    cleanName && cleanName.toLowerCase() !== 'membre' ? cleanName : '';
+  const greeting = safeName ? `Bonjour ${safeName}` : 'Bonjour';
+  const cleanRoom = (roomTitle || '').trim();
+  const roomPart = cleanRoom ? ` de « ${cleanRoom} »` : '';
+  const propertyRef = cleanRoom ? `« ${cleanRoom} »` : 'votre logement';
+  const propertySubject = cleanRoom ? `« ${cleanRoom} »` : 'Votre logement';
+
+  return [
+    {
+      id: 'dispo_visite',
+      label: 'Dispo visite',
+      text: `${greeting}, si vous êtes disponible pour une visite${roomPart}, merci de me faire signe ici dans le chat, sur WhatsApp ou par appel direct au ${COORDINATOR_WHATSAPP_DISPLAY}. Merci d’avance !`,
+    },
+    {
+      id: 'client_interesse',
+      label: 'Client intéressé',
+      text: `${greeting}, une personne est intéressée par ${propertyRef}. Pouvez-vous me confirmer s’il est toujours disponible ? Merci de me répondre ici, sur WhatsApp ou par appel au ${COORDINATOR_WHATSAPP_DISPLAY}.`,
+    },
+    {
+      id: 'confirmation_visite',
+      label: 'Confirmation visite',
+      text: `${greeting}, je reviens vers vous pour confirmer votre disponibilité pour la visite${roomPart}. En cas d’empêchement, merci de me prévenir ici ou au ${COORDINATOR_WHATSAPP_DISPLAY}.`,
+    },
+    {
+      id: 'toujours_libre',
+      label: 'Toujours libre ?',
+      text: `${greeting}, ${propertySubject} est-il toujours libre ? Si oui, faites-moi signe ici, sur WhatsApp ou par appel direct au ${COORDINATOR_WHATSAPP_DISPLAY} pour organiser la suite.`,
+    },
+  ];
+}
+
 /**
  * Generates a WhatsApp link targeting the USER'S OWN WhatsApp number (never 779385243)
  * so they send/confirm their 6-digit verification code on their own WhatsApp account.
