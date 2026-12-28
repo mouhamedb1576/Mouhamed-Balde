@@ -15,6 +15,7 @@ import {
   Music2,
   Palette,
   Pencil,
+  Play,
   Plus,
   Scissors,
   Send,
@@ -227,6 +228,8 @@ export function StoryCreatorModal({
   // Interactive 9:16 Stage Preview before final publication
   const [showTikTokPreview, setShowTikTokPreview] = useState(false);
   const [previewMuted, setPreviewMuted] = useState(false);
+  const [previewVideoPaused, setPreviewVideoPaused] = useState(false);
+  const [previewVideoError, setPreviewVideoError] = useState(false);
   const [previewTool, setPreviewTool] = useState<'none' | 'text' | 'music' | 'layout'>('none');
 
   // Draggable & Customizable Music Sticker
@@ -274,6 +277,7 @@ export function StoryCreatorModal({
   const videoInputRef = useRef<HTMLInputElement | null>(null);
   const cameraVideoInputRef = useRef<HTMLInputElement | null>(null);
   const previewYtIframeRef = useRef<HTMLIFrameElement | null>(null);
+  const previewVideoElRef = useRef<HTMLVideoElement | null>(null);
   const previewStageRef = useRef<HTMLDivElement | null>(null);
   const captionInputRef = useRef<HTMLTextAreaElement | null>(null);
   const verifiedMediaSignaturesRef = useRef<Set<string>>(new Set());
@@ -322,6 +326,8 @@ export function StoryCreatorModal({
 
   // Decode data:video/... URLs into a lightweight blob: URL so Android Chrome plays previews reliably
   useEffect(() => {
+    setPreviewVideoError(false);
+    setPreviewVideoPaused(false);
     if (!videoDataUrl) {
       setVideoBlobPreviewUrl('');
       return;
@@ -809,7 +815,8 @@ export function StoryCreatorModal({
       if (storyType !== 'text' && textPosY === 0.48 && !caption.trim()) {
         setTextPosY(0.56);
       }
-      setPreviewMuted(false);
+      setPreviewVideoError(false);
+      setPreviewVideoPaused(false);
       setPreviewTool('none');
       setShowTikTokPreview(true);
     } catch (err) {
@@ -1098,16 +1105,95 @@ export function StoryCreatorModal({
             )}
 
             {storyType === 'video' && activeVideoUrl && (
-              <video
-                src={effectiveVideoPreviewSrc}
-                poster={videoPosterUrl || undefined}
-                className="absolute inset-0 w-full h-full object-cover"
-                autoPlay
-                loop
-                playsInline
-                preload="auto"
-                muted={previewMuted}
-              />
+              <>
+                {videoPosterUrl && (
+                  <img
+                    src={videoPosterUrl}
+                    alt=""
+                    aria-hidden="true"
+                    className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none"
+                  />
+                )}
+                <video
+                  key={effectiveVideoPreviewSrc}
+                  ref={previewVideoElRef}
+                  src={effectiveVideoPreviewSrc}
+                  poster={videoPosterUrl || undefined}
+                  className="absolute inset-0 w-full h-full object-cover"
+                  autoPlay
+                  loop
+                  playsInline
+                  preload="auto"
+                  muted={previewMuted}
+                  onLoadedData={(e) => {
+                    setPreviewVideoError(false);
+                    const vid = e.currentTarget;
+                    vid.play().then(() => {
+                      setPreviewVideoPaused(false);
+                    }).catch(() => {
+                      vid.muted = true;
+                      setPreviewMuted(true);
+                      vid.play().then(() => {
+                        setPreviewVideoPaused(false);
+                      }).catch(() => {
+                        setPreviewVideoPaused(true);
+                      });
+                    });
+                  }}
+                  onPlay={() => setPreviewVideoPaused(false)}
+                  onPause={() => setPreviewVideoPaused(true)}
+                  onError={() => {
+                    setPreviewVideoError(true);
+                    setPreviewVideoPaused(true);
+                  }}
+                />
+                {previewVideoPaused && !previewVideoError && (
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      const vid = previewVideoElRef.current;
+                      if (!vid) return;
+                      void vid.play().then(() => {
+                        setPreviewVideoPaused(false);
+                      }).catch(() => {
+                        vid.muted = true;
+                        setPreviewMuted(true);
+                        void vid.play().catch(() => {});
+                      });
+                    }}
+                    aria-label="Lire la vidéo"
+                    className="absolute inset-0 m-auto z-25 w-14 h-14 rounded-full bg-black/65 hover:bg-black/85 border border-white/30 text-white flex items-center justify-center shadow-xl cursor-pointer"
+                  >
+                    <Play className="w-6 h-6 ml-0.5" aria-hidden="true" />
+                  </button>
+                )}
+                {previewVideoError && (
+                  <div
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => e.stopPropagation()}
+                    className="absolute inset-x-4 top-1/2 -translate-y-1/2 z-30 p-3.5 rounded-2xl bg-black/85 border border-white/20 text-center space-y-2.5 text-white"
+                  >
+                    <p className="text-xs font-medium">
+                      Aperçu vidéo illisible sur cet appareil.
+                    </p>
+                    {rawVideoFile && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowTikTokPreview(false);
+                          setPendingVideoTrimFile(rawVideoFile);
+                        }}
+                        className="min-h-[36px] px-4 rounded-xl bg-[#25D366] text-[#052311] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Scissors className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Redécouper la vidéo</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </>
             )}
 
             {/* Background YouTube audio preview */}
