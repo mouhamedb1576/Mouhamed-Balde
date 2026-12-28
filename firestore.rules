@@ -168,7 +168,7 @@ service cloud.firestore {
       data.keys().hasOnly([
         'title', 'category', 'neighborhood', 'locationDetails', 'locationCoords',
         'priceMonthFcfa', 'priceNightFcfa', 'surfaceM2', 'capacity', 'description',
-        'amenities', 'imageUrl', 'galleryUrls', 'videoUrl', 'videoDurationSec',
+        'amenities', 'imageUrl', 'galleryUrls', 'videoUrl', 'videoDurationSec', 'videoMuted',
         'youtubeVideoId', 'youtubeTitle', 'youtubeStartSec', 'youtubeDurationSec',
         'available', 'verifiedOnSite', 'contactName', 'contactPhone',
         'ownerUid', 'ownerName', 'createdAt', 'updatedAt'
@@ -198,6 +198,7 @@ service cloud.firestore {
         data.videoDurationSec >= 0 &&
         data.videoDurationSec <= 300
       )) &&
+      (!('videoMuted' in data) || data.videoMuted is bool) &&
       (!('youtubeVideoId' in data) || (
         data.youtubeVideoId is string &&
         data.youtubeVideoId.size() <= 11 &&
@@ -724,7 +725,7 @@ service cloud.firestore {
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'title', 'category', 'neighborhood', 'locationDetails', 'locationCoords',
                 'priceMonthFcfa', 'priceNightFcfa', 'surfaceM2', 'capacity', 'description',
-                'amenities', 'imageUrl', 'galleryUrls', 'videoUrl', 'videoDurationSec',
+                'amenities', 'imageUrl', 'galleryUrls', 'videoUrl', 'videoDurationSec', 'videoMuted',
                 'youtubeVideoId', 'youtubeTitle', 'youtubeStartSec', 'youtubeDurationSec',
                 'available', 'verifiedOnSite', 'ownerName', 'updatedAt'
               ])
@@ -737,7 +738,7 @@ service cloud.firestore {
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'title', 'category', 'neighborhood', 'locationDetails', 'locationCoords',
                 'priceMonthFcfa', 'priceNightFcfa', 'surfaceM2', 'capacity', 'description',
-                'amenities', 'imageUrl', 'galleryUrls', 'videoUrl', 'videoDurationSec',
+                'amenities', 'imageUrl', 'galleryUrls', 'videoUrl', 'videoDurationSec', 'videoMuted',
                 'youtubeVideoId', 'youtubeTitle', 'youtubeStartSec', 'youtubeDurationSec',
                 'available', 'ownerName', 'updatedAt'
               ])

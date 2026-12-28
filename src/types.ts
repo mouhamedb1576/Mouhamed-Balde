@@ -72,6 +72,7 @@ export interface Room {
   galleryUrls: string[];
   videoUrl?: string;
   videoDurationSec?: number;
+  videoMuted?: boolean;
   youtubeVideoId?: string;
   youtubeTitle?: string;
   youtubeStartSec?: number;

@@ -22,6 +22,8 @@ import {
   Star,
   Trash2,
   Video,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { isUserVerified } from '../firebase';
@@ -218,6 +220,7 @@ export function AdminRoomModal({
   const [roomVideoErrorDetail, setRoomVideoErrorDetail] = useState('');
   const [roomVideoHttpsInput, setRoomVideoHttpsInput] = useState('');
   const [roomVideoDurationSec, setRoomVideoDurationSec] = useState(0);
+  const [roomVideoMuted, setRoomVideoMuted] = useState(false);
   const [rawRoomVideoFile, setRawRoomVideoFile] = useState<File | null>(null);
   const [pendingRoomVideoTrimFile, setPendingRoomVideoTrimFile] = useState<File | null>(null);
   const [processingRoomVideo, setProcessingRoomVideo] = useState(false);
@@ -226,6 +229,7 @@ export function AdminRoomModal({
   const [cameraOpen, setCameraOpen] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const musicSectionRef = useRef<HTMLDivElement | null>(null);
   const cameraFileInputRef = useRef<HTMLInputElement | null>(null);
   const galleryFileInputRef = useRef<HTMLInputElement | null>(null);
   const roomVideoCameraInputRef = useRef<HTMLInputElement | null>(null);
@@ -271,6 +275,7 @@ export function AdminRoomModal({
     setRoomVideoErrorDetail('');
     setRoomVideoHttpsInput('');
     setRoomVideoDurationSec(0);
+    setRoomVideoMuted(false);
     setRawRoomVideoFile(null);
     setPendingRoomVideoTrimFile(null);
     setShowVideoLinkInput(false);
@@ -322,6 +327,7 @@ export function AdminRoomModal({
       setShowVideoLinkInput(false);
     }
     setRoomVideoDurationSec(Math.max(0, Math.min(300, Math.round(target.videoDurationSec || 0))));
+    setRoomVideoMuted(Boolean(target.videoMuted));
     setRawRoomVideoFile(null);
     setPendingRoomVideoTrimFile(null);
     setShowMusicPicker(false);
@@ -686,6 +692,7 @@ export function AdminRoomModal({
           galleryUrls,
           videoUrl: finalVideoUrl,
           videoDurationSec: finalVideoDurationSec,
+          videoMuted: Boolean(finalVideoUrl && roomVideoMuted),
           youtubeVideoId: roomMusic.videoId.trim(),
           youtubeTitle: safeYoutubeTitle,
           youtubeStartSec: 0,
@@ -712,6 +719,7 @@ export function AdminRoomModal({
           galleryUrls,
           videoUrl: finalVideoUrl,
           videoDurationSec: finalVideoDurationSec,
+          videoMuted: Boolean(finalVideoUrl && roomVideoMuted),
           youtubeVideoId: roomMusic.videoId.trim(),
           youtubeTitle: safeYoutubeTitle,
           youtubeStartSec: 0,
@@ -1108,7 +1116,10 @@ export function AdminRoomModal({
 
                 {/* Expandable Song Drawer */}
                 {(showMusicPicker || roomMusic.videoId) && (
-                  <div className="mx-3 mb-2 p-3 rounded-2xl border border-lk-border bg-lk-surface-soft space-y-2.5">
+                  <div
+                    ref={musicSectionRef}
+                    className="mx-3 mb-2 p-3 rounded-2xl border border-lk-border bg-lk-surface-soft space-y-2.5"
+                  >
                     <div className="flex items-center justify-between gap-2">
                       <div className="min-w-0 flex items-center gap-2">
                         <Music2 className="w-4 h-4 text-rose-400 shrink-0" aria-hidden="true" />
@@ -1388,8 +1399,12 @@ export function AdminRoomModal({
                                 src={effectiveRoomVideoSrc}
                                 poster={roomVideoPosterUrl || undefined}
                                 controls
+                                muted={roomVideoMuted}
                                 playsInline
                                 preload="auto"
+                                onVolumeChange={(e) => {
+                                  setRoomVideoMuted(e.currentTarget.muted);
+                                }}
                                 onLoadedData={() => {
                                   setRoomVideoError(false);
                                   setRoomVideoErrorDetail('');
@@ -1461,6 +1476,7 @@ export function AdminRoomModal({
                             setRoomVideoErrorDetail('');
                             setRoomVideoHttpsInput('');
                             setRoomVideoDurationSec(0);
+                            setRoomVideoMuted(false);
                             setRawRoomVideoFile(null);
                           }}
                           aria-label="Retirer la vidéo de l’annonce"
@@ -1469,11 +1485,60 @@ export function AdminRoomModal({
                           <X className="w-4 h-4" aria-hidden="true" />
                         </button>
                       </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setRoomVideoMuted((m) => !m)}
+                          aria-pressed={roomVideoMuted}
+                          className={`min-h-[36px] px-3 rounded-xl border text-[11.5px] font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                            roomVideoMuted
+                              ? 'bg-amber-500/15 border-amber-400/45 text-amber-200'
+                              : 'bg-lk-canvas-alt border-lk-border text-lk-ink hover:bg-lk-track'
+                          }`}
+                        >
+                          {roomVideoMuted ? (
+                            <>
+                              <VolumeX className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                              <span>Son d’origine : Coupé</span>
+                            </>
+                          ) : (
+                            <>
+                              <Volume2 className="w-3.5 h-3.5 shrink-0 text-lk-accent" aria-hidden="true" />
+                              <span>Son d’origine : Activé</span>
+                            </>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowMusicPicker(true);
+                            window.setTimeout(() => {
+                              musicSectionRef.current?.scrollIntoView({
+                                behavior: 'smooth',
+                                block: 'center',
+                              });
+                            }, 80);
+                          }}
+                          className={`min-h-[36px] px-3 rounded-xl border text-[11.5px] font-semibold inline-flex items-center gap-1.5 transition cursor-pointer min-w-0 max-w-full ${
+                            roomMusic.videoId
+                              ? 'bg-lk-accent-tint/15 border-lk-accent-line text-lk-accent'
+                              : 'bg-lk-canvas-alt border-lk-border text-lk-ink hover:bg-lk-track'
+                          }`}
+                        >
+                          <Music2 className="w-3.5 h-3.5 shrink-0 text-rose-400" aria-hidden="true" />
+                          <span className="truncate">
+                            {roomMusic.videoId
+                              ? roomMusic.title || 'Musique YouTube choisie'
+                              : 'Ajouter une musique YouTube'}
+                          </span>
+                        </button>
+                      </div>
                       {!roomVideoError && (
                         <p className="text-[11px] font-medium text-lk-accent flex items-center gap-1.5">
                           <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                           <span>
-                            Vidéo prête ({roomVideoDurationSec || 15} s) — continuez et cliquez sur « Publier l’annonce ».
+                            Vidéo prête ({roomVideoDurationSec || 15} s)
+                            {roomVideoMuted ? ' · son d’origine coupé' : ''} — continuez et cliquez sur « Publier l’annonce ».
                           </span>
                         </p>
                       )}
@@ -1901,7 +1966,7 @@ export function AdminRoomModal({
           recommendedDurationSec={30}
           maxDataUrlChars={roomVideoCharBudget}
           showLongerVideoComingSoon
-          onConfirm={({ dataUrl, durationSec, posterUrl }) => {
+          onConfirm={({ dataUrl, durationSec, posterUrl, muted }) => {
             setRoomVideoUrl(dataUrl);
             setRoomVideoPosterUrl(posterUrl || '');
             setRoomVideoForceRaw(false);
@@ -1909,6 +1974,9 @@ export function AdminRoomModal({
             setRoomVideoErrorDetail('');
             setRoomVideoHttpsInput('');
             setRoomVideoDurationSec(durationSec);
+            if (typeof muted === 'boolean') {
+              setRoomVideoMuted(muted);
+            }
             setPendingRoomVideoTrimFile(null);
             setErrorMsg(null);
           }}

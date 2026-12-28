@@ -23,6 +23,8 @@ import {
   Square,
   Trash2,
   Video,
+  Volume2,
+  VolumeX,
   X,
   ZoomIn,
   ZoomOut,
@@ -128,6 +130,7 @@ export function RoomDetailModal({
   const [visitVideoForceRaw, setVisitVideoForceRaw] = useState(false);
   const [visitVideoError, setVisitVideoError] = useState(false);
   const [visitVideoErrorDetail, setVisitVideoErrorDetail] = useState('');
+  const [visitVideoMuted, setVisitVideoMuted] = useState(false);
   const [fullscreenOpen, setFullscreenOpen] = useState(false);
   const [fullscreenZoomed, setFullscreenZoomed] = useState(false);
   const ytIframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -171,9 +174,10 @@ export function RoomDetailModal({
     setVisitVideoForceRaw(false);
     setVisitVideoError(false);
     setVisitVideoErrorDetail('');
+    setVisitVideoMuted(Boolean(room?.videoMuted));
     setFullscreenOpen(false);
     setFullscreenZoomed(false);
-  }, [room?.id]);
+  }, [room?.id, room?.videoMuted]);
 
   // Decode data:video/... URLs inside useEffect so React StrictMode never revokes a reused blob URL
   useEffect(() => {
@@ -540,8 +544,14 @@ export function RoomDetailModal({
                               src={effectiveSrc}
                               controls
                               autoPlay
+                              muted={visitVideoMuted || playingMusic}
                               playsInline
                               preload="auto"
+                              onVolumeChange={(e) => {
+                                if (!playingMusic) {
+                                  setVisitVideoMuted(e.currentTarget.muted);
+                                }
+                              }}
                               onLoadedData={() => {
                                 setVisitVideoError(false);
                                 setVisitVideoErrorDetail('');
@@ -622,22 +632,60 @@ export function RoomDetailModal({
                       : ''}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowVisitVideo((v) => !v)}
-                  className="min-h-[34px] px-3 rounded-lg bg-lk-primary hover:bg-lk-primary-hover text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
-                >
-                  {showVisitVideo ? (
-                    <>
-                      <span>Voir les photos</span>
-                    </>
-                  ) : (
-                    <>
-                      <Play className="w-3 h-3 fill-current" aria-hidden="true" />
-                      <span>Regarder la vidéo</span>
-                    </>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {showVisitVideo && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (playingMusic) {
+                          setPlayingMusic(false);
+                          setVisitVideoMuted(false);
+                        } else {
+                          setVisitVideoMuted((m) => !m);
+                        }
+                      }}
+                      aria-label={
+                        visitVideoMuted || playingMusic
+                          ? 'Activer le son d’origine de la vidéo'
+                          : 'Couper le son d’origine de la vidéo'
+                      }
+                      className={`min-h-[34px] px-2.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                        visitVideoMuted || playingMusic
+                          ? 'bg-amber-500/15 border-amber-400/40 text-amber-200'
+                          : 'bg-lk-track border-lk-border text-lk-ink hover:bg-lk-track-hover'
+                      }`}
+                    >
+                      {visitVideoMuted || playingMusic ? (
+                        <VolumeX className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <Volume2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      )}
+                      <span className="hidden sm:inline">
+                        {playingMusic
+                          ? 'Muet (musique)'
+                          : visitVideoMuted
+                            ? 'Muet'
+                            : 'Son'}
+                      </span>
+                    </button>
                   )}
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowVisitVideo((v) => !v)}
+                    className="min-h-[34px] px-3 rounded-lg bg-lk-primary hover:bg-lk-primary-hover text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                  >
+                    {showVisitVideo ? (
+                      <>
+                        <span>Voir les photos</span>
+                      </>
+                    ) : (
+                      <>
+                        <Play className="w-3 h-3 fill-current" aria-hidden="true" />
+                        <span>Regarder la vidéo</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             )}
 

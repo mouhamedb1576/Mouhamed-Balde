@@ -18,7 +18,12 @@ interface VideoTrimmerModalProps {
   recommendedDurationSec?: number;
   maxDataUrlChars?: number;
   showLongerVideoComingSoon?: boolean;
-  onConfirm: (result: { dataUrl: string; durationSec: number; posterUrl?: string }) => void;
+  onConfirm: (result: {
+    dataUrl: string;
+    durationSec: number;
+    posterUrl?: string;
+    muted?: boolean;
+  }) => void;
   onCancel: () => void;
 }
 
@@ -429,9 +434,32 @@ export function VideoTrimmerModal({
 
       const srcW = workVideo.videoWidth || previewVideoRef.current?.videoWidth || 720;
       const srcH = workVideo.videoHeight || previewVideoRef.current?.videoHeight || 1280;
+      const isHighBudget = maxDataUrlChars >= 620000;
       const baseLongSide =
-        clipDur <= 15 ? 480 : clipDur <= 30 ? 400 : clipDur <= 45 ? 340 : 300;
-      const maxLongSide = Math.max(240, Math.round(baseLongSide * (bitrateScale < 1 ? 0.85 : 1)));
+        clipDur <= 10
+          ? isHighBudget
+            ? 760
+            : 680
+          : clipDur <= 15
+            ? isHighBudget
+              ? 720
+              : 620
+            : clipDur <= 25
+              ? isHighBudget
+                ? 640
+                : 540
+              : clipDur <= 35
+                ? isHighBudget
+                  ? 540
+                  : 460
+                : clipDur <= 45
+                  ? isHighBudget
+                    ? 460
+                    : 400
+                  : isHighBudget
+                    ? 400
+                    : 360;
+      const maxLongSide = Math.max(280, Math.round(baseLongSide * (bitrateScale < 1 ? 0.86 : 1)));
       const scale = Math.min(1, maxLongSide / Math.max(srcW, srcH));
       const outW = Math.max(160, Math.round((srcW * scale) / 2) * 2);
       const outH = Math.max(160, Math.round((srcH * scale) / 2) * 2);
@@ -443,6 +471,8 @@ export function VideoTrimmerModal({
       if (!ctx) {
         return { ok: false, reason: 'error', detail: 'Canvas indisponible' };
       }
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
 
       // Always warm up muted so Chrome/Android decodes real video frames reliably
       workVideo.muted = true;
@@ -483,7 +513,7 @@ export function VideoTrimmerModal({
         return { ok: false, reason: 'error', detail: 'Annulé' };
       }
 
-      const targetFps = clipDur <= 20 ? 20 : clipDur <= 40 ? 16 : 14;
+      const targetFps = clipDur <= 18 ? 24 : clipDur <= 32 ? 20 : clipDur <= 45 ? 18 : 15;
       const canvasStream = canvas.captureStream(targetFps);
       const canvasVideoTrack = canvasStream.getVideoTracks()[0] as
         | (MediaStreamTrack & { requestFrame?: () => void })
@@ -528,18 +558,19 @@ export function VideoTrimmerModal({
       }
 
       combinedStream = new MediaStream(outputTracks);
+      const rawMaxBinaryBytes = Math.floor((maxDataUrlChars - 80) * 0.75);
       const targetMaxBinaryBytes = Math.max(
         140 * 1024,
-        Math.min(475 * 1024, Math.floor(maxDataUrlChars * 0.72 * 0.88 * bitrateScale))
+        Math.floor(rawMaxBinaryBytes * 0.94 * bitrateScale)
       );
       const targetTotalBitsPerSec = Math.floor((targetMaxBinaryBytes * 8) / Math.max(1, clipDur));
       const hasAudioTrack = outputTracks.length > 1;
       const audioBps = hasAudioTrack
-        ? Math.min(20000, Math.floor(targetTotalBitsPerSec * 0.2))
+        ? Math.min(16000, Math.floor(targetTotalBitsPerSec * 0.12))
         : 0;
-      const videoBps = Math.max(
-        clipDur <= 35 ? 80000 : 56000,
-        Math.min(360000, targetTotalBitsPerSec - audioBps)
+      const videoBps = Math.min(
+        900000,
+        Math.max(48000, targetTotalBitsPerSec - audioBps)
       );
 
       const chunks: Blob[] = [];
@@ -739,6 +770,7 @@ export function VideoTrimmerModal({
 
     const clipDur = Math.max(1, endSec - startSec);
     const fullUntrimmed =
+      includeAudio &&
       startSec <= 0.25 &&
       endSec >= sourceDurationSec - 0.25 &&
       clipDur <= maxDurationSec &&
@@ -760,6 +792,7 @@ export function VideoTrimmerModal({
               dataUrl: directUrl,
               durationSec: Math.max(1, Math.min(maxDurationSec, Math.round(clipDur))),
               posterUrl: previewPoster,
+              muted: !includeAudio,
             });
             return;
           }
@@ -797,8 +830,14 @@ export function VideoTrimmerModal({
       if (abortEncodingRef.current) return;
       const plan = plans[i];
       setProgressPct(i === 0 ? 4 : 10);
-      const result = await runSingleTranscodeAttempt(plan, clipDur, previewPoster, 1);
+      let result = await runSingleTranscodeAttempt(plan, clipDur, previewPoster, 1);
       if (abortEncodingRef.current) return;
+
+      if (!result.ok && result.reason === 'too-large') {
+        setProgressPct(12);
+        result = await runSingleTranscodeAttempt(plan, clipDur, previewPoster, 0.78);
+        if (abortEncodingRef.current) return;
+      }
 
       if (result.ok) {
         setProgressPct(100);
@@ -806,6 +845,7 @@ export function VideoTrimmerModal({
           dataUrl: result.dataUrl,
           durationSec: roundedSelectedDurationSec,
           posterUrl: result.posterUrl,
+          muted: !plan.withAudio,
         });
         return;
       }
@@ -1039,14 +1079,23 @@ export function VideoTrimmerModal({
           )}
 
           {/* Include Audio Option */}
-          <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs cursor-pointer">
-            <span className="text-white/90 font-medium">Conserver le son de la vidéo</span>
+          <label className="flex items-start justify-between gap-2.5 px-3 py-2.5 rounded-xl bg-white/5 border border-white/10 text-xs cursor-pointer">
+            <span className="min-w-0 space-y-0.5">
+              <span className="block text-white/95 font-medium">
+                Conserver le son d’origine de la vidéo
+              </span>
+              <span className="block text-[10.5px] text-white/60 leading-snug">
+                {includeAudio
+                  ? 'Décochez pour couper le son d’origine et obtenir une image plus nette.'
+                  : 'Son d’origine coupé — toute la qualité est dédiée à l’image.'}
+              </span>
+            </span>
             <input
               type="checkbox"
               disabled={encoding}
               checked={includeAudio}
               onChange={(e) => setIncludeAudio(e.target.checked)}
-              className="w-4 h-4 accent-[#25D366]"
+              className="mt-0.5 w-4 h-4 accent-[#25D366] shrink-0"
             />
           </label>
 

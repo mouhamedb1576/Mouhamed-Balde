@@ -1523,6 +1523,7 @@ export default function App() {
               0,
               Math.min(300, Math.round(Number(data.videoDurationSec ?? 0)))
             ),
+            videoMuted: Boolean(data.videoMuted),
             youtubeVideoId: String(data.youtubeVideoId ?? ''),
             youtubeTitle: String(data.youtubeTitle ?? ''),
             youtubeStartSec: Math.max(
@@ -3815,6 +3816,7 @@ export default function App() {
             0,
             Math.min(300, Math.round(Number(data.videoDurationSec ?? 0)))
           ),
+          videoMuted: Boolean(data.videoMuted),
           youtubeVideoId: String(data.youtubeVideoId ?? ''),
           youtubeTitle: String(data.youtubeTitle ?? ''),
           youtubeStartSec: Math.max(
@@ -4512,6 +4514,7 @@ export default function App() {
         videoDurationSec: (roomInput.videoUrl || '').trim()
           ? Math.max(0, Math.min(300, Math.round(roomInput.videoDurationSec || 0)))
           : 0,
+        videoMuted: Boolean((roomInput.videoUrl || '').trim() && roomInput.videoMuted),
         youtubeVideoId: /^[a-zA-Z0-9_-]{11}$/.test((roomInput.youtubeVideoId || '').trim())
           ? (roomInput.youtubeVideoId || '').trim()
           : '',
@@ -4624,6 +4627,7 @@ export default function App() {
         videoDurationSec: (updates.videoUrl || '').trim()
           ? Math.max(0, Math.min(300, Math.round(updates.videoDurationSec || 0)))
           : 0,
+        videoMuted: Boolean((updates.videoUrl || '').trim() && updates.videoMuted),
         available: updates.available,
         updatedAt: serverTimestamp(),
       };

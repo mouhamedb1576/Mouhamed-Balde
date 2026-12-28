@@ -264,6 +264,10 @@
           "maximum": 300,
           "description": "Durée de la vidéo de visite en secondes (0 à 60s recommandé pour les vidéos directes)"
         },
+        "videoMuted": {
+          "type": "boolean",
+          "description": "Indique si le son d'origine de la vidéo de visite doit être coupé par défaut"
+        },
         "youtubeVideoId": {
           "type": "string",
           "maxLength": 11,
