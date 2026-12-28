@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { AudioLines, Disc3, GripHorizontal, Music2 } from 'lucide-react';
 import type { StoryMusicStyle, StoryTextEffect, StoryTextFont } from '../types';
 import { formatSecondsMmSs, getYouTubeThumbnailUrl } from '../utils/youtube';
@@ -126,28 +126,34 @@ export function getStoryTextTypographyStyle(
 }
 
 interface DraggableContainerProps {
-  stageRef: RefObject<HTMLDivElement | null>;
+  stageSize: { w: number; h: number };
   posX: number;
   posY: number;
   editable: boolean;
   selected?: boolean;
   onMove?: (nextX: number, nextY: number) => void;
+  onSnapChange?: (snap: { x: boolean; y: boolean }) => void;
   onTap?: () => void;
   ariaLabel: string;
   children: React.ReactNode;
 }
 
+const CENTER_SNAP_THRESHOLD = 0.025;
+
 function DraggableStickerSlot({
-  stageRef,
+  stageSize,
   posX,
   posY,
   editable,
   selected = false,
   onMove,
+  onSnapChange,
   onTap,
   ariaLabel,
   children,
 }: DraggableContainerProps) {
+  const slotRef = useRef<HTMLDivElement | null>(null);
+  const [slotSize, setSlotSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
   const dragStateRef = useRef<{
     pointerId: number;
     startClientX: number;
@@ -158,6 +164,49 @@ function DraggableStickerSlot({
   } | null>(null);
   const [dragging, setDragging] = useState(false);
 
+  const maxWidthPx =
+    stageSize.w > 0
+      ? Math.max(180, Math.min(340, Math.round(stageSize.w * 0.84)))
+      : 0;
+
+  useLayoutEffect(() => {
+    const el = slotRef.current;
+    if (!el) return;
+    const measure = () => {
+      const w = el.offsetWidth;
+      const h = el.offsetHeight;
+      if (w > 0 && h > 0) {
+        setSlotSize((prev) =>
+          Math.abs(prev.w - w) < 1 && Math.abs(prev.h - h) < 1 ? prev : { w, h }
+        );
+      }
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [maxWidthPx, children]);
+
+  const computeBounds = () => {
+    const w = Math.max(120, stageSize.w || 360);
+    const h = Math.max(200, stageSize.h || 640);
+    const halfW = slotSize.w > 0 ? slotSize.w / 2 : 0;
+    const halfH = slotSize.h > 0 ? slotSize.h / 2 : 0;
+    const safeX = 12;
+    const safeTop = 52;
+    const safeBottom = 68;
+    const minX = halfW > 0 ? Math.min(0.5, (halfW + safeX) / w) : 0.14;
+    const maxX = halfW > 0 ? Math.max(0.5, 1 - (halfW + safeX) / w) : 0.86;
+    const minY = halfH > 0 ? Math.min(0.5, (halfH + safeTop) / h) : 0.16;
+    const maxY = halfH > 0 ? Math.max(0.5, 1 - (halfH + safeBottom) / h) : 0.84;
+    return { w, h, minX, maxX, minY, maxY };
+  };
+
+  const bounds = computeBounds();
+  const clampedX = Math.max(bounds.minX, Math.min(bounds.maxX, posX));
+  const clampedY = Math.max(bounds.minY, Math.min(bounds.maxY, posY));
+
   const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     e.stopPropagation();
     if (!editable) return;
@@ -166,8 +215,8 @@ function DraggableStickerSlot({
       pointerId: e.pointerId,
       startClientX: e.clientX,
       startClientY: e.clientY,
-      startPosX: posX,
-      startPosY: posY,
+      startPosX: clampedX,
+      startPosY: clampedY,
       moved: false,
     };
     setDragging(true);
@@ -183,13 +232,15 @@ function DraggableStickerSlot({
       drag.moved = true;
     }
     if (!drag.moved) return;
-    const rect = stageRef.current?.getBoundingClientRect();
-    const w = Math.max(120, rect?.width || 360);
-    const h = Math.max(200, rect?.height || 640);
-    onMove(
-      clampCoord(drag.startPosX + dx / w, 0.14, 0.86),
-      clampCoord(drag.startPosY + dy / h, 0.16, 0.84)
-    );
+    const { w, h, minX, maxX, minY, maxY } = computeBounds();
+    let nextX = clampCoord(drag.startPosX + dx / w, minX, maxX);
+    let nextY = clampCoord(drag.startPosY + dy / h, minY, maxY);
+    const snapX = Math.abs(nextX - 0.5) <= CENTER_SNAP_THRESHOLD;
+    const snapY = Math.abs(nextY - 0.5) <= CENTER_SNAP_THRESHOLD;
+    if (snapX) nextX = 0.5;
+    if (snapY) nextY = 0.5;
+    onSnapChange?.({ x: snapX, y: snapY });
+    onMove(nextX, nextY);
   };
 
   const handlePointerEnd = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -206,13 +257,18 @@ function DraggableStickerSlot({
     const wasTap = !drag.moved;
     dragStateRef.current = null;
     setDragging(false);
+    onSnapChange?.({ x: false, y: false });
     if (wasTap && onTap) {
       onTap();
     }
   };
 
+  const translateXPx = Math.round(clampedX * stageSize.w);
+  const translateYPx = Math.round(clampedY * stageSize.h);
+
   return (
     <div
+      ref={slotRef}
       role={editable ? 'button' : undefined}
       tabIndex={editable ? 0 : undefined}
       aria-label={ariaLabel}
@@ -234,11 +290,16 @@ function DraggableStickerSlot({
         }
       }}
       style={{
-        left: `${Math.round(posX * 1000) / 10}%`,
-        top: `${Math.round(posY * 1000) / 10}%`,
-        transform: `translate(-50%, -50%) scale(${dragging ? 1.04 : 1})`,
+        left: 0,
+        top: 0,
+        width: 'max-content',
+        maxWidth: maxWidthPx > 0 ? `${maxWidthPx}px` : '84%',
+        transform: `translate3d(${translateXPx}px, ${translateYPx}px, 0) translate(-50%, -50%) scale(${dragging ? 1.03 : 1})`,
+        visibility: stageSize.w > 0 ? 'visible' : 'hidden',
       }}
-      className={`absolute z-20 max-w-[84%] select-none touch-none transition-transform duration-100 ${
+      className={`absolute z-20 select-none touch-none will-change-transform ${
+        dragging ? '' : 'transition-transform duration-100'
+      } ${
         editable
           ? `cursor-grab active:cursor-grabbing ${
               selected ? 'ring-2 ring-white/80 ring-offset-2 ring-offset-black/40 rounded-2xl' : ''
@@ -249,7 +310,7 @@ function DraggableStickerSlot({
       }`}
     >
       {children}
-      {editable && selected && (
+      {editable && selected && !dragging && (
         <span className="pointer-events-none -bottom-5 left-1/2 -translate-x-1/2 absolute inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/75 text-white/90 text-[9.5px] font-semibold whitespace-nowrap border border-white/15">
           <GripHorizontal className="w-2.5 h-2.5" aria-hidden="true" />
           <span>Glisser · Appuyer = style</span>
@@ -538,22 +599,58 @@ export function StoryStickerOverlay({
     textColor,
     textScale
   );
+  const [stageSize, setStageSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+  const [centerSnap, setCenterSnap] = useState<{ x: boolean; y: boolean }>({ x: false, y: false });
+
+  useLayoutEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setStageSize((prev) =>
+          Math.abs(prev.w - rect.width) < 1 && Math.abs(prev.h - rect.height) < 1
+            ? prev
+            : { w: rect.width, h: rect.height }
+        );
+      }
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [stageRef]);
 
   return (
     <>
+      {editable && centerSnap.x && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-[1.5px] bg-[#38BDF8]/90 shadow-[0_0_6px_rgba(56,189,248,0.8)] z-15"
+        />
+      )}
+      {editable && centerSnap.y && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-[1.5px] bg-[#38BDF8]/90 shadow-[0_0_6px_rgba(56,189,248,0.8)] z-15"
+        />
+      )}
+
       {cleanCaption && (
         <DraggableStickerSlot
-          stageRef={stageRef}
+          stageSize={stageSize}
           posX={textPosX}
           posY={textPosY}
           editable={editable}
           selected={selectedSticker === 'text'}
           onMove={onTextPosChange}
+          onSnapChange={setCenterSnap}
           onTap={onTextTap}
           ariaLabel="Texte de la story"
         >
           <p
-            className={`text-center break-words leading-snug max-w-[290px] sm:max-w-[330px] ${textClass}`}
+            className={`text-center break-words whitespace-pre-wrap leading-snug ${textClass}`}
             style={textStyle}
           >
             {cleanCaption}
@@ -563,12 +660,13 @@ export function StoryStickerOverlay({
 
       {hasMusic && (
         <DraggableStickerSlot
-          stageRef={stageRef}
+          stageSize={stageSize}
           posX={musicPosX}
           posY={musicPosY}
           editable={editable}
           selected={selectedSticker === 'music'}
           onMove={onMusicPosChange}
+          onSnapChange={setCenterSnap}
           onTap={onMusicTap}
           ariaLabel={editable ? 'Sticker musical (glisser ou toucher pour changer de style)' : 'Musique de la story'}
         >
