@@ -171,7 +171,7 @@ async function createApp() {
         middlewareMode: true,
         hmr: false,
         allowedHosts: ['.run.app', 'localhost', '127.0.0.1'],
-        ws: { server: httpServer },
+        ws: false,
         watch: process.env.DISABLE_HMR === 'true' ? null : {},
       },
       appType: 'spa',

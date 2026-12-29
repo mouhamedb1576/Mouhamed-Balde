@@ -61,7 +61,7 @@ export default defineConfig(() => {
           skipWaiting: false,
           clientsClaim: false,
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
-          navigateFallbackDenylist: [/^\/\.well-known\//, /^\/og-image\.jpg$/],
+          navigateFallbackDenylist: [/^\/\.well-known\//, /^\/og-image\.jpg$/, /^\/api\//, /^\/theme-init\.js$/],
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           globIgnores: ['assets/aistudio/**', 'src/assets/**'],
           runtimeCaching: [
@@ -96,10 +96,42 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: process.env.DISABLE_HMR !== 'true',
+          enabled: false,
           type: 'classic',
         },
       }),
+      (() => {
+        let isHmrOrWsDisabled = process.env.DISABLE_HMR === 'true';
+        return {
+          name: 'safe-vite-client-ws',
+          apply: 'serve' as const,
+          configResolved(config: { server: { hmr?: unknown; ws?: unknown } }) {
+            if (config.server.hmr === false || config.server.ws === false) {
+              isHmrOrWsDisabled = true;
+            }
+          },
+          transform(code: string, id: string) {
+            const cleanId = id.split('?')[0].replace(/\\/g, '/');
+            if (!cleanId.endsWith('/vite/dist/client/client.mjs')) {
+              return null;
+            }
+
+            let nextCode = code.replace(
+              'ws.send(JSON.stringify(data));',
+              'if (ws && ws.readyState === ws.OPEN) ws.send(JSON.stringify(data));'
+            );
+
+            if (isHmrOrWsDisabled) {
+              nextCode = nextCode.replace(
+                'async connect(handlers) {',
+                'async connect(handlers) { return;'
+              );
+            }
+
+            return nextCode !== code ? { code: nextCode, map: null } : null;
+          },
+        };
+      })(),
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.
