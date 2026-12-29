@@ -43,7 +43,7 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!api/|\\.well-known/|assets/|src/|sw\\.js|workbox-.*\\.js|manifest\\.webmanifest|favicon\\.ico|robots\\.txt|og-image\\.jpg|logo-labyrinthe-kolda\\.png|pwa-.*\\.png|apple-touch-icon\\.png).*)",
+      "source": "/((?!api/|\\.well-known/|assets/|src/|theme-init\\.js|sw\\.js|sw-notifications\\.js|workbox-.*\\.js|manifest\\.webmanifest|favicon\\.ico|robots\\.txt|og-image\\.jpg|logo-labyrinthe-kolda\\.png|pwa-.*\\.png|notif-.*\\.png|apple-touch-icon\\.png).*)",
       "destination": "/index.html"
     }
   ]
