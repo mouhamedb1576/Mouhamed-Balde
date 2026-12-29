@@ -165,6 +165,7 @@ export function StoryYouTubePicker({
   latestValueRef.current = value;
   const searchSeqRef = useRef(0);
   const suggestSeqRef = useRef(0);
+  const linkFetchSeqRef = useRef(0);
   const skipNextDebounceRef = useRef(false);
 
   const isDark = theme === 'dark';
@@ -543,13 +544,18 @@ export function StoryYouTubePicker({
   };
 
   const handleLinkChange = async (rawValue: string) => {
+    const seq = ++linkFetchSeqRef.current;
     onChange({ ...value, linkInput: rawValue });
     setNotice(null);
     const trimmed = rawValue.trim();
-    if (!trimmed) return;
+    if (!trimmed) {
+      setLinkLoading(false);
+      return;
+    }
 
     const extracted = extractYouTubeVideoId(trimmed);
     if (!extracted) {
+      setLinkLoading(false);
       if (trimmed.length >= 12) {
         setNotice(
           'Lien non reconnu. Collez un lien youtu.be, youtube.com/watch?v=... ou music.youtube.com.'
@@ -573,8 +579,12 @@ export function StoryYouTubePicker({
 
     try {
       const resp = await fetch(`/api/youtube/search?videoId=${encodeURIComponent(extracted)}`);
+      if (seq !== linkFetchSeqRef.current) return;
       if (resp.ok) {
         const data = (await resp.json()) as { track?: YouTubeTrackSuggestion | null };
+        if (seq !== linkFetchSeqRef.current) return;
+        const latest = latestValueRef.current;
+        if (latest.videoId !== extracted) return;
         if (data.track?.title) {
           const formatted = sanitizeSongTitle(
             data.track.author
@@ -584,11 +594,15 @@ export function StoryYouTubePicker({
           const parsedDuration = parseDurationTextToSec(data.track.durationText);
           if (formatted) {
             onChange({
+              ...latest,
               videoId: extracted,
               title: formatted,
-              linkInput: rawValue,
-              durationSec: baseDuration,
-              startSec: 0,
+              linkInput: latest.linkInput || rawValue,
+              durationSec: allowTrim
+                ? latest.durationSec >= 10
+                  ? latest.durationSec
+                  : baseDuration
+                : 0,
               trackDurationSec:
                 parsedDuration >= 15 ? parsedDuration : DEFAULT_TRACK_DURATION_SEC,
             });
@@ -598,7 +612,9 @@ export function StoryYouTubePicker({
     } catch {
       // User can still edit title manually
     } finally {
-      setLinkLoading(false);
+      if (seq === linkFetchSeqRef.current) {
+        setLinkLoading(false);
+      }
     }
   };
 

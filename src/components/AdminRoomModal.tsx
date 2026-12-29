@@ -360,6 +360,35 @@ export function AdminRoomModal({
     };
   }, [open, editingRoom, user?.uid, userProfile?.neighborhood]);
 
+  useEffect(() => {
+    if (!open) return;
+    const handleBack = (e: Event) => {
+      if (photoEditSession || pendingRoomVideoTrimFile || showMusicPicker) return;
+      e.preventDefault();
+      if (cameraOpen) {
+        stopCameraStream();
+        return;
+      }
+      onClose();
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (photoEditSession || pendingRoomVideoTrimFile || showMusicPicker) return;
+      e.preventDefault();
+      if (cameraOpen) {
+        stopCameraStream();
+        return;
+      }
+      onClose();
+    };
+    window.addEventListener('lk-back-press', handleBack);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('lk-back-press', handleBack);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open, photoEditSession, pendingRoomVideoTrimFile, showMusicPicker, cameraOpen, onClose]);
+
   // Decode data:video/... URLs inside useEffect so React StrictMode never revokes a reused blob URL
   useEffect(() => {
     setRoomVideoForceRaw(false);
@@ -1383,7 +1412,7 @@ export function AdminRoomModal({
                     <div className="space-y-2">
                       <div className="relative aspect-video w-full rounded-xl overflow-hidden bg-black border border-lk-border">
                         {/^data:video\//i.test(activeRoomVideoUrl) ||
-                        /\.(mp4|webm|mov)(\?|$)/i.test(activeRoomVideoUrl) ? (
+                        /\.(mp4|webm|mov|m4v)(\?|$)/i.test(activeRoomVideoUrl) ? (
                           <>
                             {roomVideoPosterUrl && (
                               <img

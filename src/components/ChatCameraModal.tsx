@@ -205,12 +205,34 @@ export function ChatCameraModal({
     };
   }, []);
 
-  const handleClose = () => {
+  const handleClose = useCallback(() => {
     activeRequestIdRef.current += 1;
     stopStream();
     clearCapturedPreview();
     onClose();
-  };
+  }, [stopStream, clearCapturedPreview, onClose]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !submitting) {
+        e.preventDefault();
+        e.stopPropagation();
+        handleClose();
+      }
+    };
+    const onBackPress = (e: Event) => {
+      if (submitting) return;
+      e.preventDefault();
+      e.stopPropagation();
+      handleClose();
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('lk-back-press', onBackPress, true);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('lk-back-press', onBackPress, true);
+    };
+  }, [submitting, handleClose]);
 
   const handleSwitchMode = (nextMode: CameraCaptureMode) => {
     if (nextMode === mode || isRecording || submitting) return;

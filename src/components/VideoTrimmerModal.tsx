@@ -112,22 +112,31 @@ function buildRecorderAttemptPlans(includeAudio: boolean): RecorderAttemptPlan[]
   };
 
   if (includeAudio) {
-    add('video/mp4;codecs=avc1.42E01E,mp4a.40.2', true, 'MP4 H.264');
-    add('video/mp4;codecs=avc1,mp4a.40.2', true, 'MP4 H.264');
-    add('video/mp4', true, 'MP4');
-    add('video/webm;codecs=vp8,opus', true, 'WebM VP8');
-    add('video/webm', true, 'WebM');
+    const audioStart = plans.length;
+    const addAudio = (mimeType: string, label: string) => {
+      if (plans.length - audioStart >= 2) return;
+      add(mimeType, true, label);
+    };
+    addAudio('video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'MP4 H.264');
+    addAudio('video/mp4;codecs=avc1,mp4a.40.2', 'MP4 H.264');
+    addAudio('video/mp4', 'MP4');
+    addAudio('video/webm;codecs=vp8,opus', 'WebM VP8');
+    addAudio('video/webm', 'WebM');
   }
 
-  // Reliable video-only fallbacks (never corrupt the container with an incompatible audio clock)
-  add('video/mp4;codecs=avc1.42E01E', false, 'MP4 vidéo');
-  add('video/mp4', false, 'MP4 vidéo');
-  add('video/webm;codecs=vp8', false, 'WebM VP8 vidéo');
-  add('video/webm', false, 'WebM vidéo');
-  add('', false, 'Format auto');
+  // Always preserve reliable video-only fallbacks (never let audio clock mismatches slice them off)
+  const videoFallbackStart = plans.length;
+  const addVideoOnly = (mimeType: string, label: string) => {
+    if (plans.length - videoFallbackStart >= (includeAudio ? 2 : 3)) return;
+    add(mimeType, false, label);
+  };
+  addVideoOnly('video/mp4;codecs=avc1.42E01E', 'MP4 vidéo');
+  addVideoOnly('video/mp4', 'MP4 vidéo');
+  addVideoOnly('video/webm;codecs=vp8', 'WebM VP8 vidéo');
+  addVideoOnly('video/webm', 'WebM vidéo');
+  addVideoOnly('', 'Format auto');
 
-  // Keep at most 3 distinct attempts so encoding stays responsive
-  return plans.slice(0, 3);
+  return plans.slice(0, 4);
 }
 
 export function VideoTrimmerModal({
@@ -168,6 +177,31 @@ export function VideoTrimmerModal({
       URL.revokeObjectURL(url);
     };
   }, [file]);
+
+  useEffect(() => {
+    const cancelSafely = () => {
+      abortEncodingRef.current = true;
+      onCancel();
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        cancelSafely();
+      }
+    };
+    const onBackPress = (e: Event) => {
+      e.preventDefault();
+      e.stopPropagation();
+      cancelSafely();
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('lk-back-press', onBackPress, true);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('lk-back-press', onBackPress, true);
+    };
+  }, [onCancel]);
 
   const handleLoadedMetadata = () => {
     const vid = previewVideoRef.current;

@@ -528,7 +528,7 @@ export function RoomDetailModal({
                   onClick={(e) => e.stopPropagation()}
                 >
                   {/^data:video\//i.test(room.videoUrl) ||
-                  /\.(mp4|webm|mov)(\?|$)/i.test(room.videoUrl) ? (
+                  /\.(mp4|webm|mov|m4v)(\?|$)/i.test(room.videoUrl) ? (
                     (() => {
                       const isData = isDataVideoUrl(room.videoUrl);
                       const effectiveSrc = isData

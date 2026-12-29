@@ -418,7 +418,7 @@ export function StoryCreatorModal({
   useEffect(() => {
     if (!open) return;
     const handleBack = (e: Event) => {
-      if (editingPhotoIdx !== null) return;
+      if (editingPhotoIdx !== null || pendingVideoTrimFile !== null) return;
       e.preventDefault();
       if (showTikTokPreview) {
         setShowTikTokPreview(false);
@@ -428,7 +428,7 @@ export function StoryCreatorModal({
     };
     window.addEventListener('lk-back-press', handleBack);
     return () => window.removeEventListener('lk-back-press', handleBack);
-  }, [open, editingPhotoIdx, showTikTokPreview, onClose]);
+  }, [open, editingPhotoIdx, pendingVideoTrimFile, showTikTokPreview, onClose]);
 
   if (!open) return null;
 

@@ -48,7 +48,7 @@ export function encodeSourceUnderLimit(
   const safeW = Math.max(1, srcWidth);
   const safeH = Math.max(1, srcHeight);
   const baseScale = Math.min(1, maxDimension / Math.max(safeW, safeH));
-  const scaleFactors = [1, 0.82, 0.68, 0.54, 0.42];
+  const scaleFactors = [1, 0.82, 0.68, 0.54, 0.42, 0.32, 0.24];
   const qualities = [0.76, 0.64, 0.52, 0.4, 0.3, 0.22];
 
   const canvas = document.createElement('canvas');
@@ -71,6 +71,19 @@ export function encodeSourceUnderLimit(
         return result;
       }
     }
+  }
+
+  // Final safety clamp for ultra-complex images
+  let safetyW = canvas.width;
+  let safetyH = canvas.height;
+  for (let pass = 0; pass < 4 && result.length > maxBytes; pass += 1) {
+    safetyW = Math.max(32, Math.round(safetyW * 0.72));
+    safetyH = Math.max(32, Math.round(safetyH * 0.72));
+    canvas.width = safetyW;
+    canvas.height = safetyH;
+    ctx.clearRect(0, 0, safetyW, safetyH);
+    ctx.drawImage(source, 0, 0, safetyW, safetyH);
+    result = canvas.toDataURL('image/jpeg', 0.2);
   }
   return result;
 }

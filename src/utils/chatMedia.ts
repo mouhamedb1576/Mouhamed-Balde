@@ -114,7 +114,7 @@ function normalizeMimeForStorage(rawMime: string, fallbackMime: string): string 
   if (base === 'audio/mpeg' || base === 'audio/mp3') return 'audio/mpeg';
   if (base === 'audio/wav') return 'audio/wav';
   if (base === 'audio/webm') return 'audio/webm';
-  if (base === 'video/mp4') return 'video/mp4';
+  if (base === 'video/mp4' || base === 'video/m4v' || base === 'video/x-m4v') return 'video/mp4';
   if (base === 'video/webm') return 'video/webm';
   if (base === 'video/quicktime') return 'video/quicktime';
   if (base === 'video/3gpp') return 'video/3gpp';
@@ -158,6 +158,7 @@ const EXTENSION_MIME_MAP: Record<string, string> = {
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   txt: 'text/plain',
   mp4: 'video/mp4',
+  m4v: 'video/mp4',
   webm: 'video/webm',
   mov: 'video/quicktime',
   '3gp': 'video/3gpp',
@@ -170,6 +171,9 @@ export function resolveSafeFileMime(file: File, kind: 'document' | 'video'): str
 
   if (kind === 'document') {
     return ALLOWED_DOCUMENT_MIMES.has(candidate) ? candidate : null;
+  }
+  if (candidate === 'video/m4v' || candidate === 'video/x-m4v') {
+    return 'video/mp4';
   }
   if (candidate === 'video/mp4' || candidate === 'video/webm' || candidate === 'video/quicktime' || candidate === 'video/3gpp') {
     return candidate;

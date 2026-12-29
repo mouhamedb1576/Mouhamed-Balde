@@ -1051,6 +1051,11 @@ export function useVoiceCall(params: {
     };
   }, [acceptCall, declineCall]);
 
+  const acceptCallRef = useRef(acceptCall);
+  acceptCallRef.current = acceptCall;
+  const declineCallRef = useRef(declineCall);
+  declineCallRef.current = declineCall;
+
   // Global incoming call listener (works on ANY screen inside the app)
   useEffect(() => {
     if (!authReady || !user) {
@@ -1093,9 +1098,9 @@ export function useVoiceCall(params: {
         if (pending && pending.callId === rec.callId) {
           pendingNotifActionRef.current = null;
           if (pending.action === 'answer') {
-            window.setTimeout(() => void acceptCall(), 60);
+            window.setTimeout(() => void acceptCallRef.current(), 60);
           } else if (pending.action === 'decline') {
-            window.setTimeout(() => void declineCall(), 60);
+            window.setTimeout(() => void declineCallRef.current(), 60);
           }
         }
       } else if (

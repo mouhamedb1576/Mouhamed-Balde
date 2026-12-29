@@ -118,7 +118,7 @@ export function parseVideoDataUrl(uri: unknown): { mimeType: string; data: strin
   const trimmed = uri.trim();
   if (!trimmed || trimmed.length > 2_500_000) return null;
   const match = trimmed.match(
-    /^data:(video\/(?:mp4|webm|quicktime|3gpp))(?:;[^;]+)*;base64,([A-Za-z0-9+/=\s]+)$/i
+    /^data:(video\/(?:mp4|webm|quicktime|3gpp|m4v|x-m4v))(?:;[^;]+)*;base64,([A-Za-z0-9+/=\s]+)$/i
   );
   if (!match) return null;
   return { mimeType: match[1].toLowerCase(), data: match[2].replace(/\s+/g, '') };
