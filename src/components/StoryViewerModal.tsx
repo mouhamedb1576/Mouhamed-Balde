@@ -806,6 +806,13 @@ export function StoryViewerModal({
   const shareCount = storyShareCountById?.[activeStory.id] ?? 0;
   const viewers = storyViewsByStoryId[activeStory.id] ?? [];
   const bgPreset = STORY_BG_STYLES[activeStory.bgStyle] ?? STORY_BG_STYLES.emerald;
+  const hasCustomMusic =
+    Boolean(activeStory.musicStyle) ||
+    (typeof activeStory.musicPosX === 'number' && typeof activeStory.musicPosY === 'number');
+  const hasCustomText =
+    Boolean(activeStory.textFont) ||
+    Boolean(activeStory.textEffect) ||
+    (typeof activeStory.textPosX === 'number' && typeof activeStory.textPosY === 'number');
 
   const triggerLikeBurst = () => {
     onToggleLike(activeStory);
@@ -1234,13 +1241,6 @@ export function StoryViewerModal({
 
         {/* Custom-Positioned Instagram Music & Font/Neon Text Stickers */}
         {(() => {
-          const hasCustomMusic =
-            Boolean(activeStory.musicStyle) ||
-            (typeof activeStory.musicPosX === 'number' && typeof activeStory.musicPosY === 'number');
-          const hasCustomText =
-            Boolean(activeStory.textFont) ||
-            Boolean(activeStory.textEffect) ||
-            (typeof activeStory.textPosX === 'number' && typeof activeStory.textPosY === 'number');
           const musicAvailable = Boolean(activeYoutubeId || activeStory.musicLabel);
 
           if (!hasCustomMusic && !hasCustomText) return null;
@@ -1257,7 +1257,9 @@ export function StoryViewerModal({
 
           return (
             <StoryStickerOverlay
+              key={`stickers-${activeGroup.authorUid}-${activeStory.id}`}
               stageRef={stageRef}
+              stageKey={activeGroup.authorUid}
               editable={false}
               caption={hasCustomText ? activeStory.caption : ''}
               textFont={(activeStory.textFont as StoryTextFont) || 'modern'}
@@ -1510,16 +1512,13 @@ export function StoryViewerModal({
         </div>
 
         {/* Center Text Story Body (Legacy stories without custom text coordinates/style) */}
-        {activeStory.storyType === 'text' &&
-          !activeStory.textFont &&
-          !activeStory.textEffect &&
-          typeof activeStory.textPosX !== 'number' && (
-            <div className="pointer-events-none relative z-10 px-6 flex-1 flex items-center justify-center text-center">
-              <p className="font-display text-2xl sm:text-3xl font-bold text-white leading-snug break-words drop-shadow-lg">
-                {activeStory.caption}
-              </p>
-            </div>
-          )}
+        {activeStory.storyType === 'text' && !hasCustomText && activeStory.caption.trim() && (
+          <div className="pointer-events-none relative z-20 px-6 flex-1 flex items-center justify-center text-center">
+            <p className="font-display text-2xl sm:text-3xl font-bold text-white leading-snug break-words drop-shadow-lg">
+              {activeStory.caption}
+            </p>
+          </div>
+        )}
 
         {/* Bottom WhatsApp Overlay: Legacy Caption/Music + Linked Room + Reply/Viewers Bar */}
         <div
@@ -1531,9 +1530,7 @@ export function StoryViewerModal({
           <div className="space-y-2">
             {activeStory.storyType !== 'text' &&
               activeStory.caption &&
-              !activeStory.textFont &&
-              !activeStory.textEffect &&
-              typeof activeStory.textPosX !== 'number' && (
+              !hasCustomText && (
                 <p className="text-sm text-white font-medium leading-snug drop-shadow break-words text-center sm:text-left">
                   {activeStory.caption}
                 </p>

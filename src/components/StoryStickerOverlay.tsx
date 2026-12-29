@@ -93,12 +93,15 @@ export function getStoryTextTypographyStyle(
   }
 
   if (effect === 'translucent') {
+    const isDarkText = safeHex.toUpperCase() === '#111827';
     return {
-      className: `${fontEntry.className} px-3.5 py-2 rounded-2xl backdrop-blur-md border border-white/25 shadow-lg`,
+      className: `${fontEntry.className} px-3.5 py-2 rounded-2xl border shadow-lg`,
       style: {
         ...baseStyle,
-        backgroundColor: 'rgba(10, 14, 18, 0.56)',
+        backgroundColor: isDarkText ? 'rgba(255, 255, 255, 0.86)' : 'rgba(10, 14, 18, 0.68)',
+        borderColor: isDarkText ? 'rgba(17, 24, 39, 0.18)' : 'rgba(255, 255, 255, 0.28)',
         color: safeHex,
+        textShadow: isDarkText ? 'none' : '0 1px 4px rgba(0,0,0,0.45)',
       },
     };
   }
@@ -263,8 +266,24 @@ function DraggableStickerSlot({
     }
   };
 
+  const hasMeasuredStage = stageSize.w > 0 && stageSize.h > 0;
   const translateXPx = Math.round(clampedX * stageSize.w);
   const translateYPx = Math.round(clampedY * stageSize.h);
+  const slotStyle: CSSProperties = hasMeasuredStage
+    ? {
+        left: 0,
+        top: 0,
+        width: 'max-content',
+        maxWidth: maxWidthPx > 0 ? `${maxWidthPx}px` : '84%',
+        transform: `translate3d(${translateXPx}px, ${translateYPx}px, 0) translate(-50%, -50%) scale(${dragging ? 1.03 : 1})`,
+      }
+    : {
+        left: `${Math.round(clampedX * 1000) / 10}%`,
+        top: `${Math.round(clampedY * 1000) / 10}%`,
+        width: 'max-content',
+        maxWidth: '84%',
+        transform: `translate(-50%, -50%) scale(${dragging ? 1.03 : 1})`,
+      };
 
   return (
     <div
@@ -289,14 +308,7 @@ function DraggableStickerSlot({
           onTap();
         }
       }}
-      style={{
-        left: 0,
-        top: 0,
-        width: 'max-content',
-        maxWidth: maxWidthPx > 0 ? `${maxWidthPx}px` : '84%',
-        transform: `translate3d(${translateXPx}px, ${translateYPx}px, 0) translate(-50%, -50%) scale(${dragging ? 1.03 : 1})`,
-        visibility: stageSize.w > 0 ? 'visible' : 'hidden',
-      }}
+      style={slotStyle}
       className={`absolute z-20 select-none touch-none will-change-transform ${
         dragging ? '' : 'transition-transform duration-100'
       } ${
@@ -537,6 +549,7 @@ export function StoryMusicStickerCard({
 
 interface StoryStickerOverlayProps {
   stageRef: RefObject<HTMLDivElement | null>;
+  stageKey?: string;
   editable: boolean;
   caption: string;
   textFont: StoryTextFont;
@@ -566,6 +579,7 @@ interface StoryStickerOverlayProps {
 
 export function StoryStickerOverlay({
   stageRef,
+  stageKey,
   editable,
   caption,
   textFont,
@@ -603,9 +617,11 @@ export function StoryStickerOverlay({
   const [centerSnap, setCenterSnap] = useState<{ x: boolean; y: boolean }>({ x: false, y: false });
 
   useLayoutEffect(() => {
-    const el = stageRef.current;
-    if (!el) return;
+    let rafId = 0;
+    let ro: ResizeObserver | null = null;
     const measure = () => {
+      const el = stageRef.current;
+      if (!el) return false;
       const rect = el.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
         setStageSize((prev) =>
@@ -613,14 +629,34 @@ export function StoryStickerOverlay({
             ? prev
             : { w: rect.width, h: rect.height }
         );
+        return true;
       }
+      return false;
     };
-    measure();
-    if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [stageRef]);
+
+    const el = stageRef.current;
+    const measured = measure();
+    if (!measured) {
+      rafId = window.requestAnimationFrame(() => {
+        measure();
+      });
+    }
+    if (el && typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(() => {
+        measure();
+      });
+      ro.observe(el);
+    }
+    const handleResize = () => {
+      measure();
+    };
+    window.addEventListener('resize', handleResize);
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      ro?.disconnect();
+      window.removeEventListener('resize', handleResize);
+    };
+  }, [stageRef, stageKey]);
 
   return (
     <>

@@ -1254,6 +1254,7 @@ export function StoryCreatorModal({
             {/* Interactive Draggable & Tappable Music & Text Stickers */}
             <StoryStickerOverlay
               stageRef={previewStageRef}
+              stageKey={`preview-${storyType}-${showTikTokPreview ? '1' : '0'}`}
               editable={true}
               caption={caption}
               textFont={textFont}
