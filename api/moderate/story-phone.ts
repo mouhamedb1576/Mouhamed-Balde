@@ -26,16 +26,27 @@ function sendJson(res: VercelLikeResponse, statusCode: number, payload: unknown)
   res.end(JSON.stringify(payload));
 }
 
+const MAX_BODY_BYTES = 12 * 1024 * 1024;
+
 async function readJsonBody(req: VercelLikeRequest): Promise<unknown> {
   if (req.body !== undefined && req.body !== null) {
     if (typeof req.body === 'string') {
+      if (Buffer.byteLength(req.body, 'utf8') > MAX_BODY_BYTES) {
+        throw Object.assign(new Error('PAYLOAD_TOO_LARGE'), { statusCode: 413 });
+      }
       return req.body.trim() ? JSON.parse(req.body) : {};
     }
     return req.body;
   }
   const chunks: Buffer[] = [];
+  let totalBytes = 0;
   for await (const chunk of req) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    totalBytes += buf.length;
+    if (totalBytes > MAX_BODY_BYTES) {
+      throw Object.assign(new Error('PAYLOAD_TOO_LARGE'), { statusCode: 413 });
+    }
+    chunks.push(buf);
   }
   const raw = Buffer.concat(chunks).toString('utf8').trim();
   if (!raw) return {};
@@ -65,8 +76,12 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
   let body: unknown;
   try {
     body = await readJsonBody(req);
-  } catch {
-    sendJson(res, 400, { error: 'Requête média invalide ou trop volumineuse.' });
+  } catch (err) {
+    const status =
+      err && typeof err === 'object' && (err as { statusCode?: number }).statusCode === 413
+        ? 413
+        : 400;
+    sendJson(res, status, { error: 'Requête média invalide ou trop volumineuse.' });
     return;
   }
 

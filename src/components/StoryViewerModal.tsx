@@ -605,9 +605,9 @@ export function StoryViewerModal({
     const handleMessage = (event: MessageEvent) => {
       if (event.source !== youtubeIframeRef.current?.contentWindow) return;
       if (
-        typeof event.origin === 'string' &&
-        !event.origin.includes('youtube-nocookie.com') &&
-        !event.origin.includes('youtube.com')
+        event.origin !== 'https://www.youtube.com' &&
+        event.origin !== 'https://www.youtube-nocookie.com' &&
+        event.origin !== 'https://youtube.com'
       ) {
         return;
       }

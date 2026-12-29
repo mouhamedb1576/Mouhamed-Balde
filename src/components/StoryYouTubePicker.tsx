@@ -292,8 +292,9 @@ export function StoryYouTubePicker({
     if (!previewAudio || !value.videoId) return;
     const handleMessage = (event: MessageEvent) => {
       if (
-        !event.origin.includes('youtube-nocookie.com') &&
-        !event.origin.includes('youtube.com')
+        event.origin !== 'https://www.youtube.com' &&
+        event.origin !== 'https://www.youtube-nocookie.com' &&
+        event.origin !== 'https://youtube.com'
       ) {
         return;
       }

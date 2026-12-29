@@ -18,9 +18,66 @@ import {
 const PORT = Number(process.env.PORT || 3000);
 const IS_PROD = process.env.NODE_ENV === 'production';
 
+function createWindowRateLimiter(maxRequests: number, windowMs: number) {
+  const hits = new Map<string, number[]>();
+  return (key: string): boolean => {
+    const now = Date.now();
+    const cutoff = now - windowMs;
+    const recent = (hits.get(key) ?? []).filter((ts) => ts > cutoff);
+    if (recent.length >= maxRequests) {
+      hits.set(key, recent);
+      return false;
+    }
+    recent.push(now);
+    hits.set(key, recent);
+    if (hits.size > 1000) {
+      for (const [k, list] of hits.entries()) {
+        if (list.every((ts) => ts <= cutoff)) hits.delete(k);
+      }
+    }
+    return true;
+  };
+}
+
+const allowModerationCall = createWindowRateLimiter(25, 60_000);
+const allowYouTubeCall = createWindowRateLimiter(60, 60_000);
+
+const PROD_CSP = [
+  "default-src 'self'",
+  "script-src 'self' https://apis.google.com https://www.gstatic.com",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "img-src 'self' data: blob: https:",
+  "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebaseapp.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://www.googleapis.com https://apis.google.com",
+  "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://apis.google.com https://www.youtube-nocookie.com https://www.youtube.com",
+  "worker-src 'self'",
+  "manifest-src 'self'",
+  "media-src 'self' data: blob: https:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'self' https://aistudio.google.com",
+].join('; ');
+
 async function createApp() {
   const app = express();
+  app.disable('x-powered-by');
   app.set('trust proxy', 1);
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader(
+      'Permissions-Policy',
+      'camera=(self), geolocation=(self), microphone=(self)'
+    );
+    if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    if (IS_PROD) {
+      res.setHeader('Content-Security-Policy', PROD_CSP);
+    }
+    next();
+  });
   app.use(express.json({ limit: '12mb' }));
 
   app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
@@ -49,11 +106,25 @@ async function createApp() {
       return;
     }
 
+    if (!allowModerationCall(uid)) {
+      res.status(429).json({
+        error: 'Trop de vérifications en peu de temps. Patientez quelques secondes.',
+      });
+      return;
+    }
+
     const result = await moderateStoryPhonePayload(req.body, process.env.GEMINI_API_KEY);
     res.status(result.status).json(result.body);
   });
 
   app.get('/api/youtube/search', async (req: Request, res: Response) => {
+    const clientIp = req.ip || 'unknown';
+    if (!allowYouTubeCall(clientIp)) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(429).json({ tracks: [], suggestions: [], limited: true });
+      return;
+    }
+
     res.setHeader('Cache-Control', 'public, max-age=300');
     const videoId = typeof req.query.videoId === 'string' ? req.query.videoId.trim() : '';
     if (videoId) {

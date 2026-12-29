@@ -145,9 +145,9 @@ export function RoomDetailModal({
     const handleMessage = (event: MessageEvent) => {
       if (event.source !== ytIframeRef.current?.contentWindow) return;
       if (
-        typeof event.origin === 'string' &&
-        !event.origin.includes('youtube-nocookie.com') &&
-        !event.origin.includes('youtube.com')
+        event.origin !== 'https://www.youtube.com' &&
+        event.origin !== 'https://www.youtube-nocookie.com' &&
+        event.origin !== 'https://youtube.com'
       ) {
         return;
       }
@@ -600,14 +600,14 @@ export function RoomDetailModal({
                         </>
                       );
                     })()
-                  ) : (
+                  ) : /^https:\/\/[^\s]+$/i.test(room.videoUrl.trim()) ? (
                     <div className="p-6 text-center text-white space-y-3">
                       <Video className="w-9 h-9 text-[#FDE68A] mx-auto" aria-hidden="true" />
                       <p className="text-xs text-white/85">
                         Vidéo hébergée via un lien externe sécurisé.
                       </p>
                       <a
-                        href={room.videoUrl}
+                        href={room.videoUrl.trim()}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-lk-primary text-white text-xs font-semibold"
@@ -615,6 +615,13 @@ export function RoomDetailModal({
                         <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
                         <span>Lire la vidéo externe</span>
                       </a>
+                    </div>
+                  ) : (
+                    <div className="p-6 text-center text-white space-y-2">
+                      <Video className="w-9 h-9 text-[#FDE68A] mx-auto" aria-hidden="true" />
+                      <p className="text-xs text-white/80">
+                        Format de lien vidéo externe non pris en charge.
+                      </p>
                     </div>
                   )}
                 </div>
