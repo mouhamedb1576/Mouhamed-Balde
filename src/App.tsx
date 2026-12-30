@@ -1202,7 +1202,7 @@ export default function App() {
     const q = query(
       collection(db, 'userNotifications'),
       where('targetUid', '==', uid),
-      limit(50)
+      limit(30)
     );
     const unsubscribe = onSnapshot(
       q,
@@ -1611,14 +1611,15 @@ export default function App() {
     return unsubscribe;
   }, [authReady, user, isAdmin]);
 
-  // Shared real-time social counters: follows & room likes
+  // Bounded one-time reads for social counters (optimistically updated on user actions)
   useEffect(() => {
     if (!authReady) return;
+    let cancelled = false;
     const path = 'userFollows';
-    const q = query(collection(db, path), limit(500));
-    const unsubscribe = onSnapshot(
-      q,
-      (snap) => {
+    const q = query(collection(db, path), limit(250));
+    getDocs(q)
+      .then((snap) => {
+        if (cancelled) return;
         setFirestoreFollowDocs(
           snap.docs.map((d) => {
             const data = d.data() as Record<string, unknown>;
@@ -1630,21 +1631,24 @@ export default function App() {
           })
         );
         setFollowDocsReady(true);
-      },
-      (error) => {
-        handleFirestoreError(error, OperationType.LIST, path);
-      }
-    );
-    return unsubscribe;
+      })
+      .catch((error) => {
+        if (!cancelled) setFollowDocsReady(true);
+        console.error('Erreur chargement suivis:', error);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [authReady]);
 
   useEffect(() => {
     if (!authReady) return;
+    let cancelled = false;
     const path = 'roomLikes';
-    const q = query(collection(db, path), limit(2000));
-    const unsubscribe = onSnapshot(
-      q,
-      (snap) => {
+    const q = query(collection(db, path), limit(400));
+    getDocs(q)
+      .then((snap) => {
+        if (cancelled) return;
         setFirestoreLikeDocs(
           snap.docs.map((d) => {
             const data = d.data() as Record<string, unknown>;
@@ -1657,21 +1661,24 @@ export default function App() {
           })
         );
         setLikeDocsReady(true);
-      },
-      (error) => {
-        handleFirestoreError(error, OperationType.LIST, path);
-      }
-    );
-    return unsubscribe;
+      })
+      .catch((error) => {
+        if (!cancelled) setLikeDocsReady(true);
+        console.error('Erreur chargement mentions J’aime:', error);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [authReady]);
 
   useEffect(() => {
     if (!authReady) return;
+    let cancelled = false;
     const path = 'roomShares';
-    const q = query(collection(db, path), limit(2000));
-    const unsubscribe = onSnapshot(
-      q,
-      (snap) => {
+    const q = query(collection(db, path), limit(400));
+    getDocs(q)
+      .then((snap) => {
+        if (cancelled) return;
         setFirestoreShareDocs(
           snap.docs.map((d) => {
             const data = d.data() as Record<string, unknown>;
@@ -1683,19 +1690,20 @@ export default function App() {
             };
           })
         );
-      },
-      (error) => {
-        handleFirestoreError(error, OperationType.LIST, path);
-      }
-    );
-    return unsubscribe;
+      })
+      .catch((error) => {
+        console.error('Erreur chargement partages:', error);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [authReady]);
 
-  // Real-time TikTok-style Stories, StoryViews, StoryLikes & StoryShares listeners
+  // Real-time TikTok-style Stories listener (active 24h stories)
   useEffect(() => {
     if (!authReady) return;
     const path = 'stories';
-    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(300));
+    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(60));
     const unsubscribe = onSnapshot(
       q,
       (snap) => {
@@ -1802,11 +1810,12 @@ export default function App() {
 
   useEffect(() => {
     if (!authReady) return;
+    let cancelled = false;
     const path = 'storyViews';
-    const q = query(collection(db, path), limit(500));
-    const unsubscribe = onSnapshot(
-      q,
-      (snap) => {
+    const q = query(collection(db, path), limit(250));
+    getDocs(q)
+      .then((snap) => {
+        if (cancelled) return;
         const list: StoryView[] = snap.docs.map((d) => {
           const data = d.data() as Record<string, unknown>;
           const createdTs = data.createdAt as Timestamp | undefined;
@@ -1821,21 +1830,23 @@ export default function App() {
           };
         });
         setFirestoreStoryViews(list);
-      },
-      (error) => {
-        handleFirestoreError(error, OperationType.LIST, path);
-      }
-    );
-    return unsubscribe;
+      })
+      .catch((error) => {
+        console.error('Erreur chargement vues stories:', error);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [authReady]);
 
   useEffect(() => {
     if (!authReady) return;
+    let cancelled = false;
     const path = 'storyLikes';
-    const q = query(collection(db, path), limit(1000));
-    const unsubscribe = onSnapshot(
-      q,
-      (snap) => {
+    const q = query(collection(db, path), limit(300));
+    getDocs(q)
+      .then((snap) => {
+        if (cancelled) return;
         const list: StoryLike[] = snap.docs.map((d) => {
           const data = d.data() as Record<string, unknown>;
           const createdTs = data.createdAt as Timestamp | undefined;
@@ -1848,21 +1859,23 @@ export default function App() {
           };
         });
         setFirestoreStoryLikes(list);
-      },
-      (error) => {
-        handleFirestoreError(error, OperationType.LIST, path);
-      }
-    );
-    return unsubscribe;
+      })
+      .catch((error) => {
+        console.error('Erreur chargement likes stories:', error);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [authReady]);
 
   useEffect(() => {
     if (!authReady) return;
+    let cancelled = false;
     const path = 'storyShares';
-    const q = query(collection(db, path), limit(1000));
-    const unsubscribe = onSnapshot(
-      q,
-      (snap) => {
+    const q = query(collection(db, path), limit(300));
+    getDocs(q)
+      .then((snap) => {
+        if (cancelled) return;
         const list: StoryShare[] = snap.docs.map((d) => {
           const data = d.data() as Record<string, unknown>;
           const createdTs = data.createdAt as Timestamp | undefined;
@@ -1875,12 +1888,13 @@ export default function App() {
           };
         });
         setFirestoreStoryShares(list);
-      },
-      (error) => {
-        handleFirestoreError(error, OperationType.LIST, path);
-      }
-    );
-    return unsubscribe;
+      })
+      .catch((error) => {
+        console.error('Erreur chargement partages stories:', error);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [authReady]);
 
   // Live listener for renter inquiries ONLY when authenticated as verified Admin
@@ -1896,7 +1910,7 @@ export default function App() {
     const q = query(
       collection(db, path),
       orderBy('createdAt', 'desc'),
-      limit(100)
+      limit(50)
     );
 
     const unsubscribe = onSnapshot(
@@ -2076,14 +2090,15 @@ export default function App() {
     }
   };
 
-  // Real-time listener on publicProfiles so every user can search all members live
+  // One-time bounded fetch of publicProfiles on startup (avoids permanent real-time push traffic)
   useEffect(() => {
     if (!authReady) return;
+    let cancelled = false;
     setDirectoryLoading(true);
-    const q = query(collection(db, 'publicProfiles'), limit(300));
-    const unsubscribe = onSnapshot(
-      q,
-      (snap) => {
+    const q = query(collection(db, 'publicProfiles'), limit(200));
+    getDocs(q)
+      .then((snap) => {
+        if (cancelled) return;
         const list = snap.docs.map((d) => {
           const data = d.data() as Record<string, unknown>;
           return {
@@ -2099,21 +2114,19 @@ export default function App() {
         setPublicDirectoryProfiles(list);
         setPublicDirectoryLoaded(true);
         setDirectoryLoading(false);
-      },
-      () => {
-        setDirectoryLoading(false);
-      }
-    );
-    return unsubscribe;
+      })
+      .catch(() => {
+        if (!cancelled) setDirectoryLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [authReady]);
 
-  // Load full member directory (including admin /users backfill pool) whenever active
+  // Load full member directory (including admin /users backfill pool) only when user searches members
   useEffect(() => {
     const wantsUsers =
-      isAdmin ||
-      activeView === 'home' ||
-      activeView === 'search' ||
-      searchMode === 'users' ||
+      (activeView === 'search' && searchMode === 'users') ||
       heroSearchFocused ||
       userSearchQuery.trim().length > 0;
     if (!wantsUsers) return;
@@ -2173,6 +2186,18 @@ export default function App() {
     const photoUrl = sanitizePublicPhotoUrl(userProfile?.photoUrl || user.photoURL || '');
 
     if (!displayName) return;
+    const cachedPublic = publicDirectoryProfiles.find((p) => p.uid === user.uid);
+    if (
+      cachedPublic &&
+      cachedPublic.displayName === displayName &&
+      cachedPublic.neighborhood === neighborhood &&
+      cachedPublic.region === region &&
+      cachedPublic.role === role &&
+      cachedPublic.photoUrl === photoUrl &&
+      Boolean(cachedPublic.isOfficialManager) === isManagerAccount
+    ) {
+      return;
+    }
     const pubRef = doc(db, 'publicProfiles', user.uid);
     getDoc(pubRef)
       .then((snap) => {
@@ -4137,6 +4162,22 @@ export default function App() {
       const viewerPhotoUrl = sanitizePublicPhotoUrl(
         userProfile?.photoUrl || user.photoURL || ''
       );
+      const now = Date.now();
+      setFirestoreStoryViews((prev) => {
+        if (prev.some((v) => v.id === viewId)) return prev;
+        return [
+          ...prev,
+          {
+            id: viewId,
+            storyId: story.id,
+            storyAuthorUid: story.authorUid,
+            viewerUid: user.uid,
+            viewerName,
+            viewerPhotoUrl,
+            createdAtMs: now,
+          },
+        ];
+      });
       void setDoc(doc(db, 'storyViews', viewId), {
         storyId: story.id,
         storyAuthorUid: story.authorUid,
@@ -4146,6 +4187,7 @@ export default function App() {
         createdAt: serverTimestamp(),
       }).catch(() => {
         recordedStoryViewIdsRef.current.delete(viewId);
+        setFirestoreStoryViews((prev) => prev.filter((v) => v.id !== viewId));
       });
     },
     [user, userProfile, storyViewsSummary.viewedByMeSet]
@@ -4160,16 +4202,34 @@ export default function App() {
     const likeId = `${story.id}_${user.uid}`;
     const alreadyLiked = storyLikesSummary.likedSet.has(story.id);
     if (alreadyLiked) {
+      const removedEntry = firestoreStoryLikes.find((l) => l.id === likeId);
+      setFirestoreStoryLikes((prev) => prev.filter((l) => l.id !== likeId));
       void deleteDoc(doc(db, 'storyLikes', likeId)).catch((err) => {
+        if (removedEntry) {
+          setFirestoreStoryLikes((prev) =>
+            prev.some((l) => l.id === likeId) ? prev : [...prev, removedEntry]
+          );
+        }
         console.error('Erreur retrait J’aime story:', err);
       });
     } else {
+      const newLike: StoryLike = {
+        id: likeId,
+        storyId: story.id,
+        storyAuthorUid: story.authorUid,
+        userUid: user.uid,
+        createdAtMs: Date.now(),
+      };
+      setFirestoreStoryLikes((prev) =>
+        prev.some((l) => l.id === likeId) ? prev : [...prev, newLike]
+      );
       void setDoc(doc(db, 'storyLikes', likeId), {
         storyId: story.id,
         storyAuthorUid: story.authorUid,
         userUid: user.uid,
         createdAt: serverTimestamp(),
       }).catch((err) => {
+        setFirestoreStoryLikes((prev) => prev.filter((l) => l.id !== likeId));
         console.error('Erreur J’aime story:', err);
       });
     }
